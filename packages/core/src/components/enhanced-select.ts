@@ -2908,6 +2908,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         overflow: hidden;
       }
 
+      /* A fixed-height chip row cannot fit its badges if the RTL shell keeps
+         the 10px block padding intended for the ordinary input. Keep arrow /
+         clear-control inline reservations, but give horizontal badges the
+         available block size in both directions. The dedicated token allows
+         consumers to opt back into explicit block padding. */
+      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"],
+      :host([dir="rtl"]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"],
+      :host([dir="rtl"]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"].has-clear-control {
+        padding-block: var(--select-multi-input-horizontal-padding-block, 0px);
+      }
+
       .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content {
         flex: 1 1 100%;
         width: 100%;
