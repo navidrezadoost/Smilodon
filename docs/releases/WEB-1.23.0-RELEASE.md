@@ -76,7 +76,7 @@ Before publication, inspect each `npm pack --dry-run --workspace ...` file list 
 | Tarball checksums | SHA-256 recorded in [WEB-1.23.0-SHA256SUMS.txt](WEB-1.23.0-SHA256SUMS.txt); tarballs preserved under `/tmp/smilodon-web-1.23-artifacts/` |
 | Dependency audit | Full locked graph: 13 moderate, 0 high, 0 critical; production-only audit: 0. No dependency upgrade is included. |
 | `git diff --check` | Passed |
-| PR | Not yet created |
+| PR | [#134](https://github.com/navidrezadoost/Smilodon/pull/134) open at head `3cb951437bc05f7eaf2ab2384711fd33cffcd27a`, based on `2ce60976afee2beb20d6efdacc8003b4fddb2d1d` |
 | npm publication | Not performed |
 
 The user's original worktree remains untouched. No npm package, Git tag, or GitHub Release is created by this preparation. npm confirmed the candidate versions were unoccupied and `npm whoami` succeeded on 2026-11-29; recheck registry availability immediately before publication. Publish Core first, then the five adapters. Publication is deferred until the PR is merged so release artifacts can be built from the merged commit.
