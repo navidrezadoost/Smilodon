@@ -1,12 +1,14 @@
-# Core 1.23.2 — RTL Horizontal Chip Clipping Patch Candidate (#136)
+# Core 1.23.2 — Unpublished Intermediate (RTL Horizontal Chip Clipping, #136)
 
-Status: **Core source qualified; consumer verification outstanding; not published**
+> **Superseded — never published.** Core `1.23.2` was an intermediate source version that was retained only as the base for Core `1.23.3`. It was never published to npm. Its #136 correction ships in [Core 1.23.3](./CORE-1.23.3-RELEASE.md), which is the release users should install. This record is kept for traceability.
+
+Status: **Unpublished intermediate; superseded by Core 1.23.3**
 
 Status by dimension:
 
 - **Core source-level qualification:** complete (see Qualification).
 - **Original consumer verification:** incomplete — the Persian/RTL consuming application is unavailable locally (see Limitations).
-- **npm publication:** not performed for `1.23.2`.
+- **npm publication:** never performed for `1.23.2`; confirmed absent from the registry (`npm view @smilodon/core@1.23.2` → E404).
 
 Baseline: `0e3a01cec30e121e85bc0b0940cf169183319883` (`origin/main`, post-PR #135).
 
@@ -66,4 +68,4 @@ The exact Persian/RTL consuming application named in Issue #136 (`MultiSelectMol
 
 `@smilodon/core@1.23.2` returned npm `E404` at candidate preparation; the latest published Core is `1.23.1`. Registry availability must be rechecked immediately before any future publication. No adapter versions or peer ranges changed.
 
-The candidate is not published. No Git tag or GitHub Release is created by this record. Merge, tagging, and publication remain separate release actions.
+This version is not published and will not be published. No Git tag or GitHub Release is created for `1.23.2`. The #136 correction, together with the #137 correction, is published as Core `1.23.3`; see [the Core 1.23.3 release record](./CORE-1.23.3-RELEASE.md).

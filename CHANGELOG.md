@@ -17,13 +17,22 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [Unreleased]
 
-## [1.23.2] - Unreleased
+## [1.23.3] - Unreleased
 
-Core-only patch candidate for Issue #136. Release evidence and qualification status are tracked in [the Core 1.23.2 release record](docs/releases/CORE-1.23.2-RELEASE.md). Adapter versions are unchanged; their `^1.23.0` Core peer range accepts `1.23.2`.
+Core-only consolidated patch for Issues #136 and #137. Release evidence and qualification status are tracked in [the Core 1.23.3 release record](docs/releases/CORE-1.23.3-RELEASE.md). Adapter versions are unchanged; their `^1.23.0` Core peer range accepts `1.23.3`. Code changes are additive over the intermediate Core `1.23.2` source (see below); no adapter versions or peer ranges changed.
 
 ### Fixed
 
 - **RTL horizontal chip clipping (#136):** in fixed-height horizontal multi-select mode the shell no longer keeps the RTL 10px block padding (or the clear-control padding) that squeezed the chip viewport and clipped chip borders in RTL and clear-control layouts. Arrow and clear-control inline reservations are preserved. Adds the `--select-multi-input-horizontal-padding-block` token (default `0px`) so consumers can opt back into explicit block padding; raise `--select-multi-input-horizontal-height` when a custom badge needs more room.
+- **Searchable Space focus containment (#137):** preserve native Space editing while preventing the composed keydown from invoking ancestor shortcuts that may blur the input and close the dropdown. Original consuming-app verification remains outstanding.
+
+## [1.23.2] - Unpublished intermediate
+
+Core `1.23.2` was prepared as an intermediate source version containing only the #136 correction. **It was never published to npm.** Its correction ships in `1.23.3`, which supersedes it. The `[1.23.2]` entry is retained for traceability; install `1.23.3`.
+
+### Fixed
+
+- **RTL horizontal chip clipping (#136):** (unpublished here; released in `1.23.3`) fixed vertical clipping of multi-select chips in fixed-height horizontal chip-scroll mode for RTL and clear-control layouts, adding the `--select-multi-input-horizontal-padding-block` token (default `0px`).
 
 ## [1.23.1] - 2026-11-29
 
