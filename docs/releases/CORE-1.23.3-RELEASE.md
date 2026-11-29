@@ -47,6 +47,6 @@ The original consuming application that defines an ancestor Space shortcut was n
 
 ## Candidate integrity and release gate
 
-Candidate branch `release/core-1.23.3`, baseline `f5e7aa4` (corrective Core 1.23.2 boundary fix). The candidate delta `f5e7aa4..HEAD` is 9 files (+180/−5). No adapter versions or peer ranges changed.
+Candidate branch `release/core-1.23.3`, baseline `f5e7aa4` (corrective Core 1.23.2 boundary fix). The candidate delta `f5e7aa4..HEAD` is 9 files (+180/−5), sha256 `3c8d0a338fdabbdeb1fc7641db720beebe677520530d5d92a86b6d6749f62a38`. No adapter versions or peer ranges changed.
 
 The candidate is a development/release candidate and is not published. No Git tag or GitHub Release is created by this record. Merge, tagging, and publication remain separate release actions and require separate authorization.
