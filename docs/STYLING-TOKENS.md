@@ -222,7 +222,9 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-dropdown-bottom` | `calc(100% + 6px)` | layout | Dropdown offset above the shell when top placement is active. |
 | `--select-dropdown-max-height` | `320px` | size | Dropdown max height. |
 | `--select-dropdown-bg` | `var(--select-surface)` | color | Dropdown background. |
-| `--select-dropdown-border` | `var(--select-border)` | color | **Border color only** — the library applies `border: 1px solid var(--select-dropdown-border)`. Do not pass shorthand values like `1px solid #ccc`. |
+| `--select-dropdown-border` | `var(--select-border)` | color | Dropdown border color only. Keep this token color-only; set width and style with the tokens below. |
+| `--select-dropdown-border-width` | `1px` | size | Dropdown border width; set to `0` to remove the visible border. |
+| `--select-dropdown-border-style` | `solid` | border | Dropdown border style, for example `solid`, `dashed`, `dotted`, or `none` (`none` removes the border without reserving its width). |
 | `--select-dropdown-border-radius` | `var(--select-radius-lg)` | radius | Dropdown radius. |
 | `--select-dropdown-shadow` | `var(--select-shadow-lg)` | shadow | Dropdown shadow. |
 | `--select-dropdown-padding` | `6px` | spacing | Outer spacing between the dropdown edge and option rows when `--select-options-padding` is not set. |
@@ -242,6 +244,27 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-scrollbar-width` | `6px` | size | WebKit scrollbar width. |
 | `--select-scrollbar-thumb-radius` | `3px` | radius | WebKit scrollbar thumb radius. |
 
+The default panel border remains `1px solid` and uses `--select-dropdown-border` for its color. The width, style, and color can be customized independently:
+
+```css
+enhanced-select.custom-panel-border {
+  --select-dropdown-border-width: 2px;
+  --select-dropdown-border-style: dashed;
+  --select-dropdown-border: #64748b;
+}
+
+enhanced-select.no-panel-border {
+  --select-dropdown-border-width: 0;
+  /* Or use: --select-dropdown-border-style: none; */
+}
+```
+
+`--select-dropdown-border` remains color-only for backward compatibility. For full control, the dropdown is exposed as `::part(listbox)`. CSS custom properties provide themeable defaults; a `::part(listbox)` declaration can style the rendered panel directly. Instance `styles.dropdown` values are applied as inline styles and take precedence for the same property. Clear an instance override by setting that property to an empty string in a later `updateConfig()` call; the prior inline value or stylesheet/token fallback is restored.
+
+The dark theme changes the default border color through `--select-border`, but does not overwrite an explicit `--select-dropdown-border` or `--select-input-border`. Hover and focus colors for the closed input remain state-specific; customize them with `--select-input-hover-border` and `--select-input-focus-border` (or their `--select-dark-*` counterparts) while retaining the default focus shadow/outline.
+
+Increased-contrast preferences use the browser's `prefers-contrast: more` media value. Smilodon adds a focus outline to the shell in that mode without changing consumer-configured border dimensions or colors.
+
 ## Group headers and options
 
 | Token | Default | Type | Purpose |
@@ -252,6 +275,9 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-group-header-color` | `var(--select-text-muted)` | color | Group header text color. |
 | `--select-group-header-bg` | `transparent` | color | Group header background. |
 | `--select-group-header-text-align` | `start` | layout | Group header alignment follows the effective text direction (left in LTR, right in RTL); explicit `left`, `right`, and `center` values are supported. |
+| `--select-group-header-position` | `sticky` | layout | Group-header positioning. |
+| `--select-group-header-top` | `calc(var(--select-options-padding, 6px) * -1)` | layout | Sticky group-header offset. |
+| `--select-group-header-z-index` | `100` | layout | Sticky group-header stacking level. |
 | `--select-group-header-font-size` | `11px` | typography | Group header size. |
 | `--select-group-header-text-transform` | `uppercase` | transform | Group header text casing. |
 | `--select-group-header-letter-spacing` | `0.08em` | typography | Group header tracking. |
@@ -271,6 +297,7 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-option-font-weight` | `450` | typography | Resting option weight. |
 | `--select-option-line-height` | `1.5` | typography | Option line height. |
 | `--select-option-text-align` | `start` | typography | Text alignment for option labels in the dropdown. |
+| `--select-option-z-index` | `auto` | layout | Stacking level for built-in option hosts and custom-rendered option roots. |
 | `--select-option-border-radius` | `var(--select-radius-sm)` | radius | Option corner radius. |
 | `--select-option-hover-bg` | `var(--select-surface-elevated)` | color | Option hover background. |
 | `--select-option-hover-border` | `var(--select-option-border)` | border | Option hover border. |
@@ -348,6 +375,14 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-busy-color` | `var(--select-text-muted)` | color | Busy state text color. |
 | `--select-busy-bg` | `transparent` | color | Busy state background. |
 | `--select-busy-font-size` | `13px` | typography | Busy state text size. |
+| `--select-loader-gap` | Falls back to the active state's gap token | spacing | Shared gap for busy and searching state containers. |
+| `--select-loader-padding` | Falls back to the active state's padding token | spacing | Shared padding for busy and searching state containers. |
+| `--select-loader-color` | Falls back to the active state's color token | color | Shared text color for busy and searching states. |
+| `--select-loader-bg` | Falls back to the active state's background token | color | Shared background for busy and searching states. |
+| `--select-loader-font-size` | Falls back to the active state's font-size token | typography | Shared text size for busy and searching states. |
+| `--select-loader-text-align` | `center` | typography | Shared text alignment for busy and searching states. |
+| `--select-loader-align-items` | `center` | layout | Cross-axis alignment for busy and searching state content. |
+| `--select-loader-justify-content` | `center` | layout | Main-axis alignment for busy and searching state content. |
 | `--select-spinner-size` | `22px` | size | Spinner diameter. |
 | `--select-spinner-border` | `2px solid var(--select-border)` | border | Spinner ring border. |
 | `--select-spinner-active-color` | `var(--select-accent)` | color | Spinner active segment color. |
@@ -367,6 +402,10 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-searching-spinner-active-color` | `var(--select-accent)` | color | Searching indicator active segment color. |
 | `--select-searching-spinner-animation` | `var(--select-spinner-animation)` | animation | Searching indicator motion. |
 
+The searching state exposes `::part(searching)`, `::part(searching-spinner)`, and `::part(searching-message)`, while retaining the legacy `::part(loading)` hook. Set `searchingMessage` in the Core instance config to replace its text. The load-more action exposes `::part(load-more-container)` and `::part(load-more-button)`; set `loadMore.label` to replace the default `Load N more` label.
+
+`styles.loader` maps shared `gap`, `padding`, `color`, `background`/`backgroundColor`, `fontSize`, `textAlign`, `alignItems`, and `justifyContent` values to the shared loader tokens above. `styles.classNames.loader` is applied to both busy and searching state containers and is reconciled on runtime config updates. Existing busy bucket slots, replacement mode, and its loading parts remain available.
+
 ## Error, accessibility, and motion
 
 | Token | Default | Type | Purpose |
@@ -375,7 +414,6 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-error-shadow` | `rgba(233, 69, 96, 0.15)` | color | Invalid-state focus glow color. |
 | `--select-reduced-motion-duration` | `0.01ms` | timing | Reduced-motion duration override. |
 | `--select-reduced-motion-iteration-count` | `1` | number | Reduced-motion animation iteration override. |
-| `--select-high-contrast-border-width` | `2px` | size | High-contrast border width. |
 | `--select-high-contrast-indicator-width` | `4px` | size | High-contrast selected indicator width. |
 | `--select-high-contrast-focus-outline-width` | `3px` | size | High-contrast focus outline width. |
 | `--select-high-contrast-focus-outline-color` | `Highlight` | color | High-contrast focus outline color. |

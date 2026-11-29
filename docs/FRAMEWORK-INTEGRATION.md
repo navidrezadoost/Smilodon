@@ -8,6 +8,7 @@ This guide covers proper setup and troubleshooting for using Smilodon with popul
 - [React + Next.js](#react--nextjs)
 - [Svelte + SvelteKit](#svelte--sveltekit)
 - [SolidJS](#solidjs)
+- [Border styling across adapters](#border-styling-across-adapters)
 - [Common Issues](#common-issues)
 - [Performance Recommendations](#performance-recommendations)
 
@@ -174,7 +175,23 @@ Core owns request state and projects native `loading-icon` and `loading-content`
 />
 ```
 
-Other adapters can put children on the native element with `slot="loading-icon"` or `slot="loading-content"`. The icon does not change `arrowIcon`, and loading content is independent of the `items` prop. Custom nodes stay mounted while unprojected. `minDisplayTime` only holds the visual bucket after completion; it does not delay request acceptance, pagination, or `aria-busy`. The separate `Searching...` presentation remains unchanged.
+Other adapters can put children on the native element with `slot="loading-icon"` or `slot="loading-content"`. The icon does not change `arrowIcon`, and loading content is independent of the `items` prop. Custom nodes stay mounted while unprojected. `minDisplayTime` only holds the visual bucket after completion; it does not delay request acceptance, pagination, or `aria-busy`.
+
+All web adapters already forward the Core `config` and `styles` objects, so the same loading customization works without framework-specific styling props:
+
+```ts
+select.updateConfig({
+  searchingMessage: 'Searching the catalog…',
+  loadMore: { label: 'Show more products' },
+  styles: {
+    loader: { color: '#334155', gap: '0.75rem' },
+    groupHeader: { zIndex: 120, position: 'sticky' },
+    option: { zIndex: 'auto' },
+  },
+});
+```
+
+React uses its `config` and `styles` props; Vue, Solid, Svelte, Angular, and Vanilla expose the corresponding Core config/style objects or update method. Searching provides independent spinner/message parts and uses a polite status region. Load-more provides container/button parts. The automatic infinite-scroll sentinel remains a transparent functional observer target and is not replaced by the manual button.
 
 ### Custom terminal empty-state content (unreleased)
 
@@ -344,6 +361,41 @@ export default function App() {
 ```
 
 ---
+
+## Border styling across adapters
+
+Core owns the rendered select and dropdown, so the same border controls work through React, Vue, Svelte, Solid, and Vanilla. The adapters expose Core's `styles` configuration; no framework-specific border API is required.
+
+The CSS tokens are useful for shared themes and per-instance host styling:
+
+```css
+.orders-select {
+  --select-input-border: 2px solid #64748b;
+  --select-dropdown-border: #94a3b8; /* color only */
+  --select-dropdown-border-width: 2px;
+  --select-dropdown-border-style: dashed;
+}
+
+.orders-select::part(listbox) {
+  border-radius: 12px;
+}
+```
+
+For direct runtime updates, pass `styles.dropdown` through the adapter (or call `updateConfig()` on the Core element):
+
+```tsx
+const dropdownStyles = {
+  borderWidth: '2px',
+  borderStyle: 'dotted',
+  borderColor: '#64748b',
+};
+
+<Select styles={{ dropdown: dropdownStyles }} />
+```
+
+The `styles` prop is also available on Vue, Svelte, and Solid adapters; the Vanilla adapter accepts the same `StyleConfig` in its options. These values are applied to the existing dropdown as inline styles and update it without remounting. For a subsequent runtime update, use an empty string to release a property, such as `updateConfig({ styles: { dropdown: { borderWidth: '' } } })`; Core restores the previous inline value or falls back to the CSS rule and tokens. Runtime styles take precedence over `::part(listbox)` and token values for the same CSS property. Clear a runtime override before expecting the lower-level styling hook to take effect.
+
+`--select-dropdown-border` remains color-only. Width defaults to `1px` and style defaults to `solid`; use `none`, `0`, `dashed`, or `dotted` as needed. In dark mode the base border color follows the dark theme unless an explicit consumer token is set. Input hover and focus colors are separate state tokens, so an explicit focus treatment remains available. See the full [styling token reference](STYLING-TOKENS.md).
 
 ## Common Issues
 

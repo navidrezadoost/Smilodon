@@ -2,6 +2,8 @@
 
 SolidJS adapter for Smilodon's core custom-element select engine.
 
+> **Next release candidate:** Solid `1.13.0` pairs with Core `1.23.0` and exposes `disabledOptionBehavior.closeOnClick`; see the [release record](../../docs/releases/WEB-1.23.0-RELEASE.md). Current published versions remain Solid `1.12.0` and Core `1.22.0`.
+
 > **Solid 1.12.0 / Core 1.20.0:** Includes selected-first option ordering and configurable selected-option positioning when the dropdown opens. See [selected-option configuration](#selected-option-order-and-open-positioning) and the [release qualification](../../docs/releases/WEB-1.20.0-RELEASE.md).
 
 This package gives Solid applications a wrapper around the shared `enhanced-select` runtime. Its public `virtualized` option enables legacy chunked rendering for large flat lists, not viewport-windowed rendering; true viewport virtualization remains guarded and is not a supported production mode.
@@ -184,7 +186,7 @@ import { Select } from '@smilodon/solid'
   items={[{ value: 'tehran', label: 'Tehran' }, { value: 'tokyo', label: 'Tokyo' }]}
   direction="rtl"
   removeButtonIcon="−"
-  disabledOptionBehavior={{ hoverable: true, focusable: true, selectable: false }}
+  disabledOptionBehavior={{ hoverable: true, focusable: true, selectable: false, closeOnClick: false }}
   showSelectedIndicator={false}
 />
 ```
@@ -192,6 +194,7 @@ import { Select } from '@smilodon/solid'
 - `direction` switches the instance between `ltr` and `rtl`
 - `removeButtonIcon` replaces the chip remove icon with text or inline SVG markup
 - `disabledOptionBehavior` controls whether dimmed options can still be hovered, focused, or selected
+- `disabledOptionBehavior.closeOnClick` defaults to `false`; set it to `true` to close after a disabled click that remains blocked from selection
 - `showSelectedIndicator` hides or shows the selected side indicator without custom pseudo-element rules
 
 ## Core config parity and global defaults

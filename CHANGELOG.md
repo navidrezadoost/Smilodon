@@ -17,9 +17,29 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [Unreleased]
 
-## [1.22.0] - Unpublished candidate
+## [1.23.0] - Unpublished release candidate
 
-Core `1.22.0` adds the truncated search-query tooltip and isolated icon-root capability required by the React remove-icon correction. Local qualification is recorded in [the release candidate record](docs/releases/WEB-1.22.0-RELEASE.md); the package remains unpublished pending PR integration.
+Planned web release: Core `1.23.0`, React `1.15.0`, Vue/Solid/Vanilla `1.13.0`, and Svelte `2.3.0`. Adapter packages are included because disabled-option policy is exposed in their public wrapper types. React Native and discontinued Angular are excluded. Qualification and publication state are tracked in [the release candidate record](docs/releases/WEB-1.23.0-RELEASE.md).
+
+### Added
+
+- **Disabled-option click policy:** `selection.disabledOptionBehavior.closeOnClick` defaults to `false`; blocked disabled-option clicks keep the dropdown open. Setting it to `true` closes the dropdown without selecting the option. React, Vue, Svelte, Solid, and Vanilla types expose the setting.
+
+### Fixed
+
+- **Disabled-option pointer targeting:** disabled options are now recognized as the pointer target while remaining non-selectable and excluded from default hover and keyboard navigation. This prevents a disabled click from shifting focus and closing the popup through the delayed blur handler.
+- **Active option state on pointer reopen:** Opening the dropdown with a pointer no longer marks a selected option active or creates an `aria-activedescendant` relationship. Selection and selected-first ordering remain visible; keyboard opening and navigation continue to set active identity intentionally.
+- **Final-chip placeholder timing:** In multi-select mode, the placeholder waits until the last outgoing chip has been removed from presentation. Reselection, reduced motion, focus restoration, and simultaneous chip exits are reconciled without an arbitrary delay.
+
+### Changed
+
+- **Dropdown border controls and runtime styling:** add independent `--select-dropdown-border-width` and `--select-dropdown-border-style` tokens while retaining the color-only contract of `--select-dropdown-border`. Dark-theme rules no longer replace explicit input or dropdown border colors, and runtime `styles.dropdown` updates now reconcile existing inline styles without discarding authored values.
+- **Increased-contrast styling:** add a visible shell focus outline for the standard `prefers-contrast: more` media value without changing consumer-configured border dimensions.
+- **Grouped and loading-state customization:** expose group-header position, offset, and stacking tokens; add option-level z-index; provide accessible searching text with separate spinner/message parts; add load-more parts and configurable button text; and wire shared `styles.loader`/`classNames.loader` to busy and searching states. The automatic infinite-scroll sentinel remains invisible and operational.
+
+## [1.22.0] - 2026-11-28
+
+Core `1.22.0` and React `1.14.0` were published to npm after PR #132 was merged. The registry reports Core integrity `sha512-SLkXuDzscMsZsl4PjAeJ2H8CXf6GXRHJHNuTkcwZK2la/ndFZfhrx9Bf0JfsVgPX8ZvoMttwl6Y9dEFvMN10sA==` and React integrity `sha512-BhuTQAXlEkEzwA4IFOzDkXQSKoQKp+Psq4vbZtbOoK3J8PnTAaIC2gD43isElbwWBeY0HPFXBc2J5b51ciaE0Q==`. See [the release record](docs/releases/WEB-1.22.0-RELEASE.md).
 
 ### Added
 
@@ -29,9 +49,9 @@ Core `1.22.0` adds the truncated search-query tooltip and isolated icon-root cap
 
 - **Core icon-root ownership ([#128](https://github.com/navidrezadoost/Smilodon/issues/128)):** Core updates only its fallback icon subtree and provides isolated portal roots so framework renderers can own icon children without Core clearing them.
 
-## [1.14.0] - Unpublished candidate
+## [1.14.0] - 2026-11-28
 
-React `1.14.0` requires Core `^1.22.0` for the isolated remove-icon portal capability. React Native is not part of this release.
+React `1.14.0` was published to npm with a minimum Core peer of `^1.22.0`. React Native is not part of this release; Android/iOS runtime qualification remains incomplete.
 
 ### Fixed
 

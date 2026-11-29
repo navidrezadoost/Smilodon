@@ -66,6 +66,64 @@ async function verifyOpeningSnapshot(element: any, update: () => void | Promise<
 }
 
 describe('selected-options adapter configuration parity', () => {
+  it('forwards disabled-option closeOnClick through every web adapter', async () => {
+    const enabled = { closeOnClick: true };
+    const disabled = { closeOnClick: false };
+    const expectBehavior = (element: any, value: boolean) =>
+      expect(element._config.selection.disabledOptionBehavior.closeOnClick).toBe(value);
+
+    const reactView = renderReactComponent(createElement(ReactSelect, {
+      items: reactItems,
+      disabledOptionBehavior: enabled,
+    }));
+    const reactElement = reactView.container.querySelector('enhanced-select') as any;
+    await waitFor(() => expectBehavior(reactElement, true));
+    await act(async () => reactView.rerender(createElement(ReactSelect, {
+      items: reactItems,
+      disabledOptionBehavior: disabled,
+    })));
+    await waitFor(() => expectBehavior(reactElement, false));
+    reactView.unmount();
+
+    const vueView = renderVue(VueSelect, { props: { items: stableItems, disabledOptionBehavior: enabled } });
+    const vueElement = vueView.container.querySelector('enhanced-select') as any;
+    await waitFor(() => expectBehavior(vueElement, true));
+    await vueView.rerender({ items: stableItems, disabledOptionBehavior: disabled });
+    await waitFor(() => expectBehavior(vueElement, false));
+    vueView.unmount();
+
+    const svelteView = renderSvelte(SvelteSelect as any, {
+      props: { items: stableItems, disabledOptionBehavior: enabled },
+    });
+    const svelteElement = svelteView.container.querySelector('enhanced-select') as any;
+    await waitFor(() => expectBehavior(svelteElement, true));
+    await act(async () => svelteView.component.$set({ disabledOptionBehavior: disabled }));
+    await waitFor(() => expectBehavior(svelteElement, false));
+    svelteView.unmount();
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const [solidBehavior, setSolidBehavior] = createSignal(enabled);
+    const SolidComponent = SolidSelect as unknown as Component<Record<string, unknown>>;
+    const disposeSolid = renderSolid(() => createComponent(SolidComponent, {
+      items: stableItems,
+      get disabledOptionBehavior() { return solidBehavior(); },
+    }), host);
+    const solidElement = host.querySelector('enhanced-select') as any;
+    await waitFor(() => expectBehavior(solidElement, true));
+    setSolidBehavior(disabled);
+    await waitFor(() => expectBehavior(solidElement, false));
+    disposeSolid();
+    host.remove();
+
+    const vanillaElement = createSelect({ items: stableItems as any, disabledOptionBehavior: enabled }) as any;
+    document.body.append(vanillaElement);
+    await waitFor(() => expectBehavior(vanillaElement, true));
+    updateVanillaConfig(vanillaElement, { selection: { disabledOptionBehavior: disabled } });
+    await waitFor(() => expectBehavior(vanillaElement, false));
+    vanillaElement.remove();
+  });
+
   it('forwards and reactively updates partial config through React without resetting the open snapshot', async () => {
     const onChange = vi.fn();
     const props = { items: reactItems, value: '3', config: initialConfig, onChange };

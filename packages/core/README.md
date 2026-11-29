@@ -12,7 +12,7 @@
 
 > **Verification status:** `EnhancedSelect`'s public `virtualize` setting chunks large-list rendering but does not bound the final option DOM. Viewport-windowed rendering remains behind a private test seam and is not production-activated. ARIA and keyboard behaviors have automated coverage in progress; WCAG conformance and manual assistive-technology review have not been certified. See [known limitations](../../docs/KNOWN-LIMITATIONS.md#viewport-virtualization-status) and the [Phase 4 certification record](../../docs/architecture/PHASE-4-CERTIFICATION.md).
 
-> **Next Core candidate (unpublished):** Core `1.22.0` adds the truncated search-query tooltip and isolated icon-root support for React-node remove icons. See the [release candidate record](../../docs/releases/WEB-1.22.0-RELEASE.md) for package pairing and qualification status.
+> **Next Core candidate (unpublished):** Core `1.23.0` adds dropdown border controls, group/option stacking and loading-state styling, plus fixes for disabled-option clicks, pointer-reopen active state, and final-chip placeholder timing. See the [release candidate record](../../docs/releases/WEB-1.23.0-RELEASE.md).
 
 > **Issue #100:** `multiSelectDisplay.scrollToLatestChip` is available in `@smilodon/core@1.17.0`. See [Multi-Select Display Modes](#multi-select-display-modes) and the [release verification](../../docs/releases/WEB-1.17.0-REGISTRY-VERIFICATION.json).
 
@@ -30,6 +30,10 @@ select.updateConfig({
   scrollToSelected: { onOpen: 'align', block: 'center' },
 })
 ```
+
+## Active option state on open
+
+Pointer-opening or reopening the dropdown preserves selected styling without assigning the selected option as the keyboard-active option. Active identity and `aria-activedescendant` are cleared for pointer opens; actual pointer hover remains native. Keyboard navigation establishes an active option, and keyboard focus/open continues to expose the selected active option where applicable. This keeps selection, hover, and keyboard navigation as separate states.
 
 ## Selected-label tooltip
 
@@ -69,6 +73,26 @@ select.updateConfig({
 `append` keeps the built-in spinner/message with custom slot content. `replace` shows only accessible custom content and hides the icon and message regions; if no accessible replacement is supplied, Core keeps a “Loading…” fallback. `showSpinner` affects only the built-in spinner, so a supplied `loading-icon` remains visible in append mode when the fallback spinner is disabled. The existing `Searching...` state remains separate from the busy bucket.
 
 The bucket exposes `::part(loading)`, `::part(loading-icon)`, `::part(loading-spinner)`, `::part(loading-message)`, and `::part(loading-content)`. Layout can be adjusted with `--select-busy-gap`, `--select-busy-padding`, `--select-busy-color`, `--select-busy-bg`, and the existing `--select-spinner-size` token. `minDisplayTime` is a visual minimum after request completion; it does not delay acceptance, pagination, or `aria-busy` updates.
+
+### Group, option, and loading presentation hooks
+
+Sticky group headers keep their current defaults and can be adjusted with `--select-group-header-position`, `--select-group-header-top`, and `--select-group-header-z-index`. The same properties can be set at runtime with `styles.groupHeader.position`, `.top`, and `.zIndex`. Group headers expose `::part(group-header)`.
+
+The individual option stacking token is `--select-option-z-index` (default `auto`). It applies to built-in option hosts and custom-rendered option roots. A positioned option with a raised z-index can overlap a sticky header; a child cannot escape its dropdown or another ancestor stacking/clipping context.
+
+The separate searching state now exposes `::part(searching)`, `::part(searching-spinner)`, and `::part(searching-message)` while retaining the legacy `::part(loading)` hook. Set its accessible status text through the Core instance config:
+
+```ts
+select.updateConfig({ searchingMessage: 'Searching the catalog…' });
+```
+
+`loadMore.label` customizes the keyboard-accessible manual action, and its container and button expose `::part(load-more-container)` and `::part(load-more-button)`:
+
+```ts
+select.updateConfig({ loadMore: { enabled: true, label: 'Show more products' } });
+```
+
+`styles.loader` provides shared `gap`, `padding`, `color`, `background`, `fontSize`, `textAlign`, `alignItems`, and `justifyContent` styling for busy and searching containers. `styles.classNames.loader` is applied to both and updated when configuration changes. These settings complement the existing busy bucket slots and do not style or replace the infinite-scroll sentinel; the sentinel remains visually transparent and continues to drive observation.
 
 ## Acknowledged data loading
 
@@ -567,9 +591,42 @@ enhanced-select {
   /* Dropdown */
   --select-dropdown-bg: white;
   --select-dropdown-border: #ccc;
+  --select-dropdown-border-width: 1px;
+  --select-dropdown-border-style: solid;
   --select-dropdown-shadow: 0 4px 6px rgba(0,0,0,0.1);
 }
 ```
+
+`--select-dropdown-border` continues to accept a **color only**. Width and style are independent tokens, so a dashed panel can be configured without replacing the border shorthand:
+
+```css
+enhanced-select.custom-panel {
+  --select-dropdown-border: #64748b;
+  --select-dropdown-border-width: 2px;
+  --select-dropdown-border-style: dashed;
+}
+
+enhanced-select.borderless-panel {
+  --select-dropdown-border-style: none;
+}
+```
+
+The default remains `1px solid`. The closed field and dropdown panel are available as `::part(button)` and `::part(listbox)`. CSS variables are suitable for themeable defaults; `::part()` can style a part directly. An instance's `styles.dropdown` configuration is applied as inline styling and wins for overlapping properties. Runtime changes update the existing panel, without remounting:
+
+```ts
+select.updateConfig({
+  styles: { dropdown: { borderWidth: '2px', borderStyle: 'dotted', borderColor: '#64748b' } },
+});
+
+// Release these inline overrides and return to the CSS token/stylesheet values.
+select.updateConfig({
+  styles: { dropdown: { borderWidth: '', borderStyle: '', borderColor: '' } },
+});
+```
+
+You can also remove a border directly with `enhanced-select::part(listbox) { border: none; }`. If a runtime `styles.dropdown` value sets the same property, clear that runtime value before expecting the part rule or token fallback to apply. Dark mode retains explicit input and dropdown border colors; hover/focus input colors remain independently customizable with `--select-input-hover-border` and `--select-input-focus-border` (and the `--select-dark-*` state tokens).
+
+With `prefers-contrast: more`, Smilodon adds an independent focus outline around the input container. This leaves the consumer-authored shell border dimensions and styling intact.
 
 #### Dark Mode (Opt-in)
 
@@ -625,6 +682,8 @@ enhanced-select.dark-mode {
 --select-input-height          /* Input container height */
 --select-dropdown-bg           /* Dropdown background (white) */
 --select-dropdown-border       /* Dropdown border color (#ccc) */
+--select-dropdown-border-width /* Dropdown border width (1px) */
+--select-dropdown-border-style /* Dropdown border style (solid) */
 --select-dropdown-shadow       /* Dropdown shadow */
 --select-empty-padding          /* Empty/no-results container padding */
 --select-empty-color            /* Text color for empty/no-results models */
@@ -804,11 +863,14 @@ If you need a dimmed option to remain hoverable, focusable, or selectable, confi
     disabledOptionBehavior: {
       hoverable: true,
       focusable: true,
-      selectable: false
+      selectable: false,
+      closeOnClick: false
     }
   }
 }
 ```
+
+`closeOnClick` defaults to `false`, so clicking a disabled option keeps the dropdown open and leaves selection unchanged. Set it to `true` to close after that blocked click; it never makes the disabled option selectable. Disabled options remain pointer-targetable for Core event handling while default hover, keyboard navigation, and selection restrictions remain in effect.
 
 Styling hooks:
 

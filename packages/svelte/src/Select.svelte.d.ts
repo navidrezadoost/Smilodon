@@ -55,6 +55,7 @@ export interface SelectProps {
     selectable?: boolean;
     hoverable?: boolean;
     focusable?: boolean;
+    closeOnClick?: boolean;
   };
   showSelectedIndicator?: boolean;
   direction?: 'ltr' | 'rtl';

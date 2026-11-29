@@ -26,6 +26,7 @@ import type {
   ResolvedDataLoadingConfig,
   SelectInstanceConfig,
 } from '../data-loading/public-types.js';
+
 import type {
   SelectEventName,
   SelectEventsDetailMap,
@@ -71,6 +72,29 @@ import {
   type DataRequest,
   type DataSearchMode,
 } from '../data-loading/request-coordinator.js';
+
+type InlineStyleSnapshot = {
+  value: string;
+  priority: string;
+};
+
+type DropdownInlineStyleOwnership = {
+  appliedValue: string;
+  appliedPriority: string;
+  previousValue: string;
+  previousPriority: string;
+  relatedBorderParts?: Map<string, {
+    applied: InlineStyleSnapshot;
+    previous: InlineStyleSnapshot;
+  }>;
+};
+
+const DROPDOWN_BORDER_LONGHANDS = [
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+  'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
+  'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+  'border-image-source', 'border-image-slice', 'border-image-width', 'border-image-outset', 'border-image-repeat',
+];
 
 interface PageCache {
   [page: number]: unknown[];
@@ -258,10 +282,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _selectedLabelTooltipMeasureFrame: number | null = null;
   private _selectedLabelKeys = new WeakMap<HTMLElement, SelectKey>();
   private _dropdown: HTMLElement;
+  private _dropdownConfigInlineStyles = new Map<string, DropdownInlineStyleOwnership>();
   private _optionsContainer: HTMLElement;
   private _loadMoreTrigger?: HTMLElement;
   private _acknowledgedSentinel?: HTMLDivElement;
   private _busyBucket?: HTMLElement;
+  private _managedLoaderClasses = new Set<string>();
   private _busyBucketContentObserver?: MutationObserver;
   private _busyPresentationVisible = false;
   private _busyPresentationStartedAt: number | null = null;
@@ -560,6 +586,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._arrowContainer = this._createArrowContainer();
     this._clearControl = this._createClearControl();
     this._dropdown = this._createDropdown();
+    this._syncDropdownConfigInlineStyles();
     this._optionsContainer = this._createOptionsContainer();
     this._liveRegion = this._createLiveRegion();
     this._errorDescription = this._createErrorDescription();
@@ -1252,6 +1279,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       selectable: behavior.selectable === true,
       hoverable: behavior.hoverable === true,
       focusable: behavior.focusable === true,
+      closeOnClick: behavior.closeOnClick === true,
     };
   }
 
@@ -1524,6 +1552,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _syncStyleConfigVariables(): void {
     const styles = this._config.styles;
     if (!styles) return;
+    this._syncLoaderClassNames();
 
     this._applyStyleVariableMap(styles.option, {
       background: '--select-option-bg',
@@ -1540,6 +1569,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       fontWeight: '--select-option-font-weight',
       lineHeight: '--select-option-line-height',
       textAlign: '--select-option-text-align',
+      zIndex: '--select-option-z-index',
     });
 
     this._applyStyleVariableMap(styles.selectedOption, {
@@ -1711,7 +1741,38 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       fontWeight: '--select-group-header-weight',
       textTransform: '--select-group-header-text-transform',
       letterSpacing: '--select-group-header-letter-spacing',
+      position: '--select-group-header-position',
+      top: '--select-group-header-top',
+      zIndex: '--select-group-header-z-index',
     });
+
+    this._applyStyleVariableMap(styles.loader, {
+      gap: '--select-loader-gap',
+      padding: '--select-loader-padding',
+      color: '--select-loader-color',
+      background: '--select-loader-bg',
+      backgroundColor: '--select-loader-bg',
+      fontSize: '--select-loader-font-size',
+      textAlign: '--select-loader-text-align',
+      alignItems: '--select-loader-align-items',
+      justifyContent: '--select-loader-justify-content',
+    });
+  }
+
+  private _syncLoaderClassNames(additionalTarget?: HTMLElement): void {
+    const classNames = new Set(
+      (this._config.styles.classNames?.loader ?? '').split(/\s+/).filter(Boolean),
+    );
+    const targets = [
+      this._busyBucket,
+      this._optionsContainer?.querySelector<HTMLElement>('.searching-state'),
+      additionalTarget,
+    ].filter((element): element is HTMLElement => Boolean(element));
+    for (const target of targets) {
+      target.classList.remove(...this._managedLoaderClasses);
+      target.classList.add(...classNames);
+    }
+    this._managedLoaderClasses = classNames;
   }
 
   private _resolveDropdownPlacement(): 'bottom' | 'top' {
@@ -2045,11 +2106,139 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       dropdown.className += ' ' + this._config.styles.classNames.dropdown;
     }
     
-    if (this._config.styles.dropdown) {
-      Object.assign(dropdown.style, this._config.styles.dropdown);
-    }
-    
     return dropdown;
+  }
+
+  private _syncDropdownConfigInlineStyles(): void {
+    if (!this._dropdown) return;
+
+    const toCssProperty = (property: string): string => {
+      if (property.startsWith('--')) return property;
+      if (property === 'cssFloat') return 'float';
+      return property.replace(/[A-Z]/g, (character) => `-${character.toLowerCase()}`);
+    };
+    const configured = new Map<string, string>();
+    for (const [property, value] of Object.entries(this._config.styles.dropdown ?? {})) {
+      if (value === undefined || value === null || String(value).trim() === '') continue;
+      configured.set(toCssProperty(property), String(value));
+    }
+
+    const style = this._dropdown.style;
+    const readValue = (property: string) => style.getPropertyValue(property).trim();
+    const readSnapshot = (property: string): InlineStyleSnapshot => ({
+      value: readValue(property),
+      priority: style.getPropertyPriority(property),
+    });
+    const sameSnapshot = (left: InlineStyleSnapshot, right: InlineStyleSnapshot) =>
+      left.value === right.value && left.priority === right.priority;
+    const readBorderParts = () => new Map(
+      DROPDOWN_BORDER_LONGHANDS.map((part) => [part, readSnapshot(part)]),
+    );
+    const restoreValue = (property: string, value: string, priority: string) => {
+      if (value) style.setProperty(property, value, priority);
+      else style.removeProperty(property);
+    };
+
+    for (const [property, previousOwnership] of this._dropdownConfigInlineStyles) {
+      const currentValue = readValue(property);
+      const currentPriority = style.getPropertyPriority(property);
+      const isStillCoreOwned = currentValue === previousOwnership.appliedValue
+        && currentPriority === previousOwnership.appliedPriority;
+      const previousValue = isStillCoreOwned ? previousOwnership.previousValue : currentValue;
+      const previousPriority = isStillCoreOwned ? previousOwnership.previousPriority : currentPriority;
+      const nextValue = configured.get(property);
+      const relatedBorderParts = previousOwnership.relatedBorderParts;
+
+      if (nextValue === undefined) {
+        const borderPartRestorations = relatedBorderParts
+          ? [...relatedBorderParts].map(([part, ownership]) => {
+            const current = readSnapshot(part);
+            return [part, sameSnapshot(current, ownership.applied) ? ownership.previous : current] as const;
+          })
+          : [];
+        if (isStillCoreOwned) restoreValue(property, previousValue, previousPriority);
+        for (const [part, restore] of borderPartRestorations) {
+          restoreValue(part, restore.value, restore.priority);
+        }
+
+        // A shorthand and a longhand can both own the same border components.
+        // When one layer is released, rebase any still-active layer whose saved
+        // baseline came from the released layer's applied value. Otherwise the
+        // final release can resurrect an intermediate Core value instead of
+        // the consumer-authored declaration.
+        if (relatedBorderParts) {
+          for (const [otherProperty, otherOwnership] of this._dropdownConfigInlineStyles) {
+            if (otherProperty === property || !otherOwnership.relatedBorderParts) continue;
+            for (const [part, released] of relatedBorderParts) {
+              const other = otherOwnership.relatedBorderParts.get(part);
+              if (!other) continue;
+              const current = readSnapshot(part);
+              if (sameSnapshot(current, other.applied) && sameSnapshot(other.previous, released.applied)) {
+                otherOwnership.relatedBorderParts.set(part, {
+                  ...other,
+                  previous: released.previous,
+                });
+              }
+            }
+          }
+        }
+        this._dropdownConfigInlineStyles.delete(property);
+        continue;
+      }
+
+      const tracksBorderParts = property === 'border' || property === 'border-width';
+      const beforeBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      style.setProperty(property, nextValue);
+      const afterBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      let nextRelatedBorderParts: DropdownInlineStyleOwnership['relatedBorderParts'];
+      if (beforeBorderParts && afterBorderParts) {
+        nextRelatedBorderParts = new Map();
+        for (const part of DROPDOWN_BORDER_LONGHANDS) {
+          const before = beforeBorderParts.get(part)!;
+          const after = afterBorderParts.get(part)!;
+          const previous = relatedBorderParts?.get(part);
+          if (previous || !sameSnapshot(before, after)) {
+            nextRelatedBorderParts.set(part, {
+              previous: previous && sameSnapshot(before, previous.applied) ? previous.previous : before,
+              applied: after,
+            });
+          }
+        }
+      }
+      this._dropdownConfigInlineStyles.set(property, {
+        appliedValue: readValue(property),
+        appliedPriority: style.getPropertyPriority(property),
+        previousValue,
+        previousPriority,
+        ...(nextRelatedBorderParts ? { relatedBorderParts: nextRelatedBorderParts } : {}),
+      });
+      configured.delete(property);
+    }
+
+    for (const [property, value] of configured) {
+      const previousValue = readValue(property);
+      const previousPriority = style.getPropertyPriority(property);
+      const tracksBorderParts = property === 'border' || property === 'border-width';
+      const beforeBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      style.setProperty(property, value);
+      const afterBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      let relatedBorderParts: DropdownInlineStyleOwnership['relatedBorderParts'];
+      if (beforeBorderParts && afterBorderParts) {
+        relatedBorderParts = new Map();
+        for (const part of DROPDOWN_BORDER_LONGHANDS) {
+          const before = beforeBorderParts.get(part)!;
+          const after = afterBorderParts.get(part)!;
+          if (!sameSnapshot(before, after)) relatedBorderParts.set(part, { previous: before, applied: after });
+        }
+      }
+      this._dropdownConfigInlineStyles.set(property, {
+        appliedValue: readValue(property),
+        appliedPriority: style.getPropertyPriority(property),
+        previousValue,
+        previousPriority,
+        ...(relatedBorderParts ? { relatedBorderParts } : {}),
+      });
+    }
   }
 
   private _createOptionsContainer(): HTMLElement {
@@ -2337,7 +2526,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         --select-group-header-separator-border-top: none;
         --select-reduced-motion-duration: 0.01ms;
         --select-reduced-motion-iteration-count: 1;
-        --select-high-contrast-border-width: 2px;
         --select-high-contrast-indicator-width: 4px;
         --select-high-contrast-focus-outline-width: 3px;
         --select-high-contrast-focus-outline-color: Highlight;
@@ -3007,7 +3195,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         overflow: hidden;
         box-sizing: border-box;
         background: var(--select-dropdown-bg, var(--select-surface));
-        border: 1px solid var(--select-dropdown-border, var(--select-border));
+        border:
+          var(--select-dropdown-border-width, 1px)
+          var(--select-dropdown-border-style, solid)
+          var(--select-dropdown-border, var(--select-border));
         border-radius: var(--select-dropdown-border-radius, var(--select-radius-lg));
         box-shadow: var(--select-dropdown-shadow, var(--select-shadow-lg));
         z-index: var(--select-dropdown-z-index, 1000);
@@ -3098,11 +3289,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         font-size: var(--select-group-header-font-size, 0.7333em);
         text-transform: var(--select-group-header-text-transform, uppercase);
         letter-spacing: var(--select-group-header-letter-spacing, 0.08em);
-        position: sticky;
-        top: calc(var(--select-options-padding, 6px) * -1);
+        position: var(--select-group-header-position, sticky);
+        top: var(--select-group-header-top, calc(var(--select-options-padding, 6px) * -1));
         left: 0;
         right: 0;
-        z-index: 100;
+        z-index: var(--select-group-header-z-index, 100);
         border: var(--select-group-header-border, none);
         border-bottom: var(--select-group-header-border-bottom, 1px solid rgba(0, 0, 0, 0.08));
         border-radius: var(--select-group-header-border-radius, 0);
@@ -3125,6 +3316,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
       .option {
         position: relative;
+        z-index: var(--select-option-z-index, auto);
         padding: var(--select-option-padding, 10px 14px);
         cursor: pointer;
         color: var(--select-option-color, var(--select-text));
@@ -3229,7 +3421,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         border: var(--select-option-disabled-border, var(--select-option-border, none));
         opacity: var(--select-option-disabled-opacity, 0.5);
         cursor: var(--select-option-disabled-cursor, not-allowed);
-        pointer-events: var(--select-option-disabled-pointer-events, none);
+        pointer-events: var(--select-option-disabled-pointer-events, auto);
       }
 
       .option.smilodon-option--disabled-interactive {
@@ -3293,14 +3485,14 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       .busy-bucket {
         display: flex;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--select-busy-gap, 8px);
-        padding: var(--select-busy-padding, 20px);
-        text-align: center;
-        color: var(--select-busy-color, var(--select-text-muted));
-        background: var(--select-busy-bg, transparent);
-        font-size: var(--select-busy-font-size, 0.8667em);
+        gap: var(--select-loader-gap, var(--select-busy-gap, 8px));
+        padding: var(--select-loader-padding, var(--select-busy-padding, 20px));
+        text-align: var(--select-loader-text-align, center);
+        color: var(--select-loader-color, var(--select-busy-color, var(--select-text-muted)));
+        background: var(--select-loader-bg, var(--select-busy-bg, transparent));
+        font-size: var(--select-loader-font-size, var(--select-busy-font-size, 0.8667em));
+        align-items: var(--select-loader-align-items, center);
+        justify-content: var(--select-loader-justify-content, center);
       }
 
       .busy-icon {
@@ -3354,26 +3546,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
       
       .searching-state {
-        padding: var(--select-searching-padding, 32px 24px);
-        text-align: center;
-        color: var(--select-searching-color, var(--select-accent));
-        font-size: var(--select-searching-font-size, 0.9333em);
-        background: var(--select-searching-bg, transparent);
+        padding: var(--select-loader-padding, var(--select-searching-padding, 32px 24px));
+        text-align: var(--select-loader-text-align, center);
+        color: var(--select-loader-color, var(--select-searching-color, var(--select-accent)));
+        font-size: var(--select-loader-font-size, var(--select-searching-font-size, 0.9333em));
+        background: var(--select-loader-bg, var(--select-searching-bg, transparent));
         display: flex;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--select-searching-gap);
+        align-items: var(--select-loader-align-items, center);
+        justify-content: var(--select-loader-justify-content, center);
+        gap: var(--select-loader-gap, var(--select-searching-gap, 8px));
       }
       
-      .searching-state::before {
-        content: '';
+      .searching-spinner {
+        display: inline-block;
         width: var(--select-searching-spinner-size);
         height: var(--select-searching-spinner-size);
         border: var(--select-searching-spinner-border);
         border-top-color: var(--select-searching-spinner-active-color);
         border-radius: 50%;
         animation: var(--select-searching-spinner-animation);
+        flex: 0 0 auto;
       }
       
       /* ─────────────────────────────────────────────────────────────────────────
@@ -3407,14 +3600,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         }
       }
       
-      @media (prefers-contrast: high) {
-        .select-input:focus {
-          outline-width: var(--select-high-contrast-focus-outline-width);
-          outline-color: var(--select-high-contrast-focus-outline-color);
-        }
-        
-        .input-container {
-          border-width: var(--select-high-contrast-border-width);
+      @media (prefers-contrast: more) {
+        .input-container:focus-within {
+          outline: var(--select-high-contrast-focus-outline-width) solid var(--select-high-contrast-focus-outline-color);
+          outline-offset: 2px;
         }
         
         .option.selected::before {
@@ -3506,7 +3695,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       :host-context([data-theme="dark"]) .input-container,
       :host-context([theme="dark"]) .input-container {
         background: var(--select-surface);
-        border-color: var(--select-border);
       }
 
       :host(.dark-mode) .input-container:hover,
@@ -3535,7 +3723,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       :host-context([darkmode]) .input-container:focus-within,
       :host-context([data-theme="dark"]) .input-container:focus-within,
       :host-context([theme="dark"]) .input-container:focus-within {
-        border-color: var(--select-dark-border-focus, var(--select-border-focus, #6366f1));
+        border-color: var(--select-dark-border-focus, var(--select-input-focus-border, var(--select-border-focus, #6366f1)));
         box-shadow: var(--select-dark-shadow-focus, var(--select-shadow-focus, 0 0 0 3px rgba(99, 102, 241, 0.25))), var(--select-shadow-sm);
       }
 
@@ -3565,7 +3753,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       :host-context([data-theme="dark"]) .select-dropdown,
       :host-context([theme="dark"]) .select-dropdown {
         background: var(--select-dropdown-bg, var(--select-surface));
-        border-color: var(--select-border);
       }
 
       :host(.dark-mode) .options-container,
@@ -3705,7 +3892,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         if (this._state.isOpen && this._config.selection.toggleOnTriggerClick !== false) {
           this._handleClose();
         } else if (!this._state.isOpen) {
-          this._handleOpen();
+          this._handleOpen('pointer');
         }
       };
       this._arrowContainer.addEventListener('click', this._boundArrowClick);
@@ -3772,7 +3959,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
       const wasClosed = !this._state.isOpen;
       if (wasClosed) {
-        this._handleOpen();
+        this._handleOpen('pointer');
       }
 
       // Focus the input (do not prevent default behavior for input itself)
@@ -3816,7 +4003,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._multiScrollDrag.moved = false;
 
       if (!this._state.isOpen) {
-        this._handleOpen();
+        this._handleOpen('pointer');
       }
 
       this._applyFocusIntent('input', 'input-container-activation');
@@ -3896,45 +4083,59 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._handleSearch(query);
     });
 
-    // If the user presses down inside the options container we should
-    // temporarily suppress blur-based closing until after the click has
-    // been handled. Setting a flag that gets cleared in the next tick is
-    // sufficient.
-    this._optionsContainer.addEventListener('pointerdown', () => {
+    const findOptionElement = (event: Event): Element | null => {
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
+      for (const node of path) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('select-option[data-sm-index], [data-sm-selectable][data-sm-index], [data-selectable][data-index]')) {
+          return node;
+        }
+      }
+      return null;
+    };
+
+    const resolveOptionRecord = (event: Event, option = findOptionElement(event)) => {
+      if (!option) return null;
+
+      const index = Number(option.getAttribute('data-sm-index') ?? option.getAttribute('data-index'));
+      if (!Number.isSafeInteger(index) || index < 0) return null;
+      this._ensureRegistryCurrent();
+      const record = this._getRecordByIndex(index);
+      return record ? { option, record } : null;
+    };
+
+    // Keep the input focused when a blocked disabled option is pressed. This
+    // prevents the delayed blur-close path from racing the delegated click.
+    this._optionsContainer.addEventListener('pointerdown', (event) => {
       this._suppressBlurClose = true;
       this._setLifecycleTimeout(() => {
         this._suppressBlurClose = false;
       }, 150); // Increased timeout to ensure click finishes before blur checks
+
+      const option = findOptionElement(event);
+      if (!option?.matches('[aria-disabled="true"], .smilodon-option--disabled, .disabled')) return;
+      const resolved = resolveOptionRecord(event, option);
+      if (!resolved || !resolved.record.disabled) return;
+      if (this._getDisabledOptionBehavior().selectable) return;
+      event.preventDefault();
     });
 
     // Delegated click listener for improved event handling (robust across shadow DOM)
     const handleOptionEvent = (e: MouseEvent | PointerEvent) => {
+      const resolved = resolveOptionRecord(e);
+      if (!resolved) return;
 
-      const path = (e.composedPath && e.composedPath()) || [e.target];
-      let option: Element | null = null;
-
-      for (const node of path as any[]) {
-        if (!(node instanceof Element)) continue;
-        try {
-          if (node.matches('[data-sm-selectable], [data-selectable], [data-sm-state]')) {
-            option = node;
-            break;
-          }
-        } catch (err) {
-          continue;
-        }
+      const behavior = this._getDisabledOptionBehavior();
+      if (resolved.record.disabled && !behavior.selectable) {
+        e.preventDefault();
+        if (behavior.closeOnClick) this._handleClose('disabled-option-click');
+        return;
       }
 
-      if (option && (!option.hasAttribute('aria-disabled') || option.classList.contains('smilodon-option--disabled-selectable'))) {
-        const indexStr = option.getAttribute('data-sm-index') ?? option.getAttribute('data-index');
-        const index = Number(indexStr);
-        if (!Number.isNaN(index)) {
-          this._selectOption(index, {
-            shiftKey: (e as MouseEvent).shiftKey,
-            toggleKey: (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey,
-          });
-        }
-      }
+      this._selectOption(resolved.record.index, {
+        shiftKey: (e as MouseEvent).shiftKey,
+        toggleKey: (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey,
+      });
     };
 
     this._optionsContainer.addEventListener('click', handleOptionEvent);
@@ -4470,7 +4671,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }, { applyFocus: true });
   }
 
-  private _handleOpen(): void {
+  private _handleOpen(intent: 'pointer' | 'default' = 'default'): void {
     if (!this._config.enabled) {
       this._runEngineEffects(this._engine.dispatch({ type: 'DISABLED_CHANGED', disabled: true }));
       return;
@@ -4505,10 +4706,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._dropdown.style.display = 'block';
     this._updateArrowRotation();
 
+    // Pointer opening must not turn the previous selection or stale active key
+    // into a synthetic hover-like highlight. Clear engine identity before the
+    // options are rendered so built-in and custom renderers share the same state.
+    if (intent === 'pointer') {
+      this._dispatchActiveKey(null, 'open', 'pointer dropdown open');
+    }
+
     // Render options when opening
     this._renderOptions();
     this._syncDropdownPlacement();
-    this._setInitialActiveOption();
+    if (intent !== 'pointer') this._setInitialActiveOption();
 
     this._emit('open', {});
     this._config.callbacks.onOpen?.();
@@ -5655,7 +5863,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const selectableIndices = this._getSelectableOptionIndices();
     const selected = Array.from(this._state.selectedIndices).sort((a, b) => a - b);
     // Opening an empty select must not implicitly assign an active descendant.
-    // Keyboard navigation and pointer interaction establish active identity.
+    // Keyboard navigation and option interaction establish active identity.
     if (selectableIndices.length === 0 || selected.length === 0) {
       this._dispatchActiveKey(null, 'open', 'initial active option');
       return;
@@ -5883,6 +6091,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._chipElements.delete(key);
     expected.remove();
     if (this.isConnected) {
+      this._syncMultiSelectPlaceholderVisibility();
       this._observeSelectedLabelTooltipTargets();
       this._refreshSelectedLabelTooltipMeasurements();
     }
@@ -6050,6 +6259,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         nextSibling = badge;
       }
     }
+
+    this._syncMultiSelectPlaceholderVisibility();
+  }
+
+  private _syncMultiSelectPlaceholderVisibility(): void {
+    if (this._config.selection.mode !== 'multi') return;
+
+    const hasLogicalSelection = this._getSelectedEntries().length > 0;
+    const hasMountedChipPresentation = this._inputContent.querySelector('.selection-badge') !== null;
+    const isEmpty = !hasLogicalSelection && !hasMountedChipPresentation;
+
+    this._input.placeholder = isEmpty
+      ? (this._config.placeholder || 'Select an option...')
+      : '';
+
+    if (
+      isEmpty
+      && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal'
+    ) {
+      this._inputContent.scrollLeft = 0;
+    }
   }
 
   private _updateInputDisplay(): void {
@@ -6079,13 +6309,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const getLabel = this._config.serverSide.getLabelFromItem || ((item) => (item as any)?.label ?? String(item));
 
     if (this._config.selection.mode === 'multi') {
-      if (selectedItems.length === 0) {
-        this._input.value = '';
-        this._input.placeholder = this._config.placeholder || 'Select an option...';
-      } else {
-        this._input.value = '';
-        this._input.placeholder = '';
-      }
+      this._input.value = '';
+      this._input.placeholder = '';
       this._renderSelectedChips(selectedEntries);
     } else {
       // A mode switch ends visual exits immediately; a single-select has no chip presentation.
@@ -6106,7 +6331,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     // Preserve manual scrolling. Only a newly selected key can request auto-scroll.
     if (this._config.selection.mode === 'multi') {
-      this._inputContent.scrollLeft = previousChipScrollLeft;
+      const hasMountedChipPresentation = this._inputContent.querySelector('.selection-badge') !== null;
+      this._inputContent.scrollLeft = selectedEntries.length === 0 && !hasMountedChipPresentation
+        ? 0
+        : previousChipScrollLeft;
       if (newlyAddedKey !== undefined) this._scheduleLatestChipScroll(newlyAddedKey);
     }
     this._syncClearControlState();
@@ -6973,7 +7201,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (this._input) {
       this._input.readOnly = !this._config.searchable;
       this._syncComboboxAccessibility();
-      if (this._state.selectedIndices.size === 0) {
+      if (this._config.selection.mode === 'multi') {
+        this._syncMultiSelectPlaceholderVisibility();
+      } else if (this._state.selectedIndices.size === 0) {
         this._input.placeholder = this._config.placeholder || 'Select an option...';
       }
     }
@@ -6992,6 +7222,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
 
     this._syncStyleConfigVariables();
+    this._syncDropdownConfigInlineStyles();
 
     this._syncListboxAccessibility();
 
@@ -8484,8 +8715,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _createBusyBucket(): HTMLElement {
     const bucket = document.createElement('div');
     bucket.setAttribute('part', 'loading');
+    bucket.setAttribute('role', 'status');
+    bucket.setAttribute('aria-live', 'polite');
+    bucket.setAttribute('aria-atomic', 'true');
     bucket.className = 'busy-bucket';
     this._busyBucket = bucket;
+    this._syncLoaderClassNames();
 
     const icon = document.createElement('div');
     icon.className = 'busy-icon';
@@ -8539,6 +8774,29 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     return bucket;
   }
 
+  private _createSearchingState(): HTMLDivElement {
+    const searching = document.createElement('div');
+    searching.className = 'searching-state';
+    searching.setAttribute('part', 'loading searching');
+    searching.setAttribute('role', 'status');
+    searching.setAttribute('aria-live', 'polite');
+    searching.setAttribute('aria-atomic', 'true');
+
+    const spinner = document.createElement('span');
+    spinner.className = 'searching-spinner';
+    spinner.setAttribute('part', 'searching-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+
+    const message = document.createElement('span');
+    message.className = 'searching-message';
+    message.setAttribute('part', 'searching-message');
+    message.textContent = this._config.searchingMessage ?? 'Searching...';
+
+    searching.append(spinner, message);
+    this._syncLoaderClassNames(searching);
+    return searching;
+  }
+
   private _renderOptions(): void {
     this._syncBusyPresentation();
     this._clearBusyBucketContentObserver();
@@ -8585,10 +8843,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._renderPlan = this._createLegacyRenderPlan([]);
       this._refreshVirtualizationScope(filteredIndicesForScope);
       this._syncLegacyActiveAria();
-      const searching = document.createElement('div');
-      searching.className = 'searching-state';
-      searching.setAttribute('part', 'loading');
-      searching.textContent = 'Searching...';
+      const searching = this._createSearchingState();
       this._optionsContainer.appendChild(searching);
       this._syncEmptyStateContext(null);
       this._resolveRenderCycle(renderCycleId, true);
@@ -9137,6 +9392,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _addLoadMoreTrigger(): void {
     const container = document.createElement('div');
     container.className = 'load-more-container';
+    container.setAttribute('part', 'load-more-container');
 
     if (this._dataRequestCoordinator) {
       const shouldObserve = this._config.infiniteScroll.enabled
@@ -9150,6 +9406,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         sentinel.style.height = '10px';
         sentinel.style.width = '100%';
         sentinel.style.opacity = '0';
+        sentinel.setAttribute('aria-hidden', 'true');
         this._acknowledgedSentinel = sentinel as HTMLDivElement;
         this._loadMoreTrigger = sentinel;
         container.appendChild(sentinel);
@@ -9160,7 +9417,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (this._config.loadMore.enabled || this._config.infiniteScroll.enabled) {
         const button = document.createElement('button');
         button.className = 'load-more-button';
-        button.textContent = `Load ${this._config.loadMore.itemsPerLoad} more`;
+        button.setAttribute('part', 'load-more-button');
+        button.textContent = this._config.loadMore.label ?? `Load ${this._config.loadMore.itemsPerLoad} more`;
         button.addEventListener('click', () => this._loadMoreItems('manual'));
         container.appendChild(button);
         if (!sentinel) this._loadMoreTrigger = button;
@@ -9189,6 +9447,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       sentinel.style.height = '10px';
       sentinel.style.width = '100%';
       sentinel.style.opacity = '0'; // Invisible
+      sentinel.setAttribute('aria-hidden', 'true');
       
       this._loadMoreTrigger = sentinel;
       container.appendChild(sentinel);
@@ -9196,7 +9455,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       // Manual Load More: Render a button
       const button = document.createElement('button');
       button.className = 'load-more-button';
-      button.textContent = `Load ${this._config.loadMore.itemsPerLoad} more`;
+      button.setAttribute('part', 'load-more-button');
+      button.textContent = this._config.loadMore.label ?? `Load ${this._config.loadMore.itemsPerLoad} more`;
       button.addEventListener('click', () => this._loadMoreItems());
       
       this._loadMoreTrigger = button;

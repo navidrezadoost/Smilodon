@@ -93,6 +93,7 @@ export class SelectOption extends HTMLElement {
       :host {
         display: block;
         position: relative;
+        z-index: var(--select-option-z-index, auto);
         font: inherit;
         color: var(--select-option-color, var(--select-text-color, #1f2937));
         background: var(--select-option-bg, var(--select-dropdown-bg, var(--select-bg, white)));
@@ -155,7 +156,7 @@ export class SelectOption extends HTMLElement {
         border-bottom: var(--select-option-disabled-border-bottom, var(--select-option-border-bottom, none));
         opacity: var(--select-option-disabled-opacity, 0.5);
         cursor: var(--select-option-disabled-cursor, not-allowed);
-        pointer-events: none;
+        pointer-events: auto;
       }
 
       :host(.smilodon-option--disabled-interactive) {
@@ -225,7 +226,7 @@ export class SelectOption extends HTMLElement {
         border-bottom: inherit;
         opacity: inherit;
         cursor: inherit;
-        pointer-events: none;
+        pointer-events: auto;
       }
       
       .option-content {
@@ -327,6 +328,7 @@ export class SelectOption extends HTMLElement {
       selectable: behavior.selectable === true,
       hoverable: behavior.hoverable === true,
       focusable: behavior.focusable === true,
+      closeOnClick: behavior.closeOnClick === true,
     };
   }
 

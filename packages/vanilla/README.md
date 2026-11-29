@@ -2,6 +2,8 @@
 
 Vanilla JavaScript/TypeScript helpers for Smilodon Select. Part of the [Smilodon](https://github.com/navidrezadoost/smilodon) UI toolkit.
 
+> **Next release candidate:** Vanilla `1.13.0` pairs with Core `1.23.0` and exposes `disabledOptionBehavior.closeOnClick`; see the [release record](../../docs/releases/WEB-1.23.0-RELEASE.md). Current published versions remain Vanilla `1.12.0` and Core `1.22.0`.
+
 > **Vanilla 1.12.0 / Core 1.20.0:** Includes selected-first option ordering and configurable selected-option positioning when the dropdown opens. See [selected-option configuration](#selected-option-order-and-open-positioning) and the [release qualification](../../docs/releases/WEB-1.20.0-RELEASE.md).
 
 > Large-list status: the helper's public `virtualized` option maps to legacy chunked rendering for large flat lists; it does not window rows to the viewport. True viewport virtualization remains guarded by a private test seam and is not a supported production mode. See the [current limitation record](../../docs/KNOWN-LIMITATIONS.md#viewport-virtualization-status).
@@ -80,6 +82,7 @@ const select = createSelect({
     hoverable: true,
     focusable: true,
     selectable: false,
+    closeOnClick: false,
   },
   showSelectedIndicator: false,
 });
@@ -88,6 +91,7 @@ const select = createSelect({
 - `direction` switches the instance between `ltr` and `rtl`
 - `removeButtonIcon` replaces the chip remove icon with text or inline SVG markup
 - `disabledOptionBehavior` controls whether dimmed options can still be hovered, focused, or selected
+- `disabledOptionBehavior.closeOnClick` defaults to `false`; set it to `true` to close after a disabled click that remains blocked from selection
 - `showSelectedIndicator` hides or shows the selected side indicator without custom pseudo-element overrides
 
 ### Core config parity and global defaults

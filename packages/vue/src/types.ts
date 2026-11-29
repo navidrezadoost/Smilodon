@@ -63,6 +63,7 @@ export interface SelectProps {
     selectable?: boolean;
     hoverable?: boolean;
     focusable?: boolean;
+    closeOnClick?: boolean;
   };
   /** Show the selected-state side indicator */
   showSelectedIndicator?: boolean;

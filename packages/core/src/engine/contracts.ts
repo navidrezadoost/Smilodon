@@ -7,6 +7,7 @@ export type CloseReason =
   | 'blur'
   | 'programmatic'
   | 'disabled'
+  | 'disabled-option-click'
   | 'disconnect';
 
 export type { ItemAdapter } from './item-adapter.js';

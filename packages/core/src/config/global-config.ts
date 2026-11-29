@@ -42,6 +42,8 @@ export interface LoadMoreConfig {
   threshold?: number;
   /** Show loading indicator */
   showLoader?: boolean;
+  /** Visible label for the manual load-more action; defaults to `Load N more`. */
+  label?: string;
 }
 
 export interface BusyBucketConfig {
@@ -122,6 +124,8 @@ export interface DisabledOptionBehaviorConfig {
   hoverable?: boolean;
   /** Allow visually disabled options to receive keyboard active/focus styling */
   focusable?: boolean;
+  /** Close the dropdown when a disabled option is clicked while selection is blocked; defaults to false. */
+  closeOnClick?: boolean;
 }
 
 export interface MultiSelectDisplayConfig {
@@ -184,7 +188,7 @@ export interface StyleConfig {
   badgeRemoveActive?: StyleObject;
   /** Group header styles */
   groupHeader?: StyleObject;
-  /** Loading indicator styles */
+  /** Shared visual styles for busy and searching state containers */
   loader?: StyleObject;
   /** Custom CSS class names */
   classNames?: {
@@ -317,6 +321,8 @@ export interface GlobalSelectConfig {
   searchable?: boolean;
   /** Placeholder text */
   placeholder?: string;
+  /** Message announced and shown while a search request is pending. */
+  searchingMessage?: string;
   /** Legacy chunked rendering toggle for large flat EnhancedSelect lists; not viewport windowing. */
   virtualize?: boolean;
   /** Estimated row height used by the guarded EnhancedSelect viewport-windowing test path. */
@@ -340,6 +346,7 @@ const defaultConfig: GlobalSelectConfig = {
       selectable: false,
       hoverable: false,
       focusable: false,
+      closeOnClick: false,
     },
     maxSelections: 0,
     showRemoveButton: true,
@@ -386,6 +393,7 @@ const defaultConfig: GlobalSelectConfig = {
     minDisplayTime: 200,
     contentMode: 'append',
   },
+  searchingMessage: 'Searching...',
   styles: {
     classNames: {},
   },

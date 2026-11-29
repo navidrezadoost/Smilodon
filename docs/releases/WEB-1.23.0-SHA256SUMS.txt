@@ -1,0 +1,6 @@
+02818c867034b516ccd78e71fcd773c3751635d0ca6a18468bedcded7ad91a4f  smilodon-core-1.23.0.tgz
+477a2272b3ecec667568ac0595b4b1f2edd3488472089a2de6580a82a5b71503  smilodon-react-1.15.0.tgz
+43d53852594dffeff7b7de9e5f1bcbe88bfa5222c8bb13b4213d4bc5dec98c6b  smilodon-vue-1.13.0.tgz
+0d4aa1b80a24f2fdcbbcb5349ed93d3a762ffb8b34045d693ec160f695eee15c  smilodon-solid-1.13.0.tgz
+9d7746574f0b3caa744d217326ce90da567f85fd34afc91aa1affb5e8b24ca0f  smilodon-vanilla-1.13.0.tgz
+e4bef9b4c9c6e3b9c65962ac566475359c7289b7d846eeebe7db748d09b311e2  smilodon-svelte-2.3.0.tgz

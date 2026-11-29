@@ -1,0 +1,200 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const fixtureUrl = `${process.env.SMILODON_PLAYGROUND_URL ?? 'http://localhost:5173'}/vanilla-demo.html`;
+
+async function mountSelect(page: Page, mode: 'single' | 'multi' = 'single') {
+  await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
+  await page.evaluate((selectionMode) => {
+    const host = document.createElement('enhanced-select') as any;
+    host.id = 'border-customization-select';
+    host.style.width = '280px';
+    host.updateConfig({
+      selection: { mode: selectionMode },
+      items: [],
+    });
+    host.setItems([{ value: 'alpha', label: 'Alpha' }, { value: 'beta', label: 'Beta' }]);
+    document.body.append(host);
+  }, mode);
+  return page.locator('#border-customization-select');
+}
+
+async function readBorders(host: Locator) {
+  return host.evaluate((element: any) => {
+    const root = element.shadowRoot;
+    const field = root.querySelector('.input-container') as HTMLElement;
+    const panel = root.querySelector('.select-dropdown') as HTMLElement;
+    const input = root.querySelector('.select-input') as HTMLInputElement;
+    const fieldStyle = getComputedStyle(field);
+    const panelStyle = getComputedStyle(panel);
+    const inputStyle = getComputedStyle(input);
+    return {
+      field: {
+        width: fieldStyle.borderTopWidth,
+        style: fieldStyle.borderTopStyle,
+        color: fieldStyle.borderTopColor,
+      },
+      fieldOutline: {
+        width: fieldStyle.outlineWidth,
+        style: fieldStyle.outlineStyle,
+        color: fieldStyle.outlineColor,
+      },
+      panel: {
+        width: panelStyle.borderTopWidth,
+        style: panelStyle.borderTopStyle,
+        color: panelStyle.borderTopColor,
+      },
+      inputOutline: {
+        width: inputStyle.outlineWidth,
+        style: inputStyle.outlineStyle,
+        color: inputStyle.outlineColor,
+      },
+      inputDisabled: input.disabled,
+    };
+  });
+}
+
+test.describe('select and dropdown border customization', () => {
+  for (const mode of ['single', 'multi'] as const) {
+    test(`${mode} uses the default panel border and independent custom tokens`, async ({ page }) => {
+      const host = await mountSelect(page, mode);
+      const defaults = await readBorders(host);
+      expect(defaults.panel.width).toBe('1px');
+      expect(defaults.panel.style).toBe('solid');
+
+      await host.evaluate((element) => {
+        element.style.setProperty('--select-dropdown-border-width', '3px');
+        element.style.setProperty('--select-dropdown-border-style', 'dashed');
+        element.style.setProperty('--select-dropdown-border', 'rgb(20, 40, 60)');
+        element.style.setProperty('--select-input-border', '4px dashed rgb(10, 20, 30)');
+        element.style.setProperty('--select-input-hover-border', 'rgb(40, 50, 60)');
+        element.style.setProperty('--select-input-focus-border', 'rgb(70, 80, 90)');
+        element.style.setProperty('--select-high-contrast-focus-outline-width', '3px');
+        element.style.setProperty('--select-high-contrast-focus-outline-color', 'rgb(1, 2, 3)');
+      });
+      await page.waitForTimeout(180);
+
+      const light = await readBorders(host);
+      expect(light.panel).toEqual({ width: '3px', style: 'dashed', color: 'rgb(20, 40, 60)' });
+      expect(light.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(10, 20, 30)' });
+
+      await host.evaluate((element) => element.open());
+      await page.waitForTimeout(180);
+      await host.locator('.select-input').evaluate((input) => (input as HTMLInputElement).blur());
+      await host.evaluate((element) => element.classList.add('dark-mode'));
+      await page.waitForTimeout(180);
+      const dark = await readBorders(host);
+      expect(dark.panel.color).toBe('rgb(20, 40, 60)');
+      expect(dark.field.color).toBe('rgb(10, 20, 30)');
+
+      await host.locator('.select-input').evaluate((input) => (input as HTMLInputElement).blur());
+      await host.locator('.input-container').hover();
+      await page.waitForTimeout(180);
+      expect((await readBorders(host)).field.color).toBe('rgb(40, 50, 60)');
+
+      await host.locator('.select-input').focus();
+      await page.waitForTimeout(180);
+      expect((await readBorders(host)).field.color).toBe('rgb(70, 80, 90)');
+
+      await page.emulateMedia({ contrast: 'more' });
+      const highContrast = await readBorders(host);
+      expect(highContrast.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(70, 80, 90)' });
+      expect(highContrast.fieldOutline).toEqual({ width: '3px', style: 'solid', color: 'rgb(1, 2, 3)' });
+
+      await host.evaluate((element: any) => element.updateConfig({ enabled: false }));
+      const disabled = await readBorders(host);
+      expect(disabled.inputDisabled).toBe(true);
+      expect(disabled.panel.color).toBe('rgb(20, 40, 60)');
+    });
+  }
+
+  test('updates and releases runtime styles, honors none and retains ::part styling', async ({ page }) => {
+    const host = await mountSelect(page);
+    await host.evaluate((element) => {
+      element.style.setProperty('--select-dropdown-border-width', '3px');
+      element.style.setProperty('--select-dropdown-border-style', 'dashed');
+      element.style.setProperty('--select-dropdown-border', 'rgb(100, 110, 120)');
+      element.open();
+      element.updateConfig({
+        styles: { dropdown: { borderWidth: '5px', borderStyle: 'double', borderColor: 'rgb(30, 40, 50)' } },
+      });
+    });
+
+    expect((await readBorders(host)).panel).toEqual({ width: '5px', style: 'double', color: 'rgb(30, 40, 50)' });
+
+    await host.evaluate((element: any) => element.updateConfig({
+      styles: { dropdown: { borderWidth: '', borderStyle: '', borderColor: '' } },
+    }));
+    expect((await readBorders(host)).panel).toEqual({ width: '3px', style: 'dashed', color: 'rgb(100, 110, 120)' });
+
+    await host.evaluate((element) => {
+      const style = document.createElement('style');
+      style.id = 'border-customization-part-style';
+      style.textContent = '#border-customization-select::part(listbox) { border: 4px dotted rgb(130, 140, 150) !important; }';
+      document.head.append(style);
+    });
+    expect((await readBorders(host)).panel).toEqual({ width: '4px', style: 'dotted', color: 'rgb(130, 140, 150)' });
+
+    await host.evaluate((element) => {
+      element.style.setProperty('--select-dropdown-border-style', 'none');
+    });
+    // The direct ::part rule is deliberately removed to expose the token again.
+    await page.evaluate(() => document.querySelector('#border-customization-part-style')?.remove());
+    const borderless = await readBorders(host);
+    expect(borderless.panel.width).toBe('0px');
+    expect(borderless.panel.style).toBe('none');
+  });
+
+  test('restores shorthand and longhand borders without losing priorities or later edits', async ({ page }) => {
+    const host = await mountSelect(page);
+    const dropdown = host.locator('.select-dropdown');
+
+    await host.evaluate((element: any) => {
+      const panel = element.shadowRoot.querySelector('.select-dropdown') as HTMLElement;
+      panel.style.setProperty('border-width', '7px', 'important');
+      element.updateConfig({ styles: { dropdown: { border: '2px dashed red' } } });
+      panel.style.setProperty('border-top-color', 'rgb(9, 8, 7)', 'important');
+      element.updateConfig({ styles: { dropdown: { border: '' } } });
+    });
+
+    const restoredLonghand = await dropdown.evaluate((panel) => {
+      const style = (panel as HTMLElement).style;
+      const computed = getComputedStyle(panel);
+      return {
+        width: computed.borderTopWidth,
+        widthPriority: style.getPropertyPriority('border-top-width'),
+        color: computed.borderTopColor,
+        colorPriority: style.getPropertyPriority('border-top-color'),
+      };
+    });
+    expect(restoredLonghand).toEqual({
+      width: '7px',
+      widthPriority: 'important',
+      color: 'rgb(9, 8, 7)',
+      colorPriority: 'important',
+    });
+
+    await host.evaluate((element: any) => {
+      const panel = element.shadowRoot.querySelector('.select-dropdown') as HTMLElement;
+      panel.style.setProperty('border', '5px solid rgb(1, 2, 3)', 'important');
+      element.updateConfig({ styles: { dropdown: { borderWidth: '3px' } } });
+      element.updateConfig({ styles: { dropdown: { borderWidth: '' } } });
+    });
+
+    const restoredShorthand = await dropdown.evaluate((panel) => {
+      const style = (panel as HTMLElement).style;
+      const computed = getComputedStyle(panel);
+      return {
+        width: computed.borderTopWidth,
+        widthPriority: style.getPropertyPriority('border-top-width'),
+        borderStyle: computed.borderTopStyle,
+        color: computed.borderTopColor,
+      };
+    });
+    expect(restoredShorthand).toEqual({
+      width: '5px',
+      widthPriority: 'important',
+      borderStyle: 'solid',
+      color: 'rgb(1, 2, 3)',
+    });
+  });
+});
