@@ -17,9 +17,17 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [Unreleased]
 
-## [1.23.0] - Unpublished release candidate
+## [1.23.1] - Unreleased
 
-Planned web release: Core `1.23.0`, React `1.15.0`, Vue/Solid/Vanilla `1.13.0`, and Svelte `2.3.0`. Adapter packages are included because disabled-option policy is exposed in their public wrapper types. React Native and discontinued Angular are excluded. Qualification and publication state are tracked in [the release candidate record](docs/releases/WEB-1.23.0-RELEASE.md).
+Core-only patch candidate. Release evidence and qualification status are tracked in [the Core 1.23.1 release record](docs/releases/CORE-1.23.1-RELEASE.md).
+
+### Fixed
+
+- **RTL arrow spacing in flow positioning:** when the arrow position token is `static` or `relative`, the RTL input shell no longer reserves the arrow width twice. Added flow-specific RTL spacing tokens; absolute-position defaults remain unchanged. Ancestor class/style changes to an inherited position token are synchronized while connected.
+
+## [1.23.0] - 2026-11-29
+
+Published web release: Core `1.23.0`, React `1.15.0`, Vue/Solid/Vanilla `1.13.0`, and Svelte `2.3.0`. Registry integrity and qualification are recorded in [the release record](docs/releases/WEB-1.23.0-RELEASE.md). React Native and discontinued Angular are excluded.
 
 ### Added
 

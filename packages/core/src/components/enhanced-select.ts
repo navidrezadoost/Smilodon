@@ -246,7 +246,7 @@ function invalidDataLoadingSignaturesEqual(
 
 export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowledgedSurface {
   static get observedAttributes(): string[] {
-    return ['aria-label', 'aria-description', 'aria-busy'];
+    return ['aria-label', 'aria-description', 'aria-busy', 'style', 'class', 'dir'];
   }
 
   /** live set of all connected instances; used to auto-close siblings */
@@ -393,6 +393,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _errorMessage = '';
   private _boundArrowClick: ((e: Event) => void) | null = null;
   private _arrowContainer?: HTMLElement;
+  private _arrowPositionAncestorObserver: MutationObserver | null = null;
   private _clearControl?: HTMLButtonElement;
   private _clearControlIcon?: HTMLElement;
   private _pendingFirstRenderMark = false;
@@ -636,6 +637,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     
     // Sync direction attribute (must be in connectedCallback, not constructor)
     this._syncDirectionConfig();
+    this._syncArrowContainerFlowState();
+    this._observeArrowPositionAncestors();
     this._syncComboboxAccessibility();
 
     if (this._dataRequestCoordinator || this._dataLoadingConfig.protocol === 'acknowledged') {
@@ -673,6 +676,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue) return;
+    if (name === 'style' || name === 'class' || name === 'dir') {
+      if (this.isConnected) this._syncArrowContainerFlowState();
+      return;
+    }
     if (name === 'aria-busy') {
       this._syncListboxAccessibility();
       return;
@@ -683,6 +690,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   disconnectedCallback(): void {
+    this._arrowPositionAncestorObserver?.disconnect();
+    this._arrowPositionAncestorObserver = null;
+    this.removeAttribute('data-smilodon-arrow-in-flow');
     this._cancelOpenSelectedScroll();
     this._cancelLatestChipScroll();
     this._clearChipPresentation();
@@ -2286,6 +2296,42 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     return container;
   }
 
+  private _syncArrowContainerFlowState(): void {
+    if (!this._arrowContainer) return;
+    const position = getComputedStyle(this._arrowContainer).position;
+    const shouldMarkInFlow = position === 'static' || position === 'relative';
+    if (this.hasAttribute('data-smilodon-arrow-in-flow') === shouldMarkInFlow) return;
+    if (shouldMarkInFlow) this.setAttribute('data-smilodon-arrow-in-flow', '');
+    else this.removeAttribute('data-smilodon-arrow-in-flow');
+  }
+
+  /**
+   * A position token can be inherited from a layout ancestor. Observe only
+   * that existing ancestor chain so class/style changes resync the marker;
+   * no polling or document-wide subtree observer is needed.
+   */
+  private _observeArrowPositionAncestors(): void {
+    this._arrowPositionAncestorObserver?.disconnect();
+    this._arrowPositionAncestorObserver = null;
+    if (typeof MutationObserver === 'undefined') return;
+
+    const ancestors: HTMLElement[] = [];
+    let ancestor = this.parentElement;
+    while (ancestor) {
+      ancestors.push(ancestor);
+      ancestor = ancestor.parentElement;
+    }
+    if (ancestors.length === 0) return;
+
+    const observer = new MutationObserver(() => {
+      if (this.isConnected) this._syncArrowContainerFlowState();
+    });
+    for (const node of ancestors) {
+      observer.observe(node, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    this._arrowPositionAncestorObserver = observer;
+  }
+
   private _createClearControl(): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
@@ -2879,6 +2925,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         scroll-padding-inline-end: var(--select-multi-action-area-width, var(--select-arrow-width, 42px));
       }
 
+      :host([data-smilodon-arrow-in-flow]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content {
+        flex: 1 1 auto;
+        width: auto;
+      }
+
       .input-container.input-container--multi[data-multi-scroll-mode="horizontal"].has-clear-control .input-content {
         --select-multi-action-area-width: calc(var(--select-arrow-right-with-clear, 34px) + var(--select-arrow-width, 42px));
       }
@@ -3156,6 +3207,35 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
       :host([dir="rtl"]) .input-container.has-clear-control {
         padding: var(--select-input-padding-with-clear-rtl, 10px 14px 10px 84px);
+      }
+
+      /* The RTL padding above reserves the absolute arrow action area. When the
+         public position token moves the arrow into flex flow, the arrow itself
+         occupies that area and the reservation must shrink to the content gap. */
+      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container {
+        padding: var(--select-input-padding-rtl-flow, var(--select-input-padding-rtl, 10px 14px 10px 10px));
+      }
+
+      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container.has-clear-control {
+        padding: var(--select-input-padding-with-clear-rtl-flow, var(--select-input-padding-with-clear-rtl, 10px 14px 10px 14px));
+      }
+
+      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container.has-clear-control::after {
+        left: var(--select-separator-position-with-clear, calc(var(--select-clear-button-right, 8px) + var(--select-clear-button-size, 26px) + 8px + var(--select-arrow-width, 42px)));
+      }
+
+      /* Clear remains overlay-positioned. Reserve its physical RTL action
+         width in the single-select flex flow so a static/relative arrow sits
+         beside it instead of overlapping it. */
+      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container.input-container--single.has-clear-control .dropdown-arrow-container.with-clear-control {
+        margin-left: calc(var(--select-clear-button-size, 26px) + var(--select-clear-button-right, 8px));
+      }
+
+      /* The with-clear offset is for an absolute arrow. In flow, flex placement
+         and the reserved action area already position it beside the clear button. */
+      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .dropdown-arrow-container.with-clear-control {
+        left: 0;
+        right: auto;
       }
 
       .input-container.input-container--multi > .select-input,

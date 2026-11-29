@@ -17,11 +17,11 @@
 
 Smilodon is a shared select runtime built around the `enhanced-select` custom element and wrapped by framework-specific adapters. The goal is simple: one behavior model, one styling model, one diagnostics model, and one performance story across every supported platform.
 
-**Published package status (verified 2026-11-29):** Core `1.22.0`, React `1.14.0`, Vue/Solid/Vanilla `1.12.0`, and Svelte `2.2.0`. Svelte supports Svelte 5 only. React Native remains at `1.10.0` and is excluded because Android/iOS runtime qualification is incomplete.
+**Published package status (verified 2026-11-29):** Core `1.23.0`, React `1.15.0`, Vue/Solid/Vanilla `1.13.0`, and Svelte `2.3.0`. Svelte supports Svelte 5 only. React Native remains at `1.10.0` and is excluded because Android/iOS runtime qualification is incomplete.
 
-**Latest Core release:** `@smilodon/core@1.22.0` adds truncated search-query tooltips and isolated icon roots used by React-node remove icons. React `1.14.0` pairs with Core `^1.22.0`. Registry integrity and release scope are recorded in the [Core/React 1.22.0 release record](docs/releases/WEB-1.22.0-RELEASE.md).
+**Latest web release:** Core `1.23.0` adds dropdown border controls and grouped/loading-state styling, and fixes disabled-option clicks, pointer-reopen active state, and final-chip placeholder timing. React `1.15.0`, Vue/Solid/Vanilla `1.13.0`, and Svelte `2.3.0` expose the disabled-option setting and require Core `^1.23.0`. Registry integrity and release scope are recorded in the [Web 1.23.0 release record](docs/releases/WEB-1.23.0-RELEASE.md).
 
-**Next web release candidate (unpublished):** Core `1.23.0` includes dropdown border controls, grouped/loading styling, and fixes for disabled-option clicks, pointer-reopen active state, and final-chip placeholder timing. React `1.15.0`, Vue/Solid/Vanilla `1.13.0`, and Svelte `2.3.0` expose the disabled-option setting in adapter wrappers and require Core `^1.23.0`. React Native and discontinued Angular are excluded. [PR #134](https://github.com/navidrezadoost/Smilodon/pull/134) contains the candidate; see the [release record](docs/releases/WEB-1.23.0-RELEASE.md).
+**Core `1.23.1` candidate:** fixes RTL spacing when the arrow position is `static` or `relative`. Adapter versions are unchanged; their `^1.23.0` Core peer range accepts `1.23.1`. The candidate remains unpublished pending PR review. See the [Core 1.23.1 release record](docs/releases/CORE-1.23.1-RELEASE.md).
 
 **Previous web release:** Core `1.20.0` adds selected-first ordering and `scrollToSelected` open policies; React `1.13.0`, Vue/Solid/Vanilla `1.12.0`, and Svelte `2.2.0` expose the configuration. Chrome 156 and pinned Firefox 148 passed the selected-options browser suite. Pinned Chromium 147 and WebKit remain unverified; React Native is excluded. See the [1.20.0 release record](docs/releases/WEB-1.20.0-RELEASE.md) and [selected-options qualification](docs/architecture/SELECTED-OPTIONS-PROJECTION.md).
 
