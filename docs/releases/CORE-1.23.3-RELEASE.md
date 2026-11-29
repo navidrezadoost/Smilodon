@@ -20,7 +20,7 @@ No new public tokens or config surface is introduced.
 
 In the `keydown` handler, the searchable-Space exception (introduced by Issue #123) called `break` to preserve native editing, but let the keydown propagate out of the shadow tree. A consuming application with a global/document-level Space shortcut (for example "activate focused button" or "toggle panel") therefore received the Space keydown from the search input, blurred it, and closed the dropdown.
 
-## Fix
+## Fix (Issue #137)
 
 A single `e.stopPropagation()` is added inside the existing searchable-Space branch, before the `break;`. `preventDefault()` is intentionally **not** called: the browser must still insert the space character and emit the input event. Issue #123 behavior (native Space editing, no selection on Space) is preserved.
 
@@ -47,6 +47,6 @@ The original consuming application that defines an ancestor Space shortcut was n
 
 ## Candidate integrity and release gate
 
-Candidate branch `release/core-1.23.3`, baseline `f5e7aa4` (corrective Core 1.23.2 boundary fix). The candidate delta `f5e7aa4..HEAD` is 9 files (+180/−5), sha256 `3c8d0a338fdabbdeb1fc7641db720beebe677520530d5d92a86b6d6749f62a38`. No adapter versions or peer ranges changed.
+Candidate branch `release/core-1.23.3`, rebased onto `origin/main` `c0c340fc46b8077cf9fd3e28f01ff9a99afa9538`. The candidate delta `origin/main..HEAD` is 9 files (+180/−5). No adapter versions or peer ranges changed.
 
 The candidate is a development/release candidate and is not published. No Git tag or GitHub Release is created by this record. Merge, tagging, and publication remain separate release actions and require separate authorization.
