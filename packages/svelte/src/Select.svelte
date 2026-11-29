@@ -75,7 +75,7 @@
   export let styles: StyleConfig | undefined = undefined;
   export let config: SelectInstanceConfig | undefined = undefined;
   export let removeButtonIcon: string | undefined = undefined;
-  export let disabledOptionBehavior: { selectable?: boolean; hoverable?: boolean; focusable?: boolean } | undefined = undefined;
+  export let disabledOptionBehavior: { selectable?: boolean; hoverable?: boolean; focusable?: boolean; closeOnClick?: boolean } | undefined = undefined;
   export let showSelectedIndicator: boolean = true;
   export let direction: 'ltr' | 'rtl' | undefined = undefined;
   export let placement: 'bottom' | 'top' | 'auto' = 'auto';

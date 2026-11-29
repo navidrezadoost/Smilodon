@@ -122,6 +122,8 @@ export interface DisabledOptionBehaviorConfig {
   hoverable?: boolean;
   /** Allow visually disabled options to receive keyboard active/focus styling */
   focusable?: boolean;
+  /** Close the dropdown when a disabled option is clicked while selection is blocked; defaults to false. */
+  closeOnClick?: boolean;
 }
 
 export interface MultiSelectDisplayConfig {
@@ -340,6 +342,7 @@ const defaultConfig: GlobalSelectConfig = {
       selectable: false,
       hoverable: false,
       focusable: false,
+      closeOnClick: false,
     },
     maxSelections: 0,
     showRemoveButton: true,

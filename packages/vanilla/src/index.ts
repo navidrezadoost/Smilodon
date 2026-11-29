@@ -65,6 +65,7 @@ function applyConfig(select: any, options: {
     selectable?: boolean;
     hoverable?: boolean;
     focusable?: boolean;
+    closeOnClick?: boolean;
   };
   showSelectedIndicator?: boolean;
   direction?: 'ltr' | 'rtl';
@@ -161,6 +162,7 @@ export function createSelect(options: {
     selectable?: boolean;
     hoverable?: boolean;
     focusable?: boolean;
+    closeOnClick?: boolean;
   };
   showSelectedIndicator?: boolean;
   direction?: 'ltr' | 'rtl';

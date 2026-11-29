@@ -1630,9 +1630,12 @@ If you want a dimmed option to remain hoverable or keyboard-focusable while stil
     hoverable: true,
     focusable: true,
     selectable: false,
+    closeOnClick: false,
   }}
 />
 ```
+
+`closeOnClick` defaults to `false`: clicking a disabled option keeps the dropdown open and does not change selection. Set it to `true` to close after a blocked disabled-option click; selection remains unchanged.
 
 ### Selected indicator
 

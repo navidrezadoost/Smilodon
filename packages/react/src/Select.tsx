@@ -259,6 +259,7 @@ export interface SelectComponentProps {
     selectable?: boolean;
     hoverable?: boolean;
     focusable?: boolean;
+    closeOnClick?: boolean;
   };
 
   /** Show the selected-state side indicator on lightweight/custom-rendered options */

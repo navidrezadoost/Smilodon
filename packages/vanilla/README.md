@@ -80,6 +80,7 @@ const select = createSelect({
     hoverable: true,
     focusable: true,
     selectable: false,
+    closeOnClick: false,
   },
   showSelectedIndicator: false,
 });
@@ -88,6 +89,7 @@ const select = createSelect({
 - `direction` switches the instance between `ltr` and `rtl`
 - `removeButtonIcon` replaces the chip remove icon with text or inline SVG markup
 - `disabledOptionBehavior` controls whether dimmed options can still be hovered, focused, or selected
+- `disabledOptionBehavior.closeOnClick` defaults to `false`; set it to `true` to close after a disabled click that remains blocked from selection
 - `showSelectedIndicator` hides or shows the selected side indicator without custom pseudo-element overrides
 
 ### Core config parity and global defaults

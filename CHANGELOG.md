@@ -17,6 +17,14 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [Unreleased]
 
+### Added
+
+- **Disabled-option click policy:** `selection.disabledOptionBehavior.closeOnClick` defaults to `false`; blocked disabled-option clicks keep the dropdown open. Setting it to `true` closes the dropdown without selecting the option. React, Vue, Svelte, Solid, and Vanilla types expose the setting.
+
+### Fixed
+
+- **Disabled-option pointer targeting:** disabled options are now recognized as the pointer target while remaining non-selectable and excluded from default hover and keyboard navigation. This prevents a disabled click from shifting focus and closing the popup through the delayed blur handler.
+
 ## [1.22.0] - Unpublished candidate
 
 Core `1.22.0` adds the truncated search-query tooltip and isolated icon-root capability required by the React remove-icon correction. Local qualification is recorded in [the release candidate record](docs/releases/WEB-1.22.0-RELEASE.md); the package remains unpublished pending PR integration.

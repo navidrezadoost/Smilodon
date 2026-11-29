@@ -804,11 +804,14 @@ If you need a dimmed option to remain hoverable, focusable, or selectable, confi
     disabledOptionBehavior: {
       hoverable: true,
       focusable: true,
-      selectable: false
+      selectable: false,
+      closeOnClick: false
     }
   }
 }
 ```
+
+`closeOnClick` defaults to `false`, so clicking a disabled option keeps the dropdown open and leaves selection unchanged. Set it to `true` to close after that blocked click; it never makes the disabled option selectable. Disabled options remain pointer-targetable for Core event handling while default hover, keyboard navigation, and selection restrictions remain in effect.
 
 Styling hooks:
 

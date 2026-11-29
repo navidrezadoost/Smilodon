@@ -1252,6 +1252,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       selectable: behavior.selectable === true,
       hoverable: behavior.hoverable === true,
       focusable: behavior.focusable === true,
+      closeOnClick: behavior.closeOnClick === true,
     };
   }
 
@@ -3229,7 +3230,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         border: var(--select-option-disabled-border, var(--select-option-border, none));
         opacity: var(--select-option-disabled-opacity, 0.5);
         cursor: var(--select-option-disabled-cursor, not-allowed);
-        pointer-events: var(--select-option-disabled-pointer-events, none);
+        pointer-events: var(--select-option-disabled-pointer-events, auto);
       }
 
       .option.smilodon-option--disabled-interactive {
@@ -3896,45 +3897,59 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._handleSearch(query);
     });
 
-    // If the user presses down inside the options container we should
-    // temporarily suppress blur-based closing until after the click has
-    // been handled. Setting a flag that gets cleared in the next tick is
-    // sufficient.
-    this._optionsContainer.addEventListener('pointerdown', () => {
+    const findOptionElement = (event: Event): Element | null => {
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
+      for (const node of path) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('select-option[data-sm-index], [data-sm-selectable][data-sm-index], [data-selectable][data-index]')) {
+          return node;
+        }
+      }
+      return null;
+    };
+
+    const resolveOptionRecord = (event: Event, option = findOptionElement(event)) => {
+      if (!option) return null;
+
+      const index = Number(option.getAttribute('data-sm-index') ?? option.getAttribute('data-index'));
+      if (!Number.isSafeInteger(index) || index < 0) return null;
+      this._ensureRegistryCurrent();
+      const record = this._getRecordByIndex(index);
+      return record ? { option, record } : null;
+    };
+
+    // Keep the input focused when a blocked disabled option is pressed. This
+    // prevents the delayed blur-close path from racing the delegated click.
+    this._optionsContainer.addEventListener('pointerdown', (event) => {
       this._suppressBlurClose = true;
       this._setLifecycleTimeout(() => {
         this._suppressBlurClose = false;
       }, 150); // Increased timeout to ensure click finishes before blur checks
+
+      const option = findOptionElement(event);
+      if (!option?.matches('[aria-disabled="true"], .smilodon-option--disabled, .disabled')) return;
+      const resolved = resolveOptionRecord(event, option);
+      if (!resolved || !resolved.record.disabled) return;
+      if (this._getDisabledOptionBehavior().selectable) return;
+      event.preventDefault();
     });
 
     // Delegated click listener for improved event handling (robust across shadow DOM)
     const handleOptionEvent = (e: MouseEvent | PointerEvent) => {
+      const resolved = resolveOptionRecord(e);
+      if (!resolved) return;
 
-      const path = (e.composedPath && e.composedPath()) || [e.target];
-      let option: Element | null = null;
-
-      for (const node of path as any[]) {
-        if (!(node instanceof Element)) continue;
-        try {
-          if (node.matches('[data-sm-selectable], [data-selectable], [data-sm-state]')) {
-            option = node;
-            break;
-          }
-        } catch (err) {
-          continue;
-        }
+      const behavior = this._getDisabledOptionBehavior();
+      if (resolved.record.disabled && !behavior.selectable) {
+        e.preventDefault();
+        if (behavior.closeOnClick) this._handleClose('disabled-option-click');
+        return;
       }
 
-      if (option && (!option.hasAttribute('aria-disabled') || option.classList.contains('smilodon-option--disabled-selectable'))) {
-        const indexStr = option.getAttribute('data-sm-index') ?? option.getAttribute('data-index');
-        const index = Number(indexStr);
-        if (!Number.isNaN(index)) {
-          this._selectOption(index, {
-            shiftKey: (e as MouseEvent).shiftKey,
-            toggleKey: (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey,
-          });
-        }
-      }
+      this._selectOption(resolved.record.index, {
+        shiftKey: (e as MouseEvent).shiftKey,
+        toggleKey: (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey,
+      });
     };
 
     this._optionsContainer.addEventListener('click', handleOptionEvent);

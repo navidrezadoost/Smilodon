@@ -951,10 +951,13 @@ select.updateConfig({
       hoverable: true,
       focusable: true,
       selectable: false,
+      closeOnClick: false,
     },
   },
 });
 ```
+
+Disabled options remain pointer-targetable so Core can identify the click without selecting them. `closeOnClick` defaults to `false`; set it to `true` to close the dropdown after a blocked disabled-option click. Selection remains unchanged either way.
 
 Styling hooks for dimmed options remain:
 
