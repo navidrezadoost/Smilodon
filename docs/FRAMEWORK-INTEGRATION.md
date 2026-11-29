@@ -175,7 +175,23 @@ Core owns request state and projects native `loading-icon` and `loading-content`
 />
 ```
 
-Other adapters can put children on the native element with `slot="loading-icon"` or `slot="loading-content"`. The icon does not change `arrowIcon`, and loading content is independent of the `items` prop. Custom nodes stay mounted while unprojected. `minDisplayTime` only holds the visual bucket after completion; it does not delay request acceptance, pagination, or `aria-busy`. The separate `Searching...` presentation remains unchanged.
+Other adapters can put children on the native element with `slot="loading-icon"` or `slot="loading-content"`. The icon does not change `arrowIcon`, and loading content is independent of the `items` prop. Custom nodes stay mounted while unprojected. `minDisplayTime` only holds the visual bucket after completion; it does not delay request acceptance, pagination, or `aria-busy`.
+
+All web adapters already forward the Core `config` and `styles` objects, so the same loading customization works without framework-specific styling props:
+
+```ts
+select.updateConfig({
+  searchingMessage: 'Searching the catalog…',
+  loadMore: { label: 'Show more products' },
+  styles: {
+    loader: { color: '#334155', gap: '0.75rem' },
+    groupHeader: { zIndex: 120, position: 'sticky' },
+    option: { zIndex: 'auto' },
+  },
+});
+```
+
+React uses its `config` and `styles` props; Vue, Solid, Svelte, Angular, and Vanilla expose the corresponding Core config/style objects or update method. Searching provides independent spinner/message parts and uses a polite status region. Load-more provides container/button parts. The automatic infinite-scroll sentinel remains a transparent functional observer target and is not replaced by the manual button.
 
 ### Custom terminal empty-state content (unreleased)
 

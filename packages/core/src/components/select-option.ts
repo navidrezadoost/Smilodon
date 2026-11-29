@@ -93,6 +93,7 @@ export class SelectOption extends HTMLElement {
       :host {
         display: block;
         position: relative;
+        z-index: var(--select-option-z-index, auto);
         font: inherit;
         color: var(--select-option-color, var(--select-text-color, #1f2937));
         background: var(--select-option-bg, var(--select-dropdown-bg, var(--select-bg, white)));

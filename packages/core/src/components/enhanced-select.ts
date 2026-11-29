@@ -287,6 +287,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _loadMoreTrigger?: HTMLElement;
   private _acknowledgedSentinel?: HTMLDivElement;
   private _busyBucket?: HTMLElement;
+  private _managedLoaderClasses = new Set<string>();
   private _busyBucketContentObserver?: MutationObserver;
   private _busyPresentationVisible = false;
   private _busyPresentationStartedAt: number | null = null;
@@ -1551,6 +1552,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _syncStyleConfigVariables(): void {
     const styles = this._config.styles;
     if (!styles) return;
+    this._syncLoaderClassNames();
 
     this._applyStyleVariableMap(styles.option, {
       background: '--select-option-bg',
@@ -1567,6 +1569,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       fontWeight: '--select-option-font-weight',
       lineHeight: '--select-option-line-height',
       textAlign: '--select-option-text-align',
+      zIndex: '--select-option-z-index',
     });
 
     this._applyStyleVariableMap(styles.selectedOption, {
@@ -1738,7 +1741,38 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       fontWeight: '--select-group-header-weight',
       textTransform: '--select-group-header-text-transform',
       letterSpacing: '--select-group-header-letter-spacing',
+      position: '--select-group-header-position',
+      top: '--select-group-header-top',
+      zIndex: '--select-group-header-z-index',
     });
+
+    this._applyStyleVariableMap(styles.loader, {
+      gap: '--select-loader-gap',
+      padding: '--select-loader-padding',
+      color: '--select-loader-color',
+      background: '--select-loader-bg',
+      backgroundColor: '--select-loader-bg',
+      fontSize: '--select-loader-font-size',
+      textAlign: '--select-loader-text-align',
+      alignItems: '--select-loader-align-items',
+      justifyContent: '--select-loader-justify-content',
+    });
+  }
+
+  private _syncLoaderClassNames(additionalTarget?: HTMLElement): void {
+    const classNames = new Set(
+      (this._config.styles.classNames?.loader ?? '').split(/\s+/).filter(Boolean),
+    );
+    const targets = [
+      this._busyBucket,
+      this._optionsContainer?.querySelector<HTMLElement>('.searching-state'),
+      additionalTarget,
+    ].filter((element): element is HTMLElement => Boolean(element));
+    for (const target of targets) {
+      target.classList.remove(...this._managedLoaderClasses);
+      target.classList.add(...classNames);
+    }
+    this._managedLoaderClasses = classNames;
   }
 
   private _resolveDropdownPlacement(): 'bottom' | 'top' {
@@ -3255,11 +3289,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         font-size: var(--select-group-header-font-size, 0.7333em);
         text-transform: var(--select-group-header-text-transform, uppercase);
         letter-spacing: var(--select-group-header-letter-spacing, 0.08em);
-        position: sticky;
-        top: calc(var(--select-options-padding, 6px) * -1);
+        position: var(--select-group-header-position, sticky);
+        top: var(--select-group-header-top, calc(var(--select-options-padding, 6px) * -1));
         left: 0;
         right: 0;
-        z-index: 100;
+        z-index: var(--select-group-header-z-index, 100);
         border: var(--select-group-header-border, none);
         border-bottom: var(--select-group-header-border-bottom, 1px solid rgba(0, 0, 0, 0.08));
         border-radius: var(--select-group-header-border-radius, 0);
@@ -3282,6 +3316,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
       .option {
         position: relative;
+        z-index: var(--select-option-z-index, auto);
         padding: var(--select-option-padding, 10px 14px);
         cursor: pointer;
         color: var(--select-option-color, var(--select-text));
@@ -3450,14 +3485,14 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       .busy-bucket {
         display: flex;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--select-busy-gap, 8px);
-        padding: var(--select-busy-padding, 20px);
-        text-align: center;
-        color: var(--select-busy-color, var(--select-text-muted));
-        background: var(--select-busy-bg, transparent);
-        font-size: var(--select-busy-font-size, 0.8667em);
+        gap: var(--select-loader-gap, var(--select-busy-gap, 8px));
+        padding: var(--select-loader-padding, var(--select-busy-padding, 20px));
+        text-align: var(--select-loader-text-align, center);
+        color: var(--select-loader-color, var(--select-busy-color, var(--select-text-muted)));
+        background: var(--select-loader-bg, var(--select-busy-bg, transparent));
+        font-size: var(--select-loader-font-size, var(--select-busy-font-size, 0.8667em));
+        align-items: var(--select-loader-align-items, center);
+        justify-content: var(--select-loader-justify-content, center);
       }
 
       .busy-icon {
@@ -3511,26 +3546,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
       
       .searching-state {
-        padding: var(--select-searching-padding, 32px 24px);
-        text-align: center;
-        color: var(--select-searching-color, var(--select-accent));
-        font-size: var(--select-searching-font-size, 0.9333em);
-        background: var(--select-searching-bg, transparent);
+        padding: var(--select-loader-padding, var(--select-searching-padding, 32px 24px));
+        text-align: var(--select-loader-text-align, center);
+        color: var(--select-loader-color, var(--select-searching-color, var(--select-accent)));
+        font-size: var(--select-loader-font-size, var(--select-searching-font-size, 0.9333em));
+        background: var(--select-loader-bg, var(--select-searching-bg, transparent));
         display: flex;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--select-searching-gap);
+        align-items: var(--select-loader-align-items, center);
+        justify-content: var(--select-loader-justify-content, center);
+        gap: var(--select-loader-gap, var(--select-searching-gap, 8px));
       }
       
-      .searching-state::before {
-        content: '';
+      .searching-spinner {
+        display: inline-block;
         width: var(--select-searching-spinner-size);
         height: var(--select-searching-spinner-size);
         border: var(--select-searching-spinner-border);
         border-top-color: var(--select-searching-spinner-active-color);
         border-radius: 50%;
         animation: var(--select-searching-spinner-animation);
+        flex: 0 0 auto;
       }
       
       /* ─────────────────────────────────────────────────────────────────────────
@@ -8679,8 +8715,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _createBusyBucket(): HTMLElement {
     const bucket = document.createElement('div');
     bucket.setAttribute('part', 'loading');
+    bucket.setAttribute('role', 'status');
+    bucket.setAttribute('aria-live', 'polite');
+    bucket.setAttribute('aria-atomic', 'true');
     bucket.className = 'busy-bucket';
     this._busyBucket = bucket;
+    this._syncLoaderClassNames();
 
     const icon = document.createElement('div');
     icon.className = 'busy-icon';
@@ -8734,6 +8774,29 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     return bucket;
   }
 
+  private _createSearchingState(): HTMLDivElement {
+    const searching = document.createElement('div');
+    searching.className = 'searching-state';
+    searching.setAttribute('part', 'loading searching');
+    searching.setAttribute('role', 'status');
+    searching.setAttribute('aria-live', 'polite');
+    searching.setAttribute('aria-atomic', 'true');
+
+    const spinner = document.createElement('span');
+    spinner.className = 'searching-spinner';
+    spinner.setAttribute('part', 'searching-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+
+    const message = document.createElement('span');
+    message.className = 'searching-message';
+    message.setAttribute('part', 'searching-message');
+    message.textContent = this._config.searchingMessage ?? 'Searching...';
+
+    searching.append(spinner, message);
+    this._syncLoaderClassNames(searching);
+    return searching;
+  }
+
   private _renderOptions(): void {
     this._syncBusyPresentation();
     this._clearBusyBucketContentObserver();
@@ -8780,10 +8843,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._renderPlan = this._createLegacyRenderPlan([]);
       this._refreshVirtualizationScope(filteredIndicesForScope);
       this._syncLegacyActiveAria();
-      const searching = document.createElement('div');
-      searching.className = 'searching-state';
-      searching.setAttribute('part', 'loading');
-      searching.textContent = 'Searching...';
+      const searching = this._createSearchingState();
       this._optionsContainer.appendChild(searching);
       this._syncEmptyStateContext(null);
       this._resolveRenderCycle(renderCycleId, true);
@@ -9332,6 +9392,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _addLoadMoreTrigger(): void {
     const container = document.createElement('div');
     container.className = 'load-more-container';
+    container.setAttribute('part', 'load-more-container');
 
     if (this._dataRequestCoordinator) {
       const shouldObserve = this._config.infiniteScroll.enabled
@@ -9345,6 +9406,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         sentinel.style.height = '10px';
         sentinel.style.width = '100%';
         sentinel.style.opacity = '0';
+        sentinel.setAttribute('aria-hidden', 'true');
         this._acknowledgedSentinel = sentinel as HTMLDivElement;
         this._loadMoreTrigger = sentinel;
         container.appendChild(sentinel);
@@ -9355,7 +9417,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (this._config.loadMore.enabled || this._config.infiniteScroll.enabled) {
         const button = document.createElement('button');
         button.className = 'load-more-button';
-        button.textContent = `Load ${this._config.loadMore.itemsPerLoad} more`;
+        button.setAttribute('part', 'load-more-button');
+        button.textContent = this._config.loadMore.label ?? `Load ${this._config.loadMore.itemsPerLoad} more`;
         button.addEventListener('click', () => this._loadMoreItems('manual'));
         container.appendChild(button);
         if (!sentinel) this._loadMoreTrigger = button;
@@ -9384,6 +9447,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       sentinel.style.height = '10px';
       sentinel.style.width = '100%';
       sentinel.style.opacity = '0'; // Invisible
+      sentinel.setAttribute('aria-hidden', 'true');
       
       this._loadMoreTrigger = sentinel;
       container.appendChild(sentinel);
@@ -9391,7 +9455,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       // Manual Load More: Render a button
       const button = document.createElement('button');
       button.className = 'load-more-button';
-      button.textContent = `Load ${this._config.loadMore.itemsPerLoad} more`;
+      button.setAttribute('part', 'load-more-button');
+      button.textContent = this._config.loadMore.label ?? `Load ${this._config.loadMore.itemsPerLoad} more`;
       button.addEventListener('click', () => this._loadMoreItems());
       
       this._loadMoreTrigger = button;

@@ -31,6 +31,7 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 - **Dropdown border controls and runtime styling:** add independent `--select-dropdown-border-width` and `--select-dropdown-border-style` tokens while retaining the color-only contract of `--select-dropdown-border`. Dark-theme rules no longer replace explicit input or dropdown border colors, and runtime `styles.dropdown` updates now reconcile existing inline styles without discarding authored values.
 - **Increased-contrast styling:** add a visible shell focus outline for the standard `prefers-contrast: more` media value without changing consumer-configured border dimensions.
+- **Grouped and loading-state customization:** expose group-header position, offset, and stacking tokens; add option-level z-index; provide accessible searching text with separate spinner/message parts; add load-more parts and configurable button text; and wire shared `styles.loader`/`classNames.loader` to busy and searching states. The automatic infinite-scroll sentinel remains invisible and operational.
 
 ## [1.22.0] - Unpublished candidate
 
