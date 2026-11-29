@@ -23,7 +23,7 @@ Core-only patch candidate for Issue #137. Release evidence and qualification sta
 
 ### Fixed
 
-- **#137 — Searchable Space focus containment:** preserve native Space editing while preventing the composed keydown from invoking ancestor shortcuts that may blur the input and close the dropdown. Pending original-app qualification and integration after Core 1.23.2.
+- **#137 — Searchable Space focus containment:** preserve native Space editing while preventing the composed keydown from invoking ancestor shortcuts that may blur the input and close the dropdown. Builds on Core 1.23.2; original consuming-app verification remains outstanding.
 
 ## [1.23.2] - Unreleased
 
