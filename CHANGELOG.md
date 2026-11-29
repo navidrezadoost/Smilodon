@@ -25,6 +25,8 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 - **Disabled-option pointer targeting:** disabled options are now recognized as the pointer target while remaining non-selectable and excluded from default hover and keyboard navigation. This prevents a disabled click from shifting focus and closing the popup through the delayed blur handler.
 
+- **Active option state on pointer reopen:** Opening the dropdown with a pointer no longer marks a selected option active or creates an `aria-activedescendant` relationship. Selection and selected-first ordering remain visible; keyboard opening and navigation continue to set active identity intentionally.
+
 ## [1.22.0] - Unpublished candidate
 
 Core `1.22.0` adds the truncated search-query tooltip and isolated icon-root capability required by the React remove-icon correction. Local qualification is recorded in [the release candidate record](docs/releases/WEB-1.22.0-RELEASE.md); the package remains unpublished pending PR integration.

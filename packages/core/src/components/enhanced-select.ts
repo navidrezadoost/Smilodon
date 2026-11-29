@@ -3706,7 +3706,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         if (this._state.isOpen && this._config.selection.toggleOnTriggerClick !== false) {
           this._handleClose();
         } else if (!this._state.isOpen) {
-          this._handleOpen();
+          this._handleOpen('pointer');
         }
       };
       this._arrowContainer.addEventListener('click', this._boundArrowClick);
@@ -3773,7 +3773,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
       const wasClosed = !this._state.isOpen;
       if (wasClosed) {
-        this._handleOpen();
+        this._handleOpen('pointer');
       }
 
       // Focus the input (do not prevent default behavior for input itself)
@@ -3817,7 +3817,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._multiScrollDrag.moved = false;
 
       if (!this._state.isOpen) {
-        this._handleOpen();
+        this._handleOpen('pointer');
       }
 
       this._applyFocusIntent('input', 'input-container-activation');
@@ -4485,7 +4485,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }, { applyFocus: true });
   }
 
-  private _handleOpen(): void {
+  private _handleOpen(intent: 'pointer' | 'default' = 'default'): void {
     if (!this._config.enabled) {
       this._runEngineEffects(this._engine.dispatch({ type: 'DISABLED_CHANGED', disabled: true }));
       return;
@@ -4520,10 +4520,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._dropdown.style.display = 'block';
     this._updateArrowRotation();
 
+    // Pointer opening must not turn the previous selection or stale active key
+    // into a synthetic hover-like highlight. Clear engine identity before the
+    // options are rendered so built-in and custom renderers share the same state.
+    if (intent === 'pointer') {
+      this._dispatchActiveKey(null, 'open', 'pointer dropdown open');
+    }
+
     // Render options when opening
     this._renderOptions();
     this._syncDropdownPlacement();
-    this._setInitialActiveOption();
+    if (intent !== 'pointer') this._setInitialActiveOption();
 
     this._emit('open', {});
     this._config.callbacks.onOpen?.();
@@ -5670,7 +5677,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const selectableIndices = this._getSelectableOptionIndices();
     const selected = Array.from(this._state.selectedIndices).sort((a, b) => a - b);
     // Opening an empty select must not implicitly assign an active descendant.
-    // Keyboard navigation and pointer interaction establish active identity.
+    // Keyboard navigation and option interaction establish active identity.
     if (selectableIndices.length === 0 || selected.length === 0) {
       this._dispatchActiveKey(null, 'open', 'initial active option');
       return;
