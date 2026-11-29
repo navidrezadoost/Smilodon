@@ -2,6 +2,8 @@
 
 SolidJS adapter for Smilodon's core custom-element select engine.
 
+> **Next release candidate:** Solid `1.13.0` pairs with Core `1.23.0` and exposes `disabledOptionBehavior.closeOnClick`; see the [release record](../../docs/releases/WEB-1.23.0-RELEASE.md). Current published versions remain Solid `1.12.0` and Core `1.22.0`.
+
 > **Solid 1.12.0 / Core 1.20.0:** Includes selected-first option ordering and configurable selected-option positioning when the dropdown opens. See [selected-option configuration](#selected-option-order-and-open-positioning) and the [release qualification](../../docs/releases/WEB-1.20.0-RELEASE.md).
 
 This package gives Solid applications a wrapper around the shared `enhanced-select` runtime. Its public `virtualized` option enables legacy chunked rendering for large flat lists, not viewport-windowed rendering; true viewport virtualization remains guarded and is not a supported production mode.
