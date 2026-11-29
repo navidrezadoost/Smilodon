@@ -30,16 +30,16 @@ Environment: Node `20.20.2`-class local toolchain; Playwright `1.59.1` with `chr
 
 | Gate | Result |
 | --- | --- |
-| Core unit — `search-space-input.spec.ts` (#123 + #137 cases) | passed |
-| Core unit suite | 1096 passed, 1 skipped |
-| #137 browser regression spec | passed |
-| Issue #123 regression spec | passed (preserved) |
-| Issue #136 browser regression spec | passed |
-| Arrow-position browser regression spec | passed |
-| Full `scenarios/` suite | 143 passed, 8 failed, 5 skipped — the 8 are the known pre-existing failures (basic-selection, react-adapter, react-remove-icon); net new failures attributable to the patch: 0 |
-| Negative control (baseline Core without #137) | #137 unit cases and #137 e2e cases fail; #123 cases pass — confirms the patch is what fixes the behavior |
-| Build (Core + adapters) | passed |
-| `npm pack` | `@smilodon/core@1.23.3`, expected file set |
+| Core unit suite (1.23.3 candidate) | 1098 passed, 1 skipped (1096 baseline + 2 new #137 cases) |
+| Targeted browser run — `search-space-input.spec.ts` + `rtl-chip-border-visibility.spec.ts` | 30/30 passed (#123 retained; #137 ltr/rtl × single/multi + acknowledged search; 16 #136 cases) |
+| Full `scenarios/` suite (1.23.3 candidate) | 148 passed, 8 failed, 5 skipped |
+| Full `scenarios/` suite (corrective 1.23.2 baseline) | 143 passed, 8 failed, 5 skipped |
+| Failed set (1.23.3 candidate) | Identical to baseline: basic-selection ×2, react-adapter ×5, react-remove-icon ×1. Net new failures attributable to the patch: 0. Delta vs baseline is exactly the 5 added #137 e2e cases. |
+| Build — Core | passed |
+| `npm pack` | `@smilodon/core@1.23.3`, 56 files |
+| Negative control (baseline Core without #137) | Established during the PR #138 review: #137 unit cases and #137 e2e cases fail on the unpatched build while #123 cases pass — confirms the patch is what fixes the behavior. |
+
+Adapter/framework builds, adapter contracts, the arrow-position spec, and ESLint/TypeScript gates were executed on the corrective 1.23.2 baseline (`f5e7aa4`) and were unaffected by the shared corrective work; the 1.23.3 delta on top of that baseline is this 9-file diff. Adapter-level re-runs are deferred to the 1.23.3 release action.
 
 ## Limitations
 
@@ -47,6 +47,6 @@ The original consuming application that defines an ancestor Space shortcut was n
 
 ## Candidate integrity and release gate
 
-No adapter versions or peer ranges changed.
+Candidate branch `release/core-1.23.3`, baseline `f5e7aa4` (corrective Core 1.23.2 boundary fix). The candidate delta `f5e7aa4..HEAD` is 9 files (+180/−5). No adapter versions or peer ranges changed.
 
 The candidate is a development/release candidate and is not published. No Git tag or GitHub Release is created by this record. Merge, tagging, and publication remain separate release actions and require separate authorization.
