@@ -194,3 +194,81 @@ test.describe('Space editing in searchable inputs #123 @all', () => {
     expect(await searchable.evaluate((element: any) => element.getSelectedValues())).toEqual(['south-pharma']);
   });
 });
+
+test.describe('Issue #137: editable Space stays inside searchable input @all', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    for (const mode of ['single', 'multi'] as const) {
+      test('prevents outer Space activation: ' + direction + ' ' + mode, async ({ page }) => {
+        await page.goto(fixtureUrl);
+        const id = 'issue137-' + direction + '-' + mode;
+        const host = await createSelect(page, id, mode);
+
+        await host.evaluate((element: any, dir) => {
+          element.updateConfig({ direction: dir });
+          const input = element.shadowRoot.querySelector('[part="input"]') as HTMLInputElement;
+          const trace = { leaked: 0, blurs: 0, closes: 0, inputValues: [] as string[] };
+          (window as any).__issue137Trace = trace;
+          element.parentElement!.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (event.key !== ' ') return;
+            trace.leaked++;
+            input.blur();
+          });
+          input.addEventListener('blur', () => { trace.blurs++; });
+          input.addEventListener('input', () => { trace.inputValues.push(input.value); });
+          element.addEventListener('close', () => { trace.closes++; });
+        }, direction);
+
+        const input = searchInput(host);
+        await input.focus();
+        await input.fill('North');
+        await input.press('Space');
+        await expect(input).toHaveValue('North ');
+        await expect(input).toBeFocused();
+        await expect(host).toHaveAttribute('data-open', 'true');
+        await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+        await page.waitForTimeout(200);
+        await expect(input).toBeFocused();
+        await expect(host).toHaveAttribute('data-open', 'true');
+        expect(await host.evaluate(() => (window as any).__issue137Trace)).toMatchObject({
+          leaked: 0,
+          blurs: 0,
+          closes: 0,
+          inputValues: expect.arrayContaining(['North ']),
+        });
+        expect(await host.evaluate((element: any) => element.getSelectedValues())).toEqual([]);
+      });
+    }
+  }
+
+  test('acknowledged remote search also retains Space and query generation', async ({ page }) => {
+    await page.goto(fixtureUrl);
+    const host = await createSelect(page, 'issue137-remote', 'multi', [], {
+      protocol: 'acknowledged',
+      searchMode: 'remote',
+      paginationMode: 'page',
+      fetchLimit: 3,
+      minSearchCharacters: 0,
+    });
+    await expect.poll(() => host.evaluate((element: any) => element._acknowledgedReady)).toBe(true);
+    const input = searchInput(host);
+    await host.evaluate((element: any) => {
+      element.updateConfig({ direction: 'rtl' });
+      (window as any).__issue137RemoteTrace = { leaked: 0 };
+      element.parentElement!.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key !== ' ') return;
+        (window as any).__issue137RemoteTrace.leaked++;
+        (element.shadowRoot.querySelector('[part="input"]') as HTMLInputElement).blur();
+      });
+    });
+    await input.focus();
+    await input.fill('North');
+    const before = await host.evaluate((element: any) => element.getDataLoadingState().queryGeneration);
+    await input.press('Space');
+    await expect(input).toHaveValue('North ');
+    await expect(input).toBeFocused();
+    await expect(host).toHaveAttribute('data-open', 'true');
+    await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+    await expect.poll(() => host.evaluate((element: any) => element.getDataLoadingState().queryGeneration)).toBeGreaterThan(before);
+    expect(await page.evaluate(() => (window as any).__issue137RemoteTrace.leaked)).toBe(0);
+  });
+});
