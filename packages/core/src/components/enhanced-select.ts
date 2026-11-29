@@ -5905,6 +5905,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._chipElements.delete(key);
     expected.remove();
     if (this.isConnected) {
+      this._syncMultiSelectPlaceholderVisibility();
       this._observeSelectedLabelTooltipTargets();
       this._refreshSelectedLabelTooltipMeasurements();
     }
@@ -6072,6 +6073,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         nextSibling = badge;
       }
     }
+
+    this._syncMultiSelectPlaceholderVisibility();
+  }
+
+  private _syncMultiSelectPlaceholderVisibility(): void {
+    if (this._config.selection.mode !== 'multi') return;
+
+    const hasLogicalSelection = this._getSelectedEntries().length > 0;
+    const hasMountedChipPresentation = this._inputContent.querySelector('.selection-badge') !== null;
+    const isEmpty = !hasLogicalSelection && !hasMountedChipPresentation;
+
+    this._input.placeholder = isEmpty
+      ? (this._config.placeholder || 'Select an option...')
+      : '';
+
+    if (
+      isEmpty
+      && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal'
+    ) {
+      this._inputContent.scrollLeft = 0;
+    }
   }
 
   private _updateInputDisplay(): void {
@@ -6101,13 +6123,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const getLabel = this._config.serverSide.getLabelFromItem || ((item) => (item as any)?.label ?? String(item));
 
     if (this._config.selection.mode === 'multi') {
-      if (selectedItems.length === 0) {
-        this._input.value = '';
-        this._input.placeholder = this._config.placeholder || 'Select an option...';
-      } else {
-        this._input.value = '';
-        this._input.placeholder = '';
-      }
+      this._input.value = '';
+      this._input.placeholder = '';
       this._renderSelectedChips(selectedEntries);
     } else {
       // A mode switch ends visual exits immediately; a single-select has no chip presentation.
@@ -6128,7 +6145,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     // Preserve manual scrolling. Only a newly selected key can request auto-scroll.
     if (this._config.selection.mode === 'multi') {
-      this._inputContent.scrollLeft = previousChipScrollLeft;
+      const hasMountedChipPresentation = this._inputContent.querySelector('.selection-badge') !== null;
+      this._inputContent.scrollLeft = selectedEntries.length === 0 && !hasMountedChipPresentation
+        ? 0
+        : previousChipScrollLeft;
       if (newlyAddedKey !== undefined) this._scheduleLatestChipScroll(newlyAddedKey);
     }
     this._syncClearControlState();
@@ -6995,7 +7015,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (this._input) {
       this._input.readOnly = !this._config.searchable;
       this._syncComboboxAccessibility();
-      if (this._state.selectedIndices.size === 0) {
+      if (this._config.selection.mode === 'multi') {
+        this._syncMultiSelectPlaceholderVisibility();
+      } else if (this._state.selectedIndices.size === 0) {
         this._input.placeholder = this._config.placeholder || 'Select an option...';
       }
     }

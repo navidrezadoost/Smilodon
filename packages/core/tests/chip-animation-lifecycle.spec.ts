@@ -31,6 +31,7 @@ describe('multi-select chip presentation lifecycle', () => {
     const select = document.createElement('enhanced-select') as EnhancedSelect;
     selects.push(select);
     select.updateConfig({
+      placeholder: 'Choose a product',
       selection: { mode: 'multi', showRemoveButton: true },
       multiSelectDisplay: { mode: 'horizontal', overflowX: 'auto', scrollToLatestChip: false },
     });
@@ -103,6 +104,179 @@ describe('multi-select chip presentation lifecycle', () => {
     await Promise.resolve();
     expect(alpha.isConnected).toBe(false);
     expect(chips(select)).toEqual([beta]);
+  });
+
+  it('keeps the placeholder hidden until the final outgoing chip is removed', async () => {
+    const select = await createSelect(['a']);
+    const [alpha] = chips(select);
+    const exit = makeAnimation(300);
+    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const input = (select as any)._input as HTMLInputElement;
+    input.placeholder = 'Choose a product';
+
+    (alpha.querySelector('[part="chip-remove"]') as HTMLButtonElement).click();
+
+    expect(select.getSelectedValues()).toEqual([]);
+    expect(chips(select)).toEqual([alpha]);
+    expect(alpha.dataset.motion).toBe('exiting');
+    expect(input.placeholder).toBe('');
+
+    exit.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(chips(select)).toHaveLength(0);
+    expect(input.placeholder).toBe('Choose a product');
+  });
+
+  it('keeps a reconfigured placeholder hidden during a focused searchable final-chip exit', async () => {
+    const select = await createSelect(['a']);
+    select.updateConfig({ searchable: true });
+    select.open();
+    const [alpha] = chips(select);
+    const exit = makeAnimation(300);
+    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const input = (select as any)._input as HTMLInputElement;
+    input.focus();
+    input.value = 'pharma';
+
+    (alpha.querySelector('[part="chip-remove"]') as HTMLButtonElement).click();
+
+    expect((select as any)._isActivelyEditingSearchInput()).toBe(true);
+    expect(select.getSelectedValues()).toEqual([]);
+    expect(alpha.isConnected).toBe(true);
+    expect(input.placeholder).toBe('');
+    input.value = 'pharma';
+
+    select.updateConfig({ placeholder: 'Updated placeholder' });
+
+    expect(input.placeholder).toBe('');
+    expect(input.value).toBe('pharma');
+    expect(alpha.isConnected).toBe(true);
+
+    exit.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(alpha.isConnected).toBe(false);
+    expect(input.placeholder).toBe('Updated placeholder');
+    expect(input.value).toBe('pharma');
+  });
+
+  it('restores the placeholder synchronously without exit motion and normalizes empty horizontal scroll', async () => {
+    const select = await createSelect(['a']);
+    const input = (select as any)._input as HTMLInputElement;
+    const content = (select as any)._inputContent as HTMLElement;
+    input.placeholder = 'Choose a product';
+    content.scrollLeft = 42;
+
+    (chips(select)[0].querySelector('[part="chip-remove"]') as HTMLButtonElement).click();
+
+    expect(select.getSelectedValues()).toEqual([]);
+    expect(chips(select)).toHaveLength(0);
+    expect(input.placeholder).toBe('Choose a product');
+    expect(content.scrollLeft).toBe(0);
+  });
+
+  it('restores synchronously when reduced motion is requested and keeps focus on the input', async () => {
+    const select = await createSelect(['a']);
+    const [alpha] = chips(select);
+    const exit = makeAnimation(300);
+    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const input = (select as any)._input as HTMLInputElement;
+    const removeButton = alpha.querySelector<HTMLButtonElement>('[part="chip-remove"]')!;
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: true, media: '(prefers-reduced-motion: reduce)' }),
+    });
+
+    try {
+      removeButton.focus();
+      removeButton.click();
+
+      expect(select.getSelectedValues()).toEqual([]);
+      expect(chips(select)).toHaveLength(0);
+      expect(input.placeholder).toBe('Choose a product');
+      expect((select as any)._shadow.activeElement).toBe(input);
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia });
+    }
+  });
+
+  it('waits for every simultaneous exit and does not reset scroll while an active chip remains', async () => {
+    const select = await createSelect(['a', 'b']);
+    const [alpha, beta] = chips(select);
+    const alphaExit = makeAnimation(100);
+    const betaExit = makeAnimation(500);
+    Object.defineProperty(alpha, 'getAnimations', { value: () => [alphaExit.animation] });
+    Object.defineProperty(beta, 'getAnimations', { value: () => [betaExit.animation] });
+    const input = (select as any)._input as HTMLInputElement;
+    const content = (select as any)._inputContent as HTMLElement;
+    input.placeholder = 'Choose a product';
+    content.scrollLeft = 35;
+
+    await select.setSelectedValues(['b']);
+    expect(chips(select)).toEqual([alpha, beta]);
+    expect(input.placeholder).toBe('');
+    expect(content.scrollLeft).toBe(35);
+
+    await select.setSelectedValues([]);
+    expect(chips(select)).toEqual([alpha, beta]);
+    expect(input.placeholder).toBe('');
+
+    alphaExit.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(alpha.isConnected).toBe(false);
+    expect(beta.isConnected).toBe(true);
+    expect(input.placeholder).toBe('');
+    expect(content.scrollLeft).toBe(35);
+
+    betaExit.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(chips(select)).toHaveLength(0);
+    expect(input.placeholder).toBe('Choose a product');
+    expect(content.scrollLeft).toBe(0);
+  });
+
+  it('keeps the placeholder hidden when a chip is reselected during its exit', async () => {
+    const select = await createSelect(['a']);
+    const [alpha] = chips(select);
+    const exit = makeAnimation(300);
+    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const input = (select as any)._input as HTMLInputElement;
+    input.placeholder = 'Choose a product';
+
+    await select.setSelectedValues([]);
+    expect(input.placeholder).toBe('');
+    expect(alpha.dataset.motion).toBe('exiting');
+
+    await select.setSelectedValues(['a']);
+
+    expect(select.getSelectedValues()).toEqual(['a']);
+    expect(chips(select)).toEqual([alpha]);
+    expect(alpha.dataset.motion).toBeUndefined();
+    expect(input.placeholder).toBe('');
+    expect(exit.animation.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replace search text when the final exit restores the placeholder', async () => {
+    const select = await createSelect(['a']);
+    const [alpha] = chips(select);
+    const exit = makeAnimation(300);
+    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const input = (select as any)._input as HTMLInputElement;
+
+    (alpha.querySelector('[part="chip-remove"]') as HTMLButtonElement).click();
+    input.value = 'pharmaceutical';
+    exit.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(input.placeholder).toBe('Choose a product');
+    expect(input.value).toBe('pharmaceutical');
   });
 
   it('cancels a pending exit when the same key is selected again', async () => {
