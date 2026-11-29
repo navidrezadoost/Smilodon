@@ -295,7 +295,7 @@ enhanced-select {
 }
 ```
 
-The default value is `absolute`, preserving the existing layout. Values such as `static` or `relative` make the arrow participate in the input shell's flex layout, so adjust other spacing tokens if needed. The CSS fallback applies when the token is unset; an invalid value is not normalized to `absolute`.
+The default value is `absolute`, preserving the existing layout. Values such as `static` or `relative` make the arrow participate in the input shell's flex layout. For RTL, Core reduces the default left-side input padding in these flow modes so it does not reserve the arrow width a second time. Customize that spacing with `--select-input-padding-rtl-flow`; when the clear control is visible, use `--select-input-padding-with-clear-rtl-flow`. Existing `--select-input-padding-rtl` and `--select-input-padding-with-clear-rtl` overrides remain fallback values for flow mode. The CSS fallback applies when the position token is unset; an invalid value is not normalized to `absolute`. If the token is inherited from a layout ancestor, changes to that ancestor's class or inline style update the flow-spacing state while the select is connected.
 
 ```css
 enhanced-select {
