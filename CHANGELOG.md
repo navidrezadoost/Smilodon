@@ -17,6 +17,10 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [Unreleased]
 
+### Fixed (draft — proposed for Core 1.23.3)
+
+- **#137 — Searchable Space focus containment:** preserve native Space editing while preventing the composed keydown from invoking ancestor shortcuts that may blur the input and close the dropdown. Pending original-app qualification and integration after Core 1.23.2.
+
 ## [1.23.1] - Unreleased
 
 Core-only patch candidate. Release evidence and qualification status are tracked in [the Core 1.23.1 release record](docs/releases/CORE-1.23.1-RELEASE.md).
