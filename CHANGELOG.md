@@ -27,6 +27,11 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 - **Active option state on pointer reopen:** Opening the dropdown with a pointer no longer marks a selected option active or creates an `aria-activedescendant` relationship. Selection and selected-first ordering remain visible; keyboard opening and navigation continue to set active identity intentionally.
 
+### Changed
+
+- **Dropdown border controls and runtime styling:** add independent `--select-dropdown-border-width` and `--select-dropdown-border-style` tokens while retaining the color-only contract of `--select-dropdown-border`. Dark-theme rules no longer replace explicit input or dropdown border colors, and runtime `styles.dropdown` updates now reconcile existing inline styles without discarding authored values.
+- **Increased-contrast styling:** add a visible shell focus outline for the standard `prefers-contrast: more` media value without changing consumer-configured border dimensions.
+
 ## [1.22.0] - Unpublished candidate
 
 Core `1.22.0` adds the truncated search-query tooltip and isolated icon-root capability required by the React remove-icon correction. Local qualification is recorded in [the release candidate record](docs/releases/WEB-1.22.0-RELEASE.md); the package remains unpublished pending PR integration.

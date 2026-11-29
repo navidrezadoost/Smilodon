@@ -222,7 +222,9 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-dropdown-bottom` | `calc(100% + 6px)` | layout | Dropdown offset above the shell when top placement is active. |
 | `--select-dropdown-max-height` | `320px` | size | Dropdown max height. |
 | `--select-dropdown-bg` | `var(--select-surface)` | color | Dropdown background. |
-| `--select-dropdown-border` | `var(--select-border)` | color | **Border color only** — the library applies `border: 1px solid var(--select-dropdown-border)`. Do not pass shorthand values like `1px solid #ccc`. |
+| `--select-dropdown-border` | `var(--select-border)` | color | Dropdown border color only. Keep this token color-only; set width and style with the tokens below. |
+| `--select-dropdown-border-width` | `1px` | size | Dropdown border width; set to `0` to remove the visible border. |
+| `--select-dropdown-border-style` | `solid` | border | Dropdown border style, for example `solid`, `dashed`, `dotted`, or `none` (`none` removes the border without reserving its width). |
 | `--select-dropdown-border-radius` | `var(--select-radius-lg)` | radius | Dropdown radius. |
 | `--select-dropdown-shadow` | `var(--select-shadow-lg)` | shadow | Dropdown shadow. |
 | `--select-dropdown-padding` | `6px` | spacing | Outer spacing between the dropdown edge and option rows when `--select-options-padding` is not set. |
@@ -241,6 +243,27 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-options-bg` | `var(--select-surface)` | color | Options container background. |
 | `--select-scrollbar-width` | `6px` | size | WebKit scrollbar width. |
 | `--select-scrollbar-thumb-radius` | `3px` | radius | WebKit scrollbar thumb radius. |
+
+The default panel border remains `1px solid` and uses `--select-dropdown-border` for its color. The width, style, and color can be customized independently:
+
+```css
+enhanced-select.custom-panel-border {
+  --select-dropdown-border-width: 2px;
+  --select-dropdown-border-style: dashed;
+  --select-dropdown-border: #64748b;
+}
+
+enhanced-select.no-panel-border {
+  --select-dropdown-border-width: 0;
+  /* Or use: --select-dropdown-border-style: none; */
+}
+```
+
+`--select-dropdown-border` remains color-only for backward compatibility. For full control, the dropdown is exposed as `::part(listbox)`. CSS custom properties provide themeable defaults; a `::part(listbox)` declaration can style the rendered panel directly. Instance `styles.dropdown` values are applied as inline styles and take precedence for the same property. Clear an instance override by setting that property to an empty string in a later `updateConfig()` call; the prior inline value or stylesheet/token fallback is restored.
+
+The dark theme changes the default border color through `--select-border`, but does not overwrite an explicit `--select-dropdown-border` or `--select-input-border`. Hover and focus colors for the closed input remain state-specific; customize them with `--select-input-hover-border` and `--select-input-focus-border` (or their `--select-dark-*` counterparts) while retaining the default focus shadow/outline.
+
+Increased-contrast preferences use the browser's `prefers-contrast: more` media value. Smilodon adds a focus outline to the shell in that mode without changing consumer-configured border dimensions or colors.
 
 ## Group headers and options
 
@@ -375,7 +398,6 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-error-shadow` | `rgba(233, 69, 96, 0.15)` | color | Invalid-state focus glow color. |
 | `--select-reduced-motion-duration` | `0.01ms` | timing | Reduced-motion duration override. |
 | `--select-reduced-motion-iteration-count` | `1` | number | Reduced-motion animation iteration override. |
-| `--select-high-contrast-border-width` | `2px` | size | High-contrast border width. |
 | `--select-high-contrast-indicator-width` | `4px` | size | High-contrast selected indicator width. |
 | `--select-high-contrast-focus-outline-width` | `3px` | size | High-contrast focus outline width. |
 | `--select-high-contrast-focus-outline-color` | `Highlight` | color | High-contrast focus outline color. |

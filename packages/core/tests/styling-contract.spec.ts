@@ -486,7 +486,9 @@ describe('EnhancedSelect Styling Contract', () => {
         expect(cssText).toContain('var(--select-input-focus-border, var(--select-border-focus-color, #667eea))');
         expect(cssText).toContain('var(--select-input-color, var(--select-text-color, #1f2937))');
         expect(cssText).toContain('var(--select-input-placeholder-color, var(--select-placeholder-color, #9ca3af))');
-        expect(cssText).toContain('border: 1px solid var(--select-dropdown-border, #ccc)');
+        expect(cssText).toContain('var(--select-dropdown-border-width, 1px)');
+        expect(cssText).toContain('var(--select-dropdown-border-style, solid)');
+        expect(cssText).toContain('var(--select-dropdown-border, var(--select-border))');
         expect(cssText).toContain('var(--select-option-selected-border, var(--select-option-border, none))');
         expect(cssText).toContain('var(--select-option-selected-hover-border, var(--select-option-selected-border, var(--select-option-border, none)))');
         expect(cssText).toContain('.option.active:not(.selected)');

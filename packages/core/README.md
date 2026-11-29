@@ -571,9 +571,42 @@ enhanced-select {
   /* Dropdown */
   --select-dropdown-bg: white;
   --select-dropdown-border: #ccc;
+  --select-dropdown-border-width: 1px;
+  --select-dropdown-border-style: solid;
   --select-dropdown-shadow: 0 4px 6px rgba(0,0,0,0.1);
 }
 ```
+
+`--select-dropdown-border` continues to accept a **color only**. Width and style are independent tokens, so a dashed panel can be configured without replacing the border shorthand:
+
+```css
+enhanced-select.custom-panel {
+  --select-dropdown-border: #64748b;
+  --select-dropdown-border-width: 2px;
+  --select-dropdown-border-style: dashed;
+}
+
+enhanced-select.borderless-panel {
+  --select-dropdown-border-style: none;
+}
+```
+
+The default remains `1px solid`. The closed field and dropdown panel are available as `::part(button)` and `::part(listbox)`. CSS variables are suitable for themeable defaults; `::part()` can style a part directly. An instance's `styles.dropdown` configuration is applied as inline styling and wins for overlapping properties. Runtime changes update the existing panel, without remounting:
+
+```ts
+select.updateConfig({
+  styles: { dropdown: { borderWidth: '2px', borderStyle: 'dotted', borderColor: '#64748b' } },
+});
+
+// Release these inline overrides and return to the CSS token/stylesheet values.
+select.updateConfig({
+  styles: { dropdown: { borderWidth: '', borderStyle: '', borderColor: '' } },
+});
+```
+
+You can also remove a border directly with `enhanced-select::part(listbox) { border: none; }`. If a runtime `styles.dropdown` value sets the same property, clear that runtime value before expecting the part rule or token fallback to apply. Dark mode retains explicit input and dropdown border colors; hover/focus input colors remain independently customizable with `--select-input-hover-border` and `--select-input-focus-border` (and the `--select-dark-*` state tokens).
+
+With `prefers-contrast: more`, Smilodon adds an independent focus outline around the input container. This leaves the consumer-authored shell border dimensions and styling intact.
 
 #### Dark Mode (Opt-in)
 
@@ -629,6 +662,8 @@ enhanced-select.dark-mode {
 --select-input-height          /* Input container height */
 --select-dropdown-bg           /* Dropdown background (white) */
 --select-dropdown-border       /* Dropdown border color (#ccc) */
+--select-dropdown-border-width /* Dropdown border width (1px) */
+--select-dropdown-border-style /* Dropdown border style (solid) */
 --select-dropdown-shadow       /* Dropdown shadow */
 --select-empty-padding          /* Empty/no-results container padding */
 --select-empty-color            /* Text color for empty/no-results models */

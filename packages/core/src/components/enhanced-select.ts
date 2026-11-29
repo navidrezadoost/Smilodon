@@ -26,6 +26,7 @@ import type {
   ResolvedDataLoadingConfig,
   SelectInstanceConfig,
 } from '../data-loading/public-types.js';
+
 import type {
   SelectEventName,
   SelectEventsDetailMap,
@@ -71,6 +72,29 @@ import {
   type DataRequest,
   type DataSearchMode,
 } from '../data-loading/request-coordinator.js';
+
+type InlineStyleSnapshot = {
+  value: string;
+  priority: string;
+};
+
+type DropdownInlineStyleOwnership = {
+  appliedValue: string;
+  appliedPriority: string;
+  previousValue: string;
+  previousPriority: string;
+  relatedBorderParts?: Map<string, {
+    applied: InlineStyleSnapshot;
+    previous: InlineStyleSnapshot;
+  }>;
+};
+
+const DROPDOWN_BORDER_LONGHANDS = [
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+  'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
+  'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+  'border-image-source', 'border-image-slice', 'border-image-width', 'border-image-outset', 'border-image-repeat',
+];
 
 interface PageCache {
   [page: number]: unknown[];
@@ -258,6 +282,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _selectedLabelTooltipMeasureFrame: number | null = null;
   private _selectedLabelKeys = new WeakMap<HTMLElement, SelectKey>();
   private _dropdown: HTMLElement;
+  private _dropdownConfigInlineStyles = new Map<string, DropdownInlineStyleOwnership>();
   private _optionsContainer: HTMLElement;
   private _loadMoreTrigger?: HTMLElement;
   private _acknowledgedSentinel?: HTMLDivElement;
@@ -560,6 +585,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._arrowContainer = this._createArrowContainer();
     this._clearControl = this._createClearControl();
     this._dropdown = this._createDropdown();
+    this._syncDropdownConfigInlineStyles();
     this._optionsContainer = this._createOptionsContainer();
     this._liveRegion = this._createLiveRegion();
     this._errorDescription = this._createErrorDescription();
@@ -2046,11 +2072,139 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       dropdown.className += ' ' + this._config.styles.classNames.dropdown;
     }
     
-    if (this._config.styles.dropdown) {
-      Object.assign(dropdown.style, this._config.styles.dropdown);
-    }
-    
     return dropdown;
+  }
+
+  private _syncDropdownConfigInlineStyles(): void {
+    if (!this._dropdown) return;
+
+    const toCssProperty = (property: string): string => {
+      if (property.startsWith('--')) return property;
+      if (property === 'cssFloat') return 'float';
+      return property.replace(/[A-Z]/g, (character) => `-${character.toLowerCase()}`);
+    };
+    const configured = new Map<string, string>();
+    for (const [property, value] of Object.entries(this._config.styles.dropdown ?? {})) {
+      if (value === undefined || value === null || String(value).trim() === '') continue;
+      configured.set(toCssProperty(property), String(value));
+    }
+
+    const style = this._dropdown.style;
+    const readValue = (property: string) => style.getPropertyValue(property).trim();
+    const readSnapshot = (property: string): InlineStyleSnapshot => ({
+      value: readValue(property),
+      priority: style.getPropertyPriority(property),
+    });
+    const sameSnapshot = (left: InlineStyleSnapshot, right: InlineStyleSnapshot) =>
+      left.value === right.value && left.priority === right.priority;
+    const readBorderParts = () => new Map(
+      DROPDOWN_BORDER_LONGHANDS.map((part) => [part, readSnapshot(part)]),
+    );
+    const restoreValue = (property: string, value: string, priority: string) => {
+      if (value) style.setProperty(property, value, priority);
+      else style.removeProperty(property);
+    };
+
+    for (const [property, previousOwnership] of this._dropdownConfigInlineStyles) {
+      const currentValue = readValue(property);
+      const currentPriority = style.getPropertyPriority(property);
+      const isStillCoreOwned = currentValue === previousOwnership.appliedValue
+        && currentPriority === previousOwnership.appliedPriority;
+      const previousValue = isStillCoreOwned ? previousOwnership.previousValue : currentValue;
+      const previousPriority = isStillCoreOwned ? previousOwnership.previousPriority : currentPriority;
+      const nextValue = configured.get(property);
+      const relatedBorderParts = previousOwnership.relatedBorderParts;
+
+      if (nextValue === undefined) {
+        const borderPartRestorations = relatedBorderParts
+          ? [...relatedBorderParts].map(([part, ownership]) => {
+            const current = readSnapshot(part);
+            return [part, sameSnapshot(current, ownership.applied) ? ownership.previous : current] as const;
+          })
+          : [];
+        if (isStillCoreOwned) restoreValue(property, previousValue, previousPriority);
+        for (const [part, restore] of borderPartRestorations) {
+          restoreValue(part, restore.value, restore.priority);
+        }
+
+        // A shorthand and a longhand can both own the same border components.
+        // When one layer is released, rebase any still-active layer whose saved
+        // baseline came from the released layer's applied value. Otherwise the
+        // final release can resurrect an intermediate Core value instead of
+        // the consumer-authored declaration.
+        if (relatedBorderParts) {
+          for (const [otherProperty, otherOwnership] of this._dropdownConfigInlineStyles) {
+            if (otherProperty === property || !otherOwnership.relatedBorderParts) continue;
+            for (const [part, released] of relatedBorderParts) {
+              const other = otherOwnership.relatedBorderParts.get(part);
+              if (!other) continue;
+              const current = readSnapshot(part);
+              if (sameSnapshot(current, other.applied) && sameSnapshot(other.previous, released.applied)) {
+                otherOwnership.relatedBorderParts.set(part, {
+                  ...other,
+                  previous: released.previous,
+                });
+              }
+            }
+          }
+        }
+        this._dropdownConfigInlineStyles.delete(property);
+        continue;
+      }
+
+      const tracksBorderParts = property === 'border' || property === 'border-width';
+      const beforeBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      style.setProperty(property, nextValue);
+      const afterBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      let nextRelatedBorderParts: DropdownInlineStyleOwnership['relatedBorderParts'];
+      if (beforeBorderParts && afterBorderParts) {
+        nextRelatedBorderParts = new Map();
+        for (const part of DROPDOWN_BORDER_LONGHANDS) {
+          const before = beforeBorderParts.get(part)!;
+          const after = afterBorderParts.get(part)!;
+          const previous = relatedBorderParts?.get(part);
+          if (previous || !sameSnapshot(before, after)) {
+            nextRelatedBorderParts.set(part, {
+              previous: previous && sameSnapshot(before, previous.applied) ? previous.previous : before,
+              applied: after,
+            });
+          }
+        }
+      }
+      this._dropdownConfigInlineStyles.set(property, {
+        appliedValue: readValue(property),
+        appliedPriority: style.getPropertyPriority(property),
+        previousValue,
+        previousPriority,
+        ...(nextRelatedBorderParts ? { relatedBorderParts: nextRelatedBorderParts } : {}),
+      });
+      configured.delete(property);
+    }
+
+    for (const [property, value] of configured) {
+      const previousValue = readValue(property);
+      const previousPriority = style.getPropertyPriority(property);
+      const tracksBorderParts = property === 'border' || property === 'border-width';
+      const beforeBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      style.setProperty(property, value);
+      const afterBorderParts = tracksBorderParts ? readBorderParts() : undefined;
+      let relatedBorderParts: DropdownInlineStyleOwnership['relatedBorderParts'];
+      if (beforeBorderParts && afterBorderParts) {
+        relatedBorderParts = new Map();
+        for (const part of DROPDOWN_BORDER_LONGHANDS) {
+          const before = beforeBorderParts.get(part)!;
+          const after = afterBorderParts.get(part)!;
+          if (!sameSnapshot(before, after)) relatedBorderParts.set(part, { previous: before, applied: after });
+        }
+      }
+      this._dropdownConfigInlineStyles.set(property, {
+        appliedValue: readValue(property),
+        appliedPriority: style.getPropertyPriority(property),
+        previousValue,
+        previousPriority,
+        ...(relatedBorderParts ? { relatedBorderParts } : {}),
+      });
+    }
   }
 
   private _createOptionsContainer(): HTMLElement {
@@ -2338,7 +2492,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         --select-group-header-separator-border-top: none;
         --select-reduced-motion-duration: 0.01ms;
         --select-reduced-motion-iteration-count: 1;
-        --select-high-contrast-border-width: 2px;
         --select-high-contrast-indicator-width: 4px;
         --select-high-contrast-focus-outline-width: 3px;
         --select-high-contrast-focus-outline-color: Highlight;
@@ -3008,7 +3161,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         overflow: hidden;
         box-sizing: border-box;
         background: var(--select-dropdown-bg, var(--select-surface));
-        border: 1px solid var(--select-dropdown-border, var(--select-border));
+        border:
+          var(--select-dropdown-border-width, 1px)
+          var(--select-dropdown-border-style, solid)
+          var(--select-dropdown-border, var(--select-border));
         border-radius: var(--select-dropdown-border-radius, var(--select-radius-lg));
         box-shadow: var(--select-dropdown-shadow, var(--select-shadow-lg));
         z-index: var(--select-dropdown-z-index, 1000);
@@ -3408,14 +3564,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         }
       }
       
-      @media (prefers-contrast: high) {
-        .select-input:focus {
-          outline-width: var(--select-high-contrast-focus-outline-width);
-          outline-color: var(--select-high-contrast-focus-outline-color);
-        }
-        
-        .input-container {
-          border-width: var(--select-high-contrast-border-width);
+      @media (prefers-contrast: more) {
+        .input-container:focus-within {
+          outline: var(--select-high-contrast-focus-outline-width) solid var(--select-high-contrast-focus-outline-color);
+          outline-offset: 2px;
         }
         
         .option.selected::before {
@@ -3507,7 +3659,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       :host-context([data-theme="dark"]) .input-container,
       :host-context([theme="dark"]) .input-container {
         background: var(--select-surface);
-        border-color: var(--select-border);
       }
 
       :host(.dark-mode) .input-container:hover,
@@ -3536,7 +3687,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       :host-context([darkmode]) .input-container:focus-within,
       :host-context([data-theme="dark"]) .input-container:focus-within,
       :host-context([theme="dark"]) .input-container:focus-within {
-        border-color: var(--select-dark-border-focus, var(--select-border-focus, #6366f1));
+        border-color: var(--select-dark-border-focus, var(--select-input-focus-border, var(--select-border-focus, #6366f1)));
         box-shadow: var(--select-dark-shadow-focus, var(--select-shadow-focus, 0 0 0 3px rgba(99, 102, 241, 0.25))), var(--select-shadow-sm);
       }
 
@@ -3566,7 +3717,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       :host-context([data-theme="dark"]) .select-dropdown,
       :host-context([theme="dark"]) .select-dropdown {
         background: var(--select-dropdown-bg, var(--select-surface));
-        border-color: var(--select-border);
       }
 
       :host(.dark-mode) .options-container,
@@ -7036,6 +7186,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
 
     this._syncStyleConfigVariables();
+    this._syncDropdownConfigInlineStyles();
 
     this._syncListboxAccessibility();
 
