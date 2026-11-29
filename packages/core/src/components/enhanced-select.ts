@@ -5538,10 +5538,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       case 'Enter':
       case ' ':
         if (e.key === ' ' && this._config.searchable && e.target === this._input) {
-          // Preserve native editing but shield the composed Space keydown from
-          // ancestor shortcuts/triggers that could steal focus or close the popup.
-          // Do not preventDefault: the browser must insert Space and emit input.
-          e.stopPropagation();
           break;
         }
         e.preventDefault();

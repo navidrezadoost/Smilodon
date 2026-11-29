@@ -62,35 +62,4 @@ describe('Space in searchable input', () => {
     expect(event.defaultPrevented).toBe(true);
     expect(select.getSelectedValues()).toEqual(['north-pharma']);
   });
-  it.each(['single', 'multi'] as const)(
-    'prevents an ancestor Space shortcut from stealing input focus in %s mode',
-    (mode) => {
-      createSelect(true, mode);
-      const input = (select as any)._input as HTMLInputElement;
-      const shortcut = vi.fn((event: KeyboardEvent) => {
-        if (event.key === ' ') input.blur();
-      });
-      document.body.addEventListener('keydown', shortcut);
-      try {
-        input.focus();
-        expect(select.shadowRoot!.activeElement).toBe(input);
-        const event = new KeyboardEvent('keydown', {
-          key: ' ',
-          code: 'Space',
-          bubbles: true,
-          composed: true,
-          cancelable: true,
-        });
-        input.dispatchEvent(event);
-        expect(event.defaultPrevented).toBe(false);
-        expect(shortcut).not.toHaveBeenCalled();
-        expect(select.shadowRoot!.activeElement).toBe(input);
-        expect((select as any)._state.isOpen).toBe(true);
-        expect(select.getSelectedValues()).toEqual([]);
-      } finally {
-        document.body.removeEventListener('keydown', shortcut);
-      }
-    },
-  );
-
 });
