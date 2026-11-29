@@ -257,7 +257,19 @@ test.describe('Arrow container positioning CSS token @all', () => {
           const metrics = await arrowMetrics(host);
           expect(metrics?.position).toBe(position);
           if (direction === 'rtl') {
-            expect(metrics?.padding).toBe('10px 14px 10px 10px');
+            // The inline (left/right) RTL action insets are unchanged by layout: 14px right / 10px left.
+            // Block padding is pinned to 0 only for horizontal multi-select so chips render fully inside
+            // the fixed-height viewport (issue #136); wrap/vertical keep the 10px block inset.
+            const [top, right, bottom, left] = metrics!.padding.split(' ');
+            expect(right).toBe('14px');
+            expect(left).toBe('10px');
+            if (layout === 'horizontal') {
+              expect(top).toBe('0px');
+              expect(bottom).toBe('0px');
+            } else {
+              expect(top).toBe('10px');
+              expect(bottom).toBe('10px');
+            }
             expect(metrics!.arrow.left - metrics!.shell.left).toBeCloseTo(11, 0);
             expect(metrics!.arrow.right).toBeLessThan(metrics!.content.left);
           } else {

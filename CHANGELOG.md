@@ -23,7 +23,15 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [1.23.1] - Unreleased
 
-Core-only patch candidate. Release evidence and qualification status are tracked in [the Core 1.23.1 release record](docs/releases/CORE-1.23.1-RELEASE.md).
+Core-only patch candidate for Issue #136. Release evidence and qualification status are tracked in [the Core 1.23.2 release record](docs/releases/CORE-1.23.2-RELEASE.md). Adapter versions are unchanged; their `^1.23.0` Core peer range accepts `1.23.2`.
+
+### Fixed
+
+- **RTL horizontal chip clipping (#136):** in fixed-height horizontal multi-select mode the shell no longer keeps the RTL 10px block padding (or the clear-control padding) that squeezed the chip viewport and clipped chip borders in RTL and clear-control layouts. Arrow and clear-control inline reservations are preserved. Adds the `--select-multi-input-horizontal-padding-block` token (default `0px`) so consumers can opt back into explicit block padding; raise `--select-multi-input-horizontal-height` when a custom badge needs more room.
+
+## [1.23.1] - 2026-11-29
+
+Published to npm. Registry `latest` tag verified on 2026-11-29 (`@smilodon/core@1.23.1`, shasum `7432fb8aa07de05ad3ce1fb6bad1be14f64af4ec`). Release evidence and qualification status are tracked in [the Core 1.23.1 release record](docs/releases/CORE-1.23.1-RELEASE.md).
 
 ### Fixed
 

@@ -148,6 +148,7 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-multi-input-flex-wrap` | `wrap` | layout | Wrapping behavior for selected chips in multi-select mode. |
 | `--select-multi-input-align-content` | `flex-start` | layout | Cross-row alignment for wrapped multi-select chips. |
 | `--select-multi-input-horizontal-input-flex` | `0 0 var(--select-multi-input-min-width)` | layout | Search-input flex basis in horizontal chip-scroll mode. |
+| `--select-multi-input-horizontal-padding-block` | `0px` | spacing | Vertical shell padding in fixed-height horizontal chip-scroll mode, independent of RTL/LTR arrow and clear-control inline offsets. The default leaves room for the chip border. |
 | `--select-multi-input-horizontal-cursor` | `grab` | cursor | Cursor shown in horizontal drag-scroll mode. |
 | `--select-multi-input-horizontal-active-cursor` | `grabbing` | cursor | Cursor shown while dragging in horizontal chip-scroll mode. |
 | `--select-multi-separator-inset-block` | `10px` | spacing | Top and bottom inset for the separator line when the multi-select shell grows taller. |
@@ -171,6 +172,8 @@ This reference documents the current `enhanced-select` styling surface exposed b
 | `--select-input-placeholder-color` | `var(--select-text-placeholder)` | color | Placeholder color. |
 | `--select-disabled-bg` | `#f5f5f5` | color | Disabled input background. |
 | `--select-input-disabled-opacity` | `0.6` | opacity | Disabled input opacity. |
+
+In horizontal multi-select mode, a fixed shell height must accommodate the computed chip height, its borders, and viewport padding. The shell defaults to zero block padding in this mode so the viewport is not squeezed by the RTL input padding or clear-control rules. If a custom badge needs more room, increase `--select-multi-input-horizontal-height` (or reduce badge padding/height). Avoid hiding the chip border with a smaller clipping viewport.
 
 ## Arrow, separator, and clear control
 
