@@ -47,6 +47,6 @@ The original consuming application that defines an ancestor Space shortcut was n
 
 ## Candidate integrity and release gate
 
-Candidate branch `release/core-1.23.3`, rebased onto `origin/main` `c0c340fc46b8077cf9fd3e28f01ff9a99afa9538`. The candidate delta `origin/main..HEAD` is 9 files (+180/−5), diff sha256 `570d060dd69260af8283d7a8e477b319b5e598c4f1174de3216919e364ab5484`, tree `9e8766f3c9827aeae64f36555c69daf3571063d3`. No adapter versions or peer ranges changed.
+Candidate branch `release/core-1.23.3`, rebased onto `origin/main` `c0c340fc46b8077cf9fd3e28f01ff9a99afa9538`. The candidate delta `origin/main..HEAD` is 9 files (+180/−5), diff sha256 `ea457754530bb5fa5ebe4e34a0b5529c48e849c8d2e1e7c7666420130c2f6a98` (computed over the candidate files, excluding this release record). No adapter versions or peer ranges changed.
 
 The candidate is a development/release candidate and is not published. No Git tag or GitHub Release is created by this record. Merge, tagging, and publication remain separate release actions and require separate authorization.
