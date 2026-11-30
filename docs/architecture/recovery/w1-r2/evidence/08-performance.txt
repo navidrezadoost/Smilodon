@@ -1,0 +1,36 @@
+W1-R2 PERFORMANCE — global style mirroring extraction
+======================================================
+
+Baseline commit : c3509b739128ed0b0a3b258932586609090d5ffb
+After           : c3509b7 + W1-R2 (uncommitted)
+Harness         : Playwright (real Chromium), tests/performance/w1-r2-mirroring-bench.spec.ts
+Bundle selector : W1R2_UMD env (baseline = /tmp/smilodon-w1r1/.../index.umd.min.js; after = /tmp/smilodon-w1r2/.../index.umd.min.js)
+Runs            : 7 baseline, 7 after (fresh page per run)
+Aggregation     : median across runs (immune to single-run JIT-warmup outliers)
+Units           : milliseconds unless noted
+
+metric        baseline.med  after.med   delta     delta%
+connectP50    4.600         4.600       +0        0.0%
+connectP95    5             4.900       -0.100    -2.0%
+multi20Ms     46.600        46.600      +0        0.0%
+mutation.p50  0             0           +0        0
+mutation.p95  0.100         0.100       +0        0.0%
+theme.p50     0.100         0.100       +0        0.0%
+theme.p95     0.200         0.200       +0        0.0%
+enable.p50    0.200         0.200       +0        0.0%
+enable.p95    0.600         0.600       -0.000    -0.0%
+cycle.p50     0.400         0.400       +0        0.0%
+cycle.p95     0.900         0.700       -0.200    -22.2%
+fetchCount    0             0           +0        0
+
+Retained DOM nodes (div[data-smilodon-global-styles]) per instance after disposal, non-zero across ALL runs: 0
+fetchCount (network fetches of link stylesheets during bench): 0 in both (styles are inline <style>, no fetch)
+
+CONCLUSION
+----------
+Null result. Extraction into GlobalStyleMirroring produced no material performance
+change for any measured workload. All median deltas are within run-to-run noise
+(|delta| <= 0.2 ms absolute); connectP95 and cycle.p95 are marginally lower for
+W1-R2 (noise, same direction as run variance). No behavioral overclaim is made.
+Retained-DOM count is 0 for every instance in every run: teardown still removes
+mirrored global-style containers (no leak).

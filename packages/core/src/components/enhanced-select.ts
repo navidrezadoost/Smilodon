@@ -54,6 +54,12 @@ import { SelectEngineBridge } from '../platform/web/select-engine-bridge.js';
 import { DefaultSelectEffectRunner } from '../platform/web/select-effect-runner.js';
 import { SelectOption } from './select-option.js';
 import { DEFAULT_ENHANCED_SELECT_STYLES } from './enhanced/default-styles.js';
+import {
+  GlobalStyleMirroring,
+  MIRRORED_STYLES_SCOPE_CLASS,
+  MIRRORED_STYLESHEET_CACHE_LIMIT,
+  type MirroredStylesheetCacheEntry,
+} from './enhanced/global-style-mirroring.js';
 import { arrayIncludesValue } from '../utils/value-equality.js';
 import {
   createVisualNavigationModel,
@@ -252,12 +258,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   /** live set of all connected instances; used to auto-close siblings */
   private static _instances: Set<EnhancedSelect> = new Set();
-  private static readonly _MIRRORED_STYLES_SCOPE_CLASS = 'smilodon-mirrored-styles-scope';
-  private static readonly _MIRRORED_STYLESHEET_CACHE_LIMIT = 32;
-  private static readonly _mirroredStylesheetTextCache = new Map<string, {
-    promise: Promise<string | null>;
-    lastUsed: number;
-  }>();
+  // W1-R2: scope class + cache limit + shared text cache are defined by the
+  // mirroring subsystem module. They remain reachable here for the established
+  // internal observability contract (perf/lifecycle probes) and for
+  // _createOptionsContainer's scope-class application.
+  private static readonly _MIRRORED_STYLES_SCOPE_CLASS = MIRRORED_STYLES_SCOPE_CLASS;
+  private static readonly _MIRRORED_STYLESHEET_CACHE_LIMIT = MIRRORED_STYLESHEET_CACHE_LIMIT;
+  private static readonly _mirroredStylesheetTextCache = new Map<string, MirroredStylesheetCacheEntry>();
 
   private _config: GlobalSelectConfig;
   private _dataLoadingConfig: ResolvedDataLoadingConfig = { ...LEGACY_DATA_LOADING_CONFIG };
@@ -419,11 +426,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _customOptionManagedActiveClasses = new WeakMap<HTMLElement, string[]>();
   private _customOptionNormalizedIds = new WeakMap<HTMLElement, string>();
   private _customOptionNormalizedLabels = new WeakMap<HTMLElement, string>();
-  private _mirrorGlobalStylesForCustomOptions = false;
-  private _globalStylesObserver: MutationObserver | null = null;
-  private _globalStylesContainer: HTMLElement | null = null;
-  private _themeContextObserver: MutationObserver | null = null;
-  private _globalStylesSyncToken = 0;
+  // W1-R2: mirroring lifecycle (observers, container, sync generation,
+  // stylesheet resolution) is owned by the subsystem instance below.
+  private _globalStyleMirroring!: GlobalStyleMirroring;
   private _connectionController?: AbortController;
   private _asyncGeneration = 0;
   private _lifecycleTimers = new Set<number>();
@@ -599,6 +604,24 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // NOTE: _syncDirectionConfig moved to connectedCallback to comply with Web Components spec
     // (cannot call setAttribute on host element in constructor)
     this._assembleDOM();
+    // W1-R2: construct the global-style mirroring lifecycle owner. It needs
+    // the host, shadow root and options container (all present post-assembly).
+    // Pass a minimal host adapter (only the members the subsystem needs), not
+    // the whole component, so the module stays decoupled from the selection engine.
+    const mirrorHost = this;
+    this._globalStyleMirroring = new GlobalStyleMirroring({
+      host: {
+        hostElement: mirrorHost,
+        get isConnected() { return mirrorHost.isConnected; },
+        get shadowRoot() { return mirrorHost.shadowRoot as ShadowRoot; },
+        matches: (selectors: string) => mirrorHost.matches(selectors),
+        closest: (selectors: string) => mirrorHost.closest(selectors),
+        getOptionsContainer: () => mirrorHost._optionsContainer ?? null,
+      },
+      cache: EnhancedSelect._mirroredStylesheetTextCache,
+      cacheLimit: EnhancedSelect._MIRRORED_STYLESHEET_CACHE_LIMIT,
+      onChanged: (detail) => this._track('style', 'globalStylesMirroringChanged', detail),
+    });
     this._attachEventListeners();
     this._initializeObservers();
     this._syncComboboxAccessibility();
@@ -757,25 +780,42 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._renderCycleId += 1;
     this._resolvePendingRenderCycles(false);
 
-    this._teardownGlobalStylesMirroring();
+    this._globalStyleMirroring?.teardown();
   }
 
   private _setGlobalStylesMirroring(enabled: boolean): void {
-    if (this._mirrorGlobalStylesForCustomOptions === enabled) {
-      if (enabled && this.isConnected && !this._globalStylesObserver) {
-        this._setupGlobalStylesMirroring();
-      }
-      return;
-    }
+    // Policy stays here; execution + lifecycle + diagnostics wiring live in the
+    // mirroring subsystem (which emits globalStylesMirroringChanged via onChanged).
+    this._globalStyleMirroring.setEnabled(enabled);
+  }
 
-    this._mirrorGlobalStylesForCustomOptions = enabled;
-    this._track('style', 'globalStylesMirroringChanged', { enabled });
+  /** Narrow host adapter for the mirroring subsystem (theme projection target). */
+  private getOptionsContainer(): HTMLElement | null {
+    return this._optionsContainer ?? null;
+  }
 
-    if (enabled) {
-      this._setupGlobalStylesMirroring();
-    } else {
-      this._teardownGlobalStylesMirroring();
-    }
+  /** Lifecycle-observability proxies: delegate to the mirroring subsystem. */
+  private get _globalStylesObserver(): MutationObserver | null {
+    return this._globalStyleMirroring?.globalStylesObserver ?? null;
+  }
+
+  private get _themeContextObserver(): MutationObserver | null {
+    return this._globalStyleMirroring?.themeContextObserver ?? null;
+  }
+
+  private get _globalStylesContainer(): HTMLElement | null {
+    return this._globalStyleMirroring?.globalStylesContainer ?? null;
+  }
+
+  private _areClassMapsEqual(left: ClassMap | undefined, right: ClassMap | undefined): boolean {
+    if (left === right) return true;
+    if (!left || !right) return false;
+
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    if (leftKeys.length !== rightKeys.length) return false;
+
+    return leftKeys.every((key) => left[key] === right[key]);
   }
 
   private _setLifecycleTimeout(callback: () => void, delay = 0): number {
@@ -808,360 +848,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       cancelAnimationFrame(id);
     }
     this._lifecycleRafs.clear();
-  }
-
-  private _setupGlobalStylesMirroring(): void {
-    if (typeof document === 'undefined') return;
-    if (!this._mirrorGlobalStylesForCustomOptions) return;
-
-    this._setupThemeContextMirroring();
-    this._mirrorDocumentStylesIntoShadow();
-
-    if (this._globalStylesObserver) return;
-
-    this._globalStylesObserver = new MutationObserver(() => {
-      this._mirrorDocumentStylesIntoShadow();
-    });
-
-    this._globalStylesObserver.observe(document.head, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      characterData: true,
-    });
-  }
-
-  private _teardownGlobalStylesMirroring(): void {
-    if (this._globalStylesObserver) {
-      this._globalStylesObserver.disconnect();
-      this._globalStylesObserver = null;
-    }
-
-    if (this._themeContextObserver) {
-      this._themeContextObserver.disconnect();
-      this._themeContextObserver = null;
-    }
-
-    if (this._globalStylesContainer) {
-      this._globalStylesContainer.remove();
-      this._globalStylesContainer = null;
-    }
-  }
-
-  private _mirrorDocumentStylesIntoShadow(): void {
-    if (typeof document === 'undefined') return;
-    if (!this._mirrorGlobalStylesForCustomOptions) return;
-
-    if (!this._globalStylesContainer) {
-      this._globalStylesContainer = document.createElement('div');
-      this._globalStylesContainer.setAttribute('data-smilodon-global-styles', '');
-      this._shadow.appendChild(this._globalStylesContainer);
-    }
-
-    const container = this._globalStylesContainer;
-    const syncToken = ++this._globalStylesSyncToken;
-    const styleNodes = Array.from(document.querySelectorAll('style,link[rel="stylesheet"]'));
-
-    void Promise.all(styleNodes.map((node, index) => this._createScopedGlobalStyleNode(node, index))).then((mirroredNodes) => {
-      if (!this._globalStylesContainer || syncToken !== this._globalStylesSyncToken) return;
-      container.replaceChildren(...mirroredNodes.filter((node): node is Node => Boolean(node)));
-      this._syncMirroredThemeContext();
-    });
-  }
-
-  private _setupThemeContextMirroring(): void {
-    if (typeof document === 'undefined') return;
-
-    this._syncMirroredThemeContext();
-
-    if (this._themeContextObserver) return;
-
-    this._themeContextObserver = new MutationObserver(() => {
-      this._syncMirroredThemeContext();
-    });
-
-    const targets = new Set<Node>([this, document.documentElement]);
-    if (document.body) {
-      targets.add(document.body);
-    }
-
-    let ancestor: HTMLElement | null = this.parentElement;
-    while (ancestor) {
-      targets.add(ancestor);
-      ancestor = ancestor.parentElement;
-    }
-
-    targets.forEach((target) => {
-      this._themeContextObserver?.observe(target, {
-        attributes: true,
-        attributeFilter: ['class', 'dark-mode', 'darkmode', 'data-theme', 'theme'],
-      });
-    });
-  }
-
-  private _syncMirroredThemeContext(): void {
-    const scopeTarget = this._optionsContainer;
-    if (!scopeTarget) return;
-
-    const darkSelectors = [
-      '.dark-mode',
-      '.dark',
-      '[dark-mode]',
-      '[darkmode]',
-      '[data-theme="dark"]',
-      '[theme="dark"]',
-    ];
-
-    const isDark = darkSelectors.some((selector) => this.matches(selector) || Boolean(this.closest(selector)))
-      || document.documentElement.matches('.dark-mode, .dark, [dark-mode], [darkmode], [data-theme="dark"], [theme="dark"]')
-      || Boolean(document.body?.matches('.dark-mode, .dark, [dark-mode], [darkmode], [data-theme="dark"], [theme="dark"]'));
-
-    scopeTarget.classList.toggle('dark', isDark);
-    scopeTarget.classList.toggle('dark-mode', isDark);
-
-    if (isDark) {
-      scopeTarget.setAttribute('dark-mode', '');
-      scopeTarget.setAttribute('data-theme', 'dark');
-      scopeTarget.setAttribute('theme', 'dark');
-    } else {
-      scopeTarget.removeAttribute('dark-mode');
-      scopeTarget.removeAttribute('data-theme');
-      scopeTarget.removeAttribute('theme');
-    }
-  }
-
-  private async _createScopedGlobalStyleNode(node: Element, index: number): Promise<Node | null> {
-    if (node instanceof HTMLStyleElement) {
-      return this._buildScopedStyleElement(node.textContent || '', String(index));
-    }
-
-    if (node instanceof HTMLLinkElement && node.href) {
-      const credentials: RequestCredentials = node.crossOrigin === 'use-credentials' ? 'include' : 'same-origin';
-      const cacheKey = `${node.href}|${credentials}`;
-      let cacheEntry = EnhancedSelect._mirroredStylesheetTextCache.get(cacheKey);
-
-      if (!cacheEntry) {
-        cacheEntry = {
-          promise: fetch(node.href, {
-            credentials,
-            mode: 'cors',
-          })
-            .then((response) => {
-              if (!response.ok) return null;
-              return response.text();
-            })
-            .catch(() => null),
-          lastUsed: Date.now(),
-        };
-
-        EnhancedSelect._mirroredStylesheetTextCache.set(cacheKey, cacheEntry);
-        EnhancedSelect._pruneMirroredStylesheetTextCache();
-      } else {
-        cacheEntry.lastUsed = Date.now();
-      }
-
-      const cssText = await cacheEntry.promise;
-      if (cssText === null) {
-        EnhancedSelect._mirroredStylesheetTextCache.delete(cacheKey);
-        return null;
-      }
-
-      return this._buildScopedStyleElement(cssText, String(index));
-    }
-
-    return null;
-  }
-
-  private static _pruneMirroredStylesheetTextCache(): void {
-    while (EnhancedSelect._mirroredStylesheetTextCache.size > EnhancedSelect._MIRRORED_STYLESHEET_CACHE_LIMIT) {
-      let lruKey: string | undefined;
-      let oldest = Infinity;
-
-      for (const [key, entry] of EnhancedSelect._mirroredStylesheetTextCache.entries()) {
-        if (entry.lastUsed < oldest) {
-          oldest = entry.lastUsed;
-          lruKey = key;
-        }
-      }
-
-      if (!lruKey) return;
-      EnhancedSelect._mirroredStylesheetTextCache.delete(lruKey);
-    }
-  }
-
-  private _areClassMapsEqual(left: ClassMap | undefined, right: ClassMap | undefined): boolean {
-    if (left === right) return true;
-    if (!left || !right) return false;
-
-    const leftKeys = Object.keys(left);
-    const rightKeys = Object.keys(right);
-    if (leftKeys.length !== rightKeys.length) return false;
-
-    return leftKeys.every((key) => left[key] === right[key]);
-  }
-
-  private _buildScopedStyleElement(cssText: string, id: string): HTMLStyleElement | null {
-    const scopedCss = this._scopeMirroredCssText(cssText);
-    if (!scopedCss.trim()) return null;
-
-    const style = document.createElement('style');
-    style.setAttribute('data-smilodon-global-style', id);
-    style.textContent = scopedCss;
-    return style;
-  }
-
-  private _scopeMirroredCssText(cssText: string): string {
-    if (!cssText.trim()) return '';
-
-    try {
-      if (typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype) {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(cssText);
-        return this._serializeScopedCssRules(Array.from(sheet.cssRules));
-      }
-    } catch (_error) {
-      // CSSStyleSheet API failed, use fallback parser for test environments (JSDOM)
-      return this._scopeMirroredCssTextFallback(cssText);
-    }
-
-    // Fallback for environments without CSSStyleSheet.replaceSync
-    return this._scopeMirroredCssTextFallback(cssText);
-  }
-
-  /**
-   * Fallback CSS parser for environments where CSSStyleSheet API is unavailable (e.g., JSDOM).
-   * Performs simple text-based CSS rule scoping.
-   */
-  private _scopeMirroredCssTextFallback(cssText: string): string {
-    if (!cssText.trim()) return '';
-    
-    const result: string[] = [];
-    
-    // Match CSS rules with a simple regex (handles basic cases for testing)
-    // This won't handle all edge cases but works for common CSS patterns
-    const ruleRegex = /([^{}]+)\{([^{}]+)\}/g;
-    let match;
-    
-    while ((match = ruleRegex.exec(cssText)) !== null) {
-      const selectorText = match[1].trim();
-      const declarations = match[2].trim();
-      
-      // Skip @-rules (media, keyframes, etc.) - would need more complex parsing
-      if (selectorText.startsWith('@')) {
-        continue;
-      }
-      
-      // Split multiple selectors and scope each one
-      const selectors = this._splitSelectorList(selectorText)
-        .map((selector) => this._scopeMirroredSelector(selector))
-        .filter(Boolean);
-      
-      if (selectors.length > 0) {
-        result.push(`${selectors.join(', ')} { ${declarations} }`);
-      }
-    }
-    
-    return result.join('\n');
-  }
-
-  private _serializeScopedCssRules(rules: CSSRule[]): string {
-    return rules.map((rule) => this._serializeScopedCssRule(rule)).filter(Boolean).join('\n');
-  }
-
-  private _serializeScopedCssRule(rule: CSSRule): string {
-    if (rule instanceof CSSStyleRule) {
-      const selectors = this._splitSelectorList(rule.selectorText)
-        .map((selector) => this._scopeMirroredSelector(selector))
-        .filter(Boolean);
-
-      if (selectors.length === 0) return '';
-      return `${selectors.join(', ')} { ${rule.style.cssText} }`;
-    }
-
-    if (rule instanceof CSSMediaRule) {
-      const nested = this._serializeScopedCssRules(Array.from(rule.cssRules));
-      return nested ? `@media ${rule.conditionText} { ${nested} }` : '';
-    }
-
-    if (typeof CSSSupportsRule !== 'undefined' && rule instanceof CSSSupportsRule) {
-      const nested = this._serializeScopedCssRules(Array.from(rule.cssRules));
-      return nested ? `@supports ${rule.conditionText} { ${nested} }` : '';
-    }
-
-    if (rule instanceof CSSFontFaceRule || rule instanceof CSSKeyframesRule) {
-      return rule.cssText;
-    }
-
-    const nestedRule = rule as CSSRule & { cssRules?: CSSRuleList; name?: string; conditionText?: string };
-    if (nestedRule.cssRules) {
-      const nested = this._serializeScopedCssRules(Array.from(nestedRule.cssRules));
-      if (!nested) return '';
-
-      const ctorName = nestedRule.constructor?.name ?? '';
-      if (ctorName.includes('Layer')) {
-        return `@layer ${nestedRule.name ?? ''} { ${nested} }`;
-      }
-      if (ctorName.includes('Container')) {
-        return `@container ${nestedRule.conditionText ?? ''} { ${nested} }`;
-      }
-    }
-
-    return '';
-  }
-
-  private _splitSelectorList(selectorText: string): string[] {
-    const selectors: string[] = [];
-    let current = '';
-    let depthRound = 0;
-    let depthSquare = 0;
-
-    for (const char of selectorText) {
-      if (char === '(') depthRound += 1;
-      if (char === ')') depthRound = Math.max(0, depthRound - 1);
-      if (char === '[') depthSquare += 1;
-      if (char === ']') depthSquare = Math.max(0, depthSquare - 1);
-
-      if (char === ',' && depthRound === 0 && depthSquare === 0) {
-        if (current.trim()) selectors.push(current.trim());
-        current = '';
-        continue;
-      }
-
-      current += char;
-    }
-
-    if (current.trim()) selectors.push(current.trim());
-    return selectors;
-  }
-
-  private _scopeMirroredSelector(selector: string): string {
-    const scopeClass = `.${EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS}`;
-
-    let scopedSelector = selector
-      .replace(/(^|\s|>|\+|~)(:root|html|body)(?=\b|\s|[.#[:>+~]|$)/g, `$1${scopeClass}`);
-
-    const themePatterns = [
-      /\.dark-mode(?![\w-]|\\:)/g,
-      /\.dark(?![\w-]|\\:)/g,
-      /\[dark-mode\]/g,
-      /\[darkmode\]/g,
-      /\[data-theme=(?:"dark"|'dark'|dark)\]/g,
-      /\[theme=(?:"dark"|'dark'|dark)\]/g,
-    ];
-
-    let injectedThemeScope = false;
-    themePatterns.forEach((pattern) => {
-      scopedSelector = scopedSelector.replace(pattern, (match) => {
-        injectedThemeScope = true;
-        return `${match}${scopeClass}`;
-      });
-    });
-
-    if (!scopedSelector.includes(EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS) && !injectedThemeScope) {
-      scopedSelector = `${scopeClass} ${scopedSelector}`;
-    }
-
-    return scopedSelector;
   }
 
   private _normalizeCustomOptionAccessibility(optionEl: HTMLElement, meta: {

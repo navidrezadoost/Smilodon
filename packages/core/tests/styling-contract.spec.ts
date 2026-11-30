@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EnhancedSelect } from '../src/components/enhanced-select';
+import { GlobalStyleMirroring } from '../src/components/enhanced/global-style-mirroring';
 
 // Register if not already
 if (!customElements.get('enhanced-select')) {
@@ -405,7 +406,9 @@ describe('EnhancedSelect Styling Contract', () => {
         }));
         vi.stubGlobal('fetch', fetchMock);
 
-        const mirrorSpy = vi.spyOn(EnhancedSelect.prototype as any, '_mirrorDocumentStylesIntoShadow');
+        // W1-R2: the mirror pass now lives on the mirroring subsystem, so the
+        // churn guard observes GlobalStyleMirroring instead of EnhancedSelect.
+        const mirrorSpy = vi.spyOn(GlobalStyleMirroring.prototype as any, '_mirrorDocumentStylesIntoShadow');
         let selects: EnhancedSelect[] = [];
 
         try {

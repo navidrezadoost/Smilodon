@@ -1,0 +1,10 @@
+W1-R2 Environment Record
+========================
+Date: 2026-11-30
+Node: v24.13.1
+npm: 11.8.0
+Worktree: /tmp/smilodon-w1r2
+Branch: codex/w1-r2-style-mirroring-ownership
+Base commit (required parent): c3509b739128ed0b0a3b258932586609090d5ffb
+Original baseline: bf1738746d1822897438a88ecd91fd3d67e1d222
+Core version: 1.23.3
