@@ -1,0 +1,45 @@
+W1-R13C — FULL REQUALIFICATION (C4)
+====================================
+Build under test:
+  Worktree: /tmp/smilodon-w1r13c
+  Branch:   codex/w1-r13c-closure
+  Parent:   2342c10 (R13B report)
+  Core:     1.23.3
+  Node:     v24.13.1
+  All six adapter packages built clean (core, react, solid, vue, svelte, vanilla).
+  @smilodon/react-native coreBundle reverted to HEAD (not part of this work).
+  No production source changes vs R13B parent (git diff 2342c10 -- packages/*/src empty).
+
+Deterministic matrix:
+
+  unit (packages/core/vitest.config.ts)        103 files / 1499 passed / 1 skipped
+  data-loading (vitest.data-loading.config.ts)  3 files / 48 passed
+  contracts (tests/contracts/vitest.config.ts)   7 files / 73 passed / 6 skipped
+  SSR import-safety                              covered green in unit suite
+  R13B regression spec (w1-r13b-cross-subsystem) 22 passed
+  lint (eslint .)                                0 errors / 6 warnings (all pre-existing)
+  root tsc (tsconfig.json)                       31 errors (inherited; ids identical)
+  core tsc (packages/core/tsconfig.json)         53 errors (inherited; ids identical)
+
+Comparison to parent baseline (R13B evidence/00-baseline.txt):
+  unit             1499/1  ==  1499/1
+  data-loading     48      ==  48
+  contracts        73/6    ==  73/6
+  lint             0/6     ==  0/6
+  root/core tsc    31/53   ==  31/53
+
+Public surface unchanged through recovery:
+  packages/core/src/index.ts  IDENTICAL (not modified; enhanced/* not re-exported)
+  (consistent with R13A A5 compatibility inventory: IDENTICAL to bf17387)
+
+Browser E2E re-confirmation on the R13C build (vanilla-chromium, --workers=1,
+basic-selection.spec.ts): 6 passed / 2 failed — the two documented
+pre-existing failures (close-after-selection; navigate-with-keyboard) reproduce
+deterministically serially, confirming they are baseline test/fixture
+expectation mismatches, not recovery regressions. Full browser coverage and the
+load-sensitive firefox tooltip/hover flake are recorded in R13B
+(evidence/browser-results.txt).
+
+CONCLUSION: Requalification is IDENTICAL to the parent baseline on every gate
+that was green at parent. No new failure, no new diagnostic, no public-surface
+drift introduced by R13. Proceed to C5 closure assessment.
