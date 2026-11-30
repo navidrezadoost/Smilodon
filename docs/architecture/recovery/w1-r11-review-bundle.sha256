@@ -43,6 +43,6 @@ b112a9b055073212521af719cb33e454da752c0340c6d760c668ddc94423542a  docs/architect
 #
 # Verification: sha256sum -c over the 32 file entries above => 32 OK / 0 FAIL.
 # Physical archive: /tmp/smilodon-w1r11-review-bundle.tar.gz
-# Archive size: 34994 bytes (38 members)
-# Archive SHA-256: 7207d342d6a67a1a0ffd3b97e04f4ee41ff280da5e7cbe7eae0b1bf9ab0cf2ad
+# Archive size: ~35 KB (38 members)
+# Archive checksum: see sidecar /tmp/smilodon-w1r11-review-bundle.tar.gz.sha256
 # Archive HEAD: 74cd450 (chain b00350b -> ce04d00 -> 452a280 -> ad28cdb -> 74cd450)
