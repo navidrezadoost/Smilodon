@@ -1,0 +1,33 @@
+# W1-R12A vanilla-chromium e2e — baseline vs R12A comparison
+#
+# IMPORTANT: the Playwright webServer ('npm run dev:react') resolves
+# @smilodon/core via node_modules (symlinked to the parent checkout), so it
+# serves the PARENT repo's dist unless a worktree-local aliased dev server is
+# started first and reused (reuseExistingServer). Both baseline (5064844) and
+# R12A runs below used that local-aliased server so they exercise the matching
+# source. Servers: baseline :5174, R12A :5173 (via vite.local.config.mjs alias).
+
+## Baseline (5064844) full vanilla-chromium suite, parallel
+FAILED (4):
+  basic-selection.spec.ts  @all  should close dropdown after selection
+  basic-selection.spec.ts  @all @critical  should navigate with keyboard
+  option-hover-geometry.spec.ts  @all  preserves pointer selection, keyboard navigation, and disabled-option behavior
+  selected-options-virtualization.spec.ts  @all  selected-first guarded virtualization ... 10,000 items
+PASSED: 137, SKIPPED: 5
+
+## R12A (working tree) full vanilla-chromium suite, parallel
+FAILED (3):
+  basic-selection.spec.ts  @all  should close dropdown after selection
+  basic-selection.spec.ts  @all @critical  should navigate with keyboard
+  selected-options-virtualization.spec.ts  @all  selected-first guarded virtualization ... 10,000 items
+PASSED: 138, SKIPPED: 5
+
+## Conclusion
+The failing specs are PRE-EXISTING at the R12A parent and are parallelism/timing
+sensitive (the virtualization + option-hover specs pass in isolation on both
+trees and their failure set varies run-to-run). R12A introduces NO e2e
+regression: the tooltip spec passes 19/19 against the R12A build, and the R12A
+run has no failure absent from the baseline run.
+
+## Tooltip spec (selected-label-tooltip.spec.ts) against R12A build
+19 passed.

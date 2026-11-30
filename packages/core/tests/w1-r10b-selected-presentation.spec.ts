@@ -124,6 +124,20 @@ describe('W1-R10B selected-value presentation — ChipPresenter unit', () => {
       moveFocusOutOfChip: vi.fn(),
       onExitBeginLabel: vi.fn(),
       onAfterRender: vi.fn(),
+      // W1-R12A: selected-label tooltip ownership deps.
+      tooltipElement: () => document.createElement('div'),
+      tooltipMeasureElement: () => document.createElement('span'),
+      inputContent: () => document.createElement('div'),
+      input: () => document.createElement('input'),
+      resolveTooltipContent: () => null,
+      isTooltipContentTruncated: () => false,
+      isLabelTruncated: () => false,
+      isLabelVisibleInViewport: () => true,
+      shouldObserveInput: () => false,
+      activeChipBadges: () => [],
+      setTimer: (cb, delay) => window.setTimeout(cb, delay),
+      clearTimer: (id) => window.clearTimeout(id),
+      requestFrame: (cb) => requestAnimationFrame(cb),
       ...overrides,
     };
   }

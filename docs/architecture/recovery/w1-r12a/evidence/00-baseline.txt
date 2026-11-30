@@ -1,0 +1,12 @@
+W1-R12A immediate-parent baseline (parent = 5064844a50f177367748b8c21469bd372e149821)
+============================================================================
+Core unit        : 100 files / 1448 passed / 1 skipped
+Data-loading     : 48 passed
+SSR              : 10 passed
+Contracts        : 73 passed / 6 skipped
+Root tsc         : 31 errors (identities in 00-root-tsc-ids.txt)
+Core tsc         : 53 errors (identities in 00-core-tsc-ids.txt)
+Lint             : 0 errors / 6 warnings
+Build            : core/react/solid/vue/svelte/vanilla clean (coreBundle reverted)
+LOC enhanced-select.ts            : 5845
+LOC enhanced/selected-presentation: 387

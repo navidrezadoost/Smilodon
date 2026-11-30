@@ -23,9 +23,13 @@
  *     component owns it (interaction/scroll execution),
  *   - focus restoration/movement between chips and the input (interaction
  *     execution — stays in the component, invoked via `beforeBeginExit`),
- *   - the selected-label tooltip/tab-stop measurement (selected-label tooltip
- *     owner behaviour — invoked via `onExitBeginFocusLabel`/`beforeBeginExit`),
  *   - the placeholder input element itself (structure owner R10A).
+ *
+ * W1-R12A: this presenter ALSO owns the selected-label tooltip state machine
+ * (trigger tracking, show/hide/dismiss, deferred hide, resize observation,
+ * measurement scheduling, and aria-describedby sync). The component supplies
+ * the DOM refs and pure resolvers/measurement via `ChipPresenterEffects`; the
+ * former R10B deferral ("selected-label tooltip owner behaviour") is resolved.
  */
 
 import type { SelectKey } from '../../engine/contracts.js';
@@ -131,6 +135,40 @@ export interface ChipPresenterEffects {
   onExitBeginLabel: (label: HTMLElement) => void;
   /** Called when a chip has finished (or been cancelled) to reconcile placeholder. */
   onAfterRender: (content: HTMLElement, input: HTMLInputElement) => void;
+
+  // ---- W1-R12A: selected-label tooltip ownership deps ---------------------
+  // The presenter owns the tooltip state machine (which trigger, show/hide,
+  // scheduling, observation lifecycle). Resolution/measurement and DOM access
+  // are supplied by the component (they need input/content/layout context).
+  /** The tooltip popover element (structure owner R10A). */
+  tooltipElement: () => HTMLElement;
+  /** The offscreen text-measure span used for input-content width. */
+  tooltipMeasureElement: () => HTMLElement;
+  /** The scroll host containing chip labels. */
+  inputContent: () => HTMLElement;
+  /** The single-select input (a possible trigger / observation target). */
+  input: () => HTMLInputElement;
+  /** Resolve tooltip content for a trigger, or null when none applies. */
+  resolveTooltipContent: (trigger: HTMLElement) => { kind: 'selected-label' | 'search-query'; text: string } | null;
+  /** Whether the resolved content is visually truncated for `trigger`. */
+  isTooltipContentTruncated: (
+    trigger: HTMLElement,
+    content: { kind: 'selected-label' | 'search-query'; text: string },
+  ) => boolean;
+  /** Whether a chip label is visually truncated (tabindex eligibility). */
+  isLabelTruncated: (trigger: HTMLElement) => boolean;
+  /** Whether a chip label is inside the visible options-viewport (RTL/scroll aware). */
+  isLabelVisibleInViewport: (trigger: HTMLElement) => boolean;
+  /** Whether the input should be observed (single-select w/ selection or search-query content). */
+  shouldObserveInput: () => boolean;
+  /** Active chip badges (structure query delegated to the presenter). */
+  activeChipBadges: () => HTMLSpanElement[];
+  /** Lifecycle timer registration (component-owned set). */
+  setTimer: (callback: () => void, delay: number) => number;
+  /** Lifecycle timer cancellation. */
+  clearTimer: (id: number) => void;
+  /** Lifecycle frame request/registration. */
+  requestFrame: (callback: () => void) => number;
 }
 
 interface ChipExitState {
@@ -145,6 +183,18 @@ interface ChipExitState {
 export class ChipPresenter {
   private readonly elements = new Map<SelectKey, HTMLSpanElement>();
   private readonly exitStates = new Map<SelectKey, ChipExitState>();
+  // W1-R12A: selected-label tooltip state machine. The presenter owns which
+  // trigger is showing, pointer/focus tracking, dismissal, the hide timer, the
+  // measurement frame and the resize observation lifecycle. Resolution/measure
+  // and DOM access are injected (they need input/content/layout context).
+  private tooltipTrigger: HTMLElement | null = null;
+  private tooltipPointerTrigger: HTMLElement | null = null;
+  private tooltipFocusTrigger: HTMLElement | null = null;
+  private tooltipPointerInside = false;
+  private tooltipDismissedTrigger: HTMLElement | null = null;
+  private tooltipHideTimer: number | null = null;
+  private tooltipResizeObserver: ResizeObserver | null = null;
+  private tooltipMeasureFrame: number | null = null;
 
   constructor(private readonly effects: ChipPresenterEffects) {}
 
@@ -384,4 +434,321 @@ export class ChipPresenter {
     expected.remove();
     if (this.effects.isConnected()) this.effects.onExitFinished();
   }
+  // ---- W1-R12A: selected-label tooltip -----------------------------------
+
+  /** Hidden tooltip popover element (owned by the structure builder). */
+  private get tooltip(): HTMLElement { return this.effects.tooltipElement(); }
+
+  /** True while a tooltip trigger is currently active. */
+  get hasActiveTooltip(): boolean { return this.tooltipTrigger !== null; }
+
+  /** The element currently owning the tooltip description, if any. */
+  get activeTooltipTrigger(): HTMLElement | null { return this.tooltipTrigger; }
+
+  private triggerFromTarget(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof HTMLElement)) return null;
+    const input = this.effects.input();
+    if (target === input) return target;
+    const label = target.closest<HTMLElement>('.selection-badge-label');
+    return label && this.effects.inputContent().contains(label) ? label : null;
+  }
+
+  handlePointerOver(event: PointerEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.selected-label-tooltip') === this.tooltip) {
+      this.tooltipPointerInside = true;
+      this.clearHideTimer();
+      return;
+    }
+    const trigger = this.triggerFromTarget(target);
+    if (!trigger || (event.relatedTarget instanceof Node && trigger.contains(event.relatedTarget))) return;
+    this.tooltipPointerTrigger = trigger;
+    this.tooltipDismissedTrigger = null;
+    this.show(trigger);
+  }
+
+  handlePointerOut(event: PointerEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target === this.tooltip || this.tooltip.contains(target)) {
+      if (event.relatedTarget instanceof Node && this.tooltip.contains(event.relatedTarget)) return;
+      this.tooltipPointerInside = false;
+      this.scheduleHide();
+      return;
+    }
+    const trigger = this.triggerFromTarget(target);
+    if (!trigger || (event.relatedTarget instanceof Node && trigger.contains(event.relatedTarget))) return;
+    if (this.tooltipPointerTrigger === trigger) {
+      this.tooltipPointerTrigger = null;
+      if (this.tooltipDismissedTrigger === trigger) {
+        this.tooltipDismissedTrigger = null;
+      }
+    }
+    if (event.relatedTarget === this.tooltip) {
+      this.tooltipPointerInside = true;
+      this.clearHideTimer();
+      return;
+    }
+    this.scheduleHide();
+  }
+
+  handleFocusIn(event: FocusEvent): void {
+    const trigger = this.triggerFromTarget(event.target);
+    if (!trigger) return;
+    this.tooltipFocusTrigger = trigger;
+    this.tooltipDismissedTrigger = null;
+    this.show(trigger);
+  }
+
+  handleFocusOut(event: FocusEvent): void {
+    const trigger = this.triggerFromTarget(event.target);
+    if (!trigger || this.tooltipFocusTrigger !== trigger) return;
+    this.tooltipFocusTrigger = null;
+    if (this.tooltipDismissedTrigger === trigger) {
+      this.tooltipDismissedTrigger = null;
+    }
+    this.scheduleHide();
+  }
+
+  show(trigger: HTMLElement): void {
+    if (this.tooltipDismissedTrigger === trigger) return;
+    if (!trigger.isConnected || !this.effects.isLabelVisibleInViewport(trigger)) {
+      if (this.tooltipTrigger === trigger) this.hide();
+      return;
+    }
+    const content = this.effects.resolveTooltipContent(trigger);
+    if (content === null || !this.effects.isTooltipContentTruncated(trigger, content)) {
+      if (trigger.classList.contains('selection-badge-label')) trigger.tabIndex = -1;
+      if (this.tooltipTrigger === trigger) this.hide();
+      return;
+    }
+
+    if (trigger.classList.contains('selection-badge-label')) trigger.tabIndex = 0;
+    if (this.tooltipTrigger !== trigger) {
+      this.removeDescription(this.tooltipTrigger);
+      this.tooltipTrigger = trigger;
+    }
+    const tooltip = this.tooltip;
+    tooltip.textContent = content.text;
+    tooltip.hidden = false;
+    this.position(trigger);
+    this.syncDescription();
+    this.clearHideTimer();
+  }
+
+  private position(trigger: HTMLElement): void {
+    const tooltip = this.tooltip;
+    if (tooltip.hidden || !trigger.isConnected) return;
+    const triggerRect = trigger.getBoundingClientRect();
+    tooltip.style.maxWidth = `min(24rem, calc(100vw - 16px))`;
+    tooltip.style.direction = getComputedStyle(trigger).direction;
+    const tooltipRect = tooltip.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+    const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+    const rtl = getComputedStyle(trigger).direction === 'rtl';
+    const desiredLeft = rtl ? triggerRect.right - tooltipRect.width : triggerRect.left;
+    const left = Math.max(8, Math.min(desiredLeft, viewportWidth - tooltipRect.width - 8));
+    const above = triggerRect.top - tooltipRect.height - 6;
+    const top = above >= 8 ? above : Math.min(triggerRect.bottom + 6, viewportHeight - tooltipRect.height - 8);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  private syncDescription(): void {
+    const trigger = this.tooltipTrigger;
+    this.removeDescription(trigger);
+    if (trigger && !this.tooltip.hidden) {
+      const id = this.tooltip.id;
+      const ids = new Set((trigger.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
+      ids.add(id);
+      trigger.setAttribute('aria-describedby', [...ids].join(' '));
+    }
+  }
+
+  /** Remove the tooltip's id from a trigger's aria-describedby. */
+  removeDescription(trigger: HTMLElement | null): void {
+    if (!trigger) return;
+    const id = this.tooltip.id;
+    const ids = (trigger.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    const remaining = ids.filter((candidate) => candidate !== id);
+    if (remaining.length) trigger.setAttribute('aria-describedby', remaining.join(' '));
+    else trigger.removeAttribute('aria-describedby');
+  }
+
+  dismiss(): void {
+    this.tooltipDismissedTrigger = this.tooltipFocusTrigger
+      ?? this.tooltipTrigger
+      ?? this.tooltipPointerTrigger;
+    this.hide();
+  }
+
+  hide(clearInteractionState = false): void {
+    this.clearHideTimer();
+    this.removeDescription(this.tooltipTrigger);
+    this.tooltipTrigger = null;
+    const tooltip = this.tooltip;
+    tooltip.hidden = true;
+    this.effects.tooltipMeasureElement().textContent = '';
+    if (clearInteractionState) {
+      this.tooltipPointerTrigger = null;
+      this.tooltipFocusTrigger = null;
+      this.tooltipPointerInside = false;
+      this.tooltipDismissedTrigger = null;
+    }
+  }
+
+  private clearHideTimer(): void {
+    if (this.tooltipHideTimer === null) return;
+    this.effects.clearTimer(this.tooltipHideTimer);
+    this.tooltipHideTimer = null;
+  }
+
+  private scheduleHide(): void {
+    this.clearHideTimer();
+    this.tooltipHideTimer = this.effects.setTimer(() => {
+      this.tooltipHideTimer = null;
+      if (this.tooltipPointerInside) return;
+      const trigger = this.tooltipTrigger;
+      if (trigger && (this.tooltipFocusTrigger === trigger
+        || this.tooltipPointerTrigger === trigger)) return;
+      const focusedTrigger = this.tooltipFocusTrigger;
+      if (focusedTrigger && focusedTrigger !== this.tooltipDismissedTrigger
+        && focusedTrigger.isConnected
+        && this.effects.isLabelVisibleInViewport(focusedTrigger)) {
+        this.show(focusedTrigger);
+        return;
+      }
+      this.hide();
+    }, 180);
+  }
+
+  observeTargets(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    // Faithful to the former inline logic: observe the input when single-select
+    // has a selection OR the input content is a committed/pending search query;
+    // observe every active chip label. If neither applies, disconnect.
+    const shouldObserveInput = this.effects.shouldObserveInput();
+    const chipLabels = this.effects.activeChipBadges()
+      .map((badge) => badge.querySelector<HTMLElement>('.selection-badge-label'))
+      .filter((label): label is HTMLElement => label !== null);
+    if (!shouldObserveInput && chipLabels.length === 0) {
+      this.tooltipResizeObserver?.disconnect();
+      this.tooltipResizeObserver = null;
+      return;
+    }
+    if (!this.tooltipResizeObserver) {
+      this.tooltipResizeObserver = new ResizeObserver(() => this.scheduleMeasure());
+    }
+    this.tooltipResizeObserver.disconnect();
+    if (shouldObserveInput) this.tooltipResizeObserver.observe(this.effects.input());
+    chipLabels.forEach((label) => {
+      this.tooltipResizeObserver?.observe(label);
+    });
+  }
+
+  /** Disconnect the resize observer and cancel pending measure/hide resources. */
+  disconnectObservation(): void {
+    this.tooltipResizeObserver?.disconnect();
+    this.tooltipResizeObserver = null;
+    if (this.tooltipMeasureFrame !== null) {
+      this.effects.clearTimer(this.tooltipMeasureFrame);
+      this.tooltipMeasureFrame = null;
+    }
+    this.clearHideTimer();
+  }
+
+  /** Clear a dismissed-input latch (called when the user edits the query). */
+  clearDismissedInput(): void {
+    const input = this.effects.input();
+    if (this.tooltipDismissedTrigger === input) this.tooltipDismissedTrigger = null;
+  }
+
+  /** True if any tooltip trigger is contained by one of the given badges. */
+  hasTriggerWithin(badges: Iterable<HTMLSpanElement>): boolean {
+    return this.tooltipTriggers().some((trigger) => trigger !== null
+      && Array.from(badges).some((badge) => badge.contains(trigger)));
+  }
+
+  private tooltipTriggers(): Array<HTMLElement | null> {
+    return [this.tooltipTrigger, this.tooltipPointerTrigger, this.tooltipFocusTrigger, this.tooltipDismissedTrigger];
+  }
+
+  /** Re-show on the input if the input is a focus/pointer trigger (post-focus reconciliation). */
+  showIfInputTrigger(): void {
+    const input = this.effects.input();
+    if (this.tooltipFocusTrigger === input || this.tooltipPointerTrigger === input) {
+      this.show(input);
+    }
+  }
+
+  /** Public seam: resolve the tooltip trigger for an event target (test/observability). */
+  resolveTrigger(target: EventTarget | null): HTMLElement | null {
+    return this.triggerFromTarget(target);
+  }
+
+  /** Public seam: schedule the deferred tooltip hide (test/observability). */
+  requestHide(): void {
+    this.scheduleHide();
+  }
+
+  /** Whether the input is the active focus or pointer tooltip trigger. */
+  inputIsTrigger(): boolean {
+    const input = this.effects.input();
+    return this.tooltipFocusTrigger === input || this.tooltipPointerTrigger === input;
+  }
+
+  scheduleMeasure(): void {
+    if (this.tooltipMeasureFrame !== null || !this.effects.isConnected()) return;
+    this.tooltipMeasureFrame = this.effects.requestFrame(() => {
+      this.tooltipMeasureFrame = null;
+      this.refreshMeasurements();
+    });
+  }
+
+  refreshMeasurements(): void {
+    this.effects.activeChipBadges().forEach((badge) => {
+      const label = badge.querySelector<HTMLElement>('.selection-badge-label');
+      if (!label) return;
+      label.tabIndex = this.effects.isLabelTruncated(label) ? 0 : -1;
+    });
+    const currentTrigger = this.tooltipTrigger;
+    if (currentTrigger?.classList.contains('selection-badge-label')
+      && !this.effects.isLabelVisibleInViewport(currentTrigger)) {
+      if (this.tooltipPointerTrigger === currentTrigger) {
+        this.tooltipPointerTrigger = null;
+      }
+      this.hide();
+    }
+    const trigger = this.tooltipTrigger
+      ?? this.tooltipFocusTrigger
+      ?? this.tooltipPointerTrigger;
+    if (!trigger) return;
+    if (!trigger.isConnected || !this.effects.isLabelVisibleInViewport(trigger)) {
+      if (this.tooltipPointerTrigger === trigger) {
+        this.tooltipPointerTrigger = null;
+      }
+      if (this.tooltipTrigger === trigger) this.hide();
+      return;
+    }
+    const content = this.effects.resolveTooltipContent(trigger);
+    if (content === null || !this.effects.isTooltipContentTruncated(trigger, content)) {
+      if (this.tooltipTrigger === trigger) this.hide();
+      return;
+    }
+    this.show(trigger);
+  }
+
+  /**
+   * Called when a chip begins exiting: drop any tooltip trigger state bound to
+   * its label and hide the tooltip if it is currently showing that label.
+   */
+  beginExitLabel(label: HTMLElement): void {
+    this.removeDescription(label);
+    if (this.tooltipPointerTrigger === label) this.tooltipPointerTrigger = null;
+    if (this.tooltipFocusTrigger === label) this.tooltipFocusTrigger = null;
+    if (this.tooltipDismissedTrigger === label) this.tooltipDismissedTrigger = null;
+    if (this.tooltipTrigger === label) this.hide();
+  }
+
+  /** Hidden tooltip element (read-only accessor for the component's reset paths). */
+  get tooltipElement(): HTMLElement { return this.tooltip; }
 }
