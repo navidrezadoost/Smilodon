@@ -92,13 +92,15 @@ import {
 import { RenderScheduler } from './enhanced/render-scheduler.js';
 import { buildGroupHeader, decorateBuiltInOption } from './enhanced/dom-realizer.js';
 import {
-  DataRequestCoordinator,
   type DataCoordinatorAction,
   type DataCoordinatorConfig,
   type DataCoordinatorSnapshot,
   type DataRequest,
-  type DataSearchMode,
 } from '../data-loading/request-coordinator.js';
+import {
+  AcknowledgedRequestController,
+  type AcknowledgedRequestDeps,
+} from './enhanced/acknowledged-request-controller.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -164,12 +166,6 @@ interface OptionsViewportAnchor {
   offset: number;
   scrollTop: number;
   order: readonly SelectKey[];
-}
-
-interface AcknowledgedProjectionDiagnostic {
-  requestId: string;
-  queryGeneration: number;
-  message: string;
 }
 
 const LEGACY_DATA_LOADING_CONFIG: ResolvedDataLoadingConfig = {
@@ -392,29 +388,73 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _selectedRecordCache = new SelectedRecordCache();
   private _registryItemsRef: unknown[] = [];
   private _pageCache: PageCache = {};
-  // One coordinator owns both acknowledged and legacy-adjacent lifecycle state;
-  // the public protocol remains explicitly opt-in and legacy remains default.
-  private _dataRequestCoordinator: DataRequestCoordinator | null = null;
-  private _acknowledgedSearchMode: DataSearchMode | null = null;
-  private _acknowledgedReady = false;
-  private _acknowledgedDeferredStart = false;
+  // W1-R6A: acknowledged request orchestration lives in a dedicated controller.
+  // The DataRequestCoordinator remains the authority for identity/generations/
+  // pagination/cancellation; the controller sequences its actions and owns the
+  // deferred/coalesced intent lifecycle. The public protocol stays opt-in.
   private _hasEverConnected = false;
-  private _acknowledgedStartTask: Promise<void> | null = null;
-  private _clearAcknowledgedCoordinatorAfterProjection = false;
-  private _acknowledgedConfigUpdatePending = false;
-  private _acknowledgedDeferredModeChange = false;
-  private _acknowledgedProjectionPending = false;
-  private _acknowledgedProjectionSettling = false;
-  private _acknowledgedPendingSearchQuery: string | null = null;
-  private _acknowledgedProjectionFailureStageForTest: 'before-publish' | 'after-publish' | null = null;
-  private _acknowledgedProjectionRunning = false;
-  private _acknowledgedProjectionTask: Promise<void> | null = null;
-  private _acknowledgedProjectionScrollTop = 0;
-  private _acknowledgedLastRequest: DataRequest | null = null;
-  private _acknowledgedProjectionCommitsPosition = false;
-  private _acknowledgedProjectionRequest: DataRequest | null = null;
-  private _acknowledgedProjectionAttempt = 0;
-  private _acknowledgedProjectionDiagnostic: AcknowledgedProjectionDiagnostic | null = null;
+  private _acknowledged = new AcknowledgedRequestController({
+    state: () => this._acknowledgedStateView(),
+    config: () => this._config,
+    dataLoadingConfig: () => this._dataLoadingConfig,
+    createCoordinatorConfig: () => this._createCoordinatorConfig(),
+    itemAdapter: () => this._itemAdapter,
+    isConnected: () => this.isConnected,
+    hasEverConnected: () => this._hasEverConnected,
+    isOpen: () => this._state.isOpen,
+    isActivelyEditingSearchInput: () => this._isActivelyEditingSearchInput(),
+    currentRenderCycle: () => this._renderScheduler.current,
+    renderPlanFilteredKeys: () => this._renderPlan.filteredKeys,
+    getScrollTop: () => this._optionsContainer.scrollTop,
+    busyPresentationVisible: () => this._busyPresentationVisible,
+    dataRequestCancelCallback: () => this._dataRequestCancelCallback,
+    dataProjectionCallback: () => this._dataProjectionCallback,
+    dataLoadingConfigErrorCallback: () => this._dataLoadingConfigErrorCallback,
+    setInputValue: (value) => { this._input.value = value; },
+    setScrollTop: (value) => { this._optionsContainer.scrollTop = value; },
+    rebuildItemRegistry: (items, staged) => this._rebuildItemRegistry(items, staged),
+    groupItemsByProperty: (items) => this._groupItemsByProperty(items),
+    getDuplicateKeyPolicy: () => this._getDuplicateKeyPolicy(),
+    initializeObservers: () => this._initializeObservers(),
+    renderOptions: () => this._renderOptions(),
+    waitForRenderCycle: (cycleId) => this._waitForRenderCycle(cycleId),
+    updateInputDisplay: () => this._updateInputDisplay(),
+    syncClearControlState: () => this._syncClearControlState(),
+    syncListboxAccessibility: () => this._syncListboxAccessibility(),
+    syncRenderedOptionAccessibility: () => this._syncRenderedOptionAccessibility(),
+    syncLegacyActiveAria: () => this._syncLegacyActiveAria(),
+    syncBusyPresentation: () => this._syncBusyPresentation(),
+    beginBusyPresentation: () => this._beginBusyPresentation(),
+    cancelBusyPresentation: () => this._cancelBusyPresentation(),
+    shouldRenderLoadMoreTrigger: () => this._shouldRenderLoadMoreTrigger(),
+    addLoadMoreTrigger: () => this._addLoadMoreTrigger(),
+    removeBusyBucket: () => { this._optionsContainer.querySelector('.busy-bucket')?.remove(); },
+    observeSelectedLabelTooltipTargets: () => this._observeSelectedLabelTooltipTargets(),
+    refreshSelectedLabelTooltipMeasurements: () => this._refreshSelectedLabelTooltipMeasurements(),
+    handleSearch: (query) => this._handleSearch(query),
+    handleOpen: () => this._handleOpen(),
+    handleError: (error) => this._handleError(error),
+    emit: (name, detail) => this._emit(name as SelectEventName, detail as Record<string, unknown>),
+    track: (type, name, detail) => this._track(type as never, name, detail),
+    dispatchEvent: (name, detail) => {
+      this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+    },
+  } satisfies AcknowledgedRequestDeps);
+  // Compatibility accessors: the historical private members remain reachable
+  // at the same member path for the render pipeline and the test harness.
+  private get _dataRequestCoordinator() { return this._acknowledged.dataRequestCoordinator; }
+  private get _acknowledgedReady() { return this._acknowledged.acknowledgedReady; }
+  private get _acknowledgedProjectionPending() { return this._acknowledged.acknowledgedProjectionPending; }
+  private get _acknowledgedProjectionSettling() { return this._acknowledged.hasInFlightProjection() && !this._acknowledged.acknowledgedProjectionPending; }
+  private get _acknowledgedStartTask() { return this._acknowledged.acknowledgedStartTask; }
+  private get _acknowledgedSearchMode() { return this._acknowledged.acknowledgedSearchMode; }
+  private get _acknowledgedPendingSearchQuery() { return this._acknowledged.acknowledgedPendingSearchQuery; }
+  private set _acknowledgedPendingSearchQuery(value: string | null) { this._acknowledged.acknowledgedPendingSearchQuery = value; }
+
+  /** Live coordination view; the controller writes these fields directly. */
+  private _acknowledgedStateView(): import('./enhanced/acknowledged-request-controller.js').AcknowledgedCoordinationState {
+    return this._state;
+  }
   private _resizeObserver?: ResizeObserver;
   private _intersectionObserver?: IntersectionObserver;
   private _busyTimeout?: number;
@@ -716,8 +756,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._config.callbacks.onOpen();
     }
 
-    if (this._acknowledgedDeferredStart) {
-      this._acknowledgedDeferredStart = false;
+    if (this._acknowledged.consumeDeferredStart()) {
       this.startDataLoading();
     }
   }
@@ -745,14 +784,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._cancelLatestChipScroll();
     this._clearChipPresentation();
     this._cancelBusyPresentation();
-    if (this._dataRequestCoordinator) {
-      const actions = this._dataRequestCoordinator.disconnect();
-      this._acknowledgedReady = false;
-      this._dispatchAcknowledgedActions(actions);
-      this._state.isBusy = false;
-      this._state.isSearching = false;
-      this._state.preserveScrollPosition = false;
-    }
+    this._acknowledged.disconnect();
 
     // A disconnected popup must not retain a visual exit or a live timer.
     this._popupPresentation.hideImmediately();
@@ -3416,76 +3448,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _handleSearch(query: string): void {
-    const previousQuery = this._acknowledgedPendingSearchQuery ?? this._state.searchQuery;
-    const queryPresenceChanged = Boolean(previousQuery) !== Boolean(query);
-    if (
-      this._dataRequestCoordinator
-      && (this._acknowledgedProjectionPending || this._acknowledgedProjectionSettling)
-    ) {
-      // Keep the committed query/generation stable until the accepted snapshot
-      // has been projected. Coalesce input as a latest-wins intent and dispatch
-      // exactly one new generation after recovery/projection succeeds.
-      this._acknowledgedPendingSearchQuery = query;
-      this._input.value = query;
-      this._syncClearControlState();
-      if (queryPresenceChanged) this._observeSelectedLabelTooltipTargets();
-      this._refreshSelectedLabelTooltipMeasurements();
-      return;
-    }
+    // W1-R6A: acknowledged branches are owned by the request controller, which
+    // preserves latest-wins coalescing, deferred re-dispatch and the local
+    // acknowledged setQuery path. Legacy/local-only behavior stays below.
+    if (this._acknowledged.handleSearchIntent(query)) return;
 
-    if (
-      this._dataLoadingConfig.protocol === 'acknowledged'
-      && (this._dataLoadingConfig.searchMode === 'remote' || this._dataLoadingConfig.searchMode === 'hybrid')
-    ) {
-      const wasEligible = Array.from(this._state.searchQuery.trim()).length
-        >= this._dataLoadingConfig.minSearchCharacters;
-      const isEligible = Array.from(query.trim()).length >= this._dataLoadingConfig.minSearchCharacters;
-      if (wasEligible && !isEligible) this._cancelBusyPresentation();
-      this._state.searchQuery = query;
-      this._syncClearControlState();
-      if (queryPresenceChanged) this._observeSelectedLabelTooltipTargets();
-      this._refreshSelectedLabelTooltipMeasurements();
-      this._state.lastNotifiedQuery = query;
-      this._state.lastNotifiedResultCount = 0;
-      if (this._dataRequestCoordinator) {
-        const beforeSnapshot = this._dataRequestCoordinator.getSnapshot();
-        const actions = this._dataRequestCoordinator.setQuery(query);
-        if (this._acknowledgedReady) this._dispatchAcknowledgedActions(actions);
-        const startsRequest = actions.some((action) => action.type === 'request');
-        if (this._acknowledgedReady && !startsRequest) {
-          const snapshot = this._dataRequestCoordinator.getSnapshot();
-          const restoredDataChanged = beforeSnapshot.items.length !== snapshot.items.length
-            || beforeSnapshot.items.some((item, index) => item !== snapshot.items[index])
-            || beforeSnapshot.hasMore !== snapshot.hasMore
-            || JSON.stringify(beforeSnapshot.nextEligiblePosition) !== JSON.stringify(snapshot.nextEligiblePosition);
-          this._state.isBusy = snapshot.busy || this._acknowledgedProjectionPending;
-          this._state.isSearching = snapshot.activeRequest?.kind === 'search';
-          this._syncListboxAccessibility();
-          if (actions.some((action) => action.type === 'cancel') || restoredDataChanged) {
-            void this._projectAcknowledgedSnapshot(snapshot, null, false);
-          } else {
-            this._renderOptions();
-          }
-        } else if (!this._acknowledgedReady) {
-          this._renderOptions();
-        }
-      } else if (!this._state.isOpen) {
-        this._handleOpen();
-      } else {
-        this._renderOptions();
-      }
-      return;
-    }
+    const previousQuery = this._state.searchQuery;
+    const queryPresenceChanged = Boolean(previousQuery) !== Boolean(query);
 
     this._state.searchQuery = query;
     this._syncClearControlState();
     if (queryPresenceChanged) this._observeSelectedLabelTooltipTargets();
     this._refreshSelectedLabelTooltipMeasurements();
 
-    if (this._dataLoadingConfig.protocol === 'acknowledged' && this._dataRequestCoordinator) {
+    if (this._dataLoadingConfig.protocol === 'acknowledged') {
       // Local acknowledged search has no remote request, but pagination still
       // belongs to the coordinator's current query generation.
-      this._dispatchAcknowledgedActions(this._dataRequestCoordinator.setQuery(query));
+      this._acknowledged.dispatchLocalSearchQuery(query);
     }
 
     if (query.length > 0) {
@@ -3494,7 +3473,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     } else {
       this._pendingSearchRenderMark = false;
     }
-    
+
     // Clear previous search timeout
     if (this._searchTimeout) {
       clearTimeout(this._searchTimeout);
@@ -3503,7 +3482,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // Search immediately - no debouncing for better responsiveness
     // Users expect instant feedback as they type
     this._state.isSearching = false;
-    
+
     // Ensure dropdown is open when searching
     if (!this._state.isOpen) {
       this._handleOpen();
@@ -3511,22 +3490,22 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       // Filter and render options immediately
       this._renderOptions();
     }
-    
+
     // PERF: Use optimized filter function
     const filteredItems = this._filterItemsByQuery(this._state.loadedItems, query);
     const count = filteredItems.length;
-    
+
     // Announce search results for accessibility
     const trimmedQuery = query.trim();
     if (trimmedQuery) {
       this._announce(`${count} result${count !== 1 ? 's' : ''} found for "${query}"`);
     }
-    
+
     // Only notify if query or result count changed to prevent infinite loops
     if (query !== this._state.lastNotifiedQuery || count !== this._state.lastNotifiedResultCount) {
       this._state.lastNotifiedQuery = query;
       this._state.lastNotifiedResultCount = count;
-      
+
       // Use setTimeout to avoid synchronous state updates during render
       this._setLifecycleTimeout(() => {
         this._emit('search', { query, results: filteredItems, count });
@@ -5382,56 +5361,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
     }
 
-    this._acknowledgedSearchMode = this._dataLoadingConfig.searchMode;
-    if (this._dataLoadingConfig.protocol === 'legacy') this._acknowledgedDeferredStart = false;
-    const coordinator = this._dataRequestCoordinator;
-    const switchesToLegacy = previousDataLoadingConfig.protocol === 'acknowledged'
-      && this._dataLoadingConfig.protocol === 'legacy';
-    const acknowledgedModeChanged = previousDataLoadingConfig.protocol !== this._dataLoadingConfig.protocol
-      || previousDataLoadingConfig.searchMode !== this._dataLoadingConfig.searchMode
-      || previousDataLoadingConfig.paginationMode !== this._dataLoadingConfig.paginationMode;
-    if (searchEligibilityBecameInactive) this._cancelBusyPresentation();
-
-    if (coordinator && switchesToLegacy) {
-      if (this._acknowledgedReady && !this._acknowledgedProjectionPending && !this._acknowledgedProjectionSettling) {
-        const update = coordinator.updateConfig(this._createCoordinatorConfig());
-        if (update.status === 'accepted') this._dispatchAcknowledgedActions(update.actions);
-      }
-      this._acknowledgedReady = false;
-      this._dispatchAcknowledgedActions(coordinator.disconnect());
-      if (this._acknowledgedProjectionPending || this._acknowledgedProjectionSettling) {
-        this._clearAcknowledgedCoordinatorAfterProjection = true;
-      } else {
-        this._dataRequestCoordinator = null;
-        this._acknowledgedSearchMode = null;
-        this._state.isBusy = false;
-        this._state.isSearching = false;
-        this._syncListboxAccessibility();
-        this._renderOptions();
-      }
-    } else if (coordinator && this._dataLoadingConfig.protocol === 'acknowledged') {
-      this._clearAcknowledgedCoordinatorAfterProjection = false;
-      if (this._acknowledgedProjectionPending || this._acknowledgedProjectionSettling) {
-        this._acknowledgedConfigUpdatePending = true;
-        this._acknowledgedDeferredModeChange ||= acknowledgedModeChanged;
-      } else if (this._acknowledgedReady) {
-        const update = coordinator.updateConfig(this._createCoordinatorConfig());
-        if (update.status === 'accepted') {
-          this._dispatchAcknowledgedActions(update.actions);
-          const snapshot = coordinator.getSnapshot();
-          this._state.isBusy = snapshot.busy;
-          this._state.isSearching = snapshot.activeRequest?.kind === 'search';
-          this._syncListboxAccessibility();
-          if (update.actions.every((action) => action.type !== 'request')) {
-            if (this._acknowledgedSnapshotDiffersFromLoadedItems(snapshot)) {
-              this._reconcileAcknowledgedSnapshot(snapshot);
-            } else {
-              this._renderOptions();
-            }
-          }
-        }
-      }
-    }
+    this._acknowledged.onConfigUpdated(previousDataLoadingConfig, searchEligibilityBecameInactive);
 
     this._observeSelectedLabelTooltipTargets();
     this._refreshSelectedLabelTooltipMeasurements();
@@ -5448,146 +5378,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   /** Open the acknowledged request lifecycle after the host has installed listeners. */
   startDataLoading(): void {
-    const projectionRecoveryOnly = Boolean(
-      this._dataRequestCoordinator && this._acknowledgedProjectionPending,
-    );
-    if (this._dataLoadingConfig.protocol !== 'acknowledged' && !projectionRecoveryOnly) return;
-
-    if (this._dataLoadingConfig.protocol === 'acknowledged' && !this._ensureDataRequestCoordinator()) return;
-    if (!this.isConnected) {
-      if (!this._hasEverConnected) this._acknowledgedDeferredStart = true;
-      return;
-    }
-    if (this._acknowledgedReady) return;
-    if (this._acknowledgedStartTask) {
-      // A reconnect can arrive while the previous readiness task is still
-      // unwinding an interrupted render. Preserve the restart request so the
-      // accepted projection is recovered as soon as that task settles.
-      this._acknowledgedDeferredStart = true;
-      return;
-    }
-
-    const task = this._startAcknowledgedDataLoading();
-    this._acknowledgedStartTask = task;
-    void task.finally(() => {
-      if (this._acknowledgedStartTask !== task) return;
-      this._acknowledgedStartTask = null;
-      if (this._acknowledgedDeferredStart && this.isConnected) {
-        this._acknowledgedDeferredStart = false;
-        this.startDataLoading();
-      }
-    }).catch((error) => this._handleError(error as Error));
+    this._acknowledged.start();
   }
 
   /** Return detached coordinator state without exposing its canonical item storage. */
   getDataLoadingState(): DataLoadingStateSnapshot {
-    const coordinator = this._dataRequestCoordinator;
-    if (!coordinator) {
-      const isRemote = this._dataLoadingConfig.searchMode === 'remote'
-        || this._dataLoadingConfig.searchMode === 'hybrid';
-      const nextEligiblePosition = this._dataLoadingConfig.paginationMode === 'cursor'
-        ? { mode: 'cursor' as const, ordinal: 1 }
-        : {
-          mode: 'page' as const,
-          page: isRemote
-            ? this._dataLoadingConfig.firstPage
-            : (this._config.infiniteScroll.initialPage ?? 1) + 1,
-        };
-      return {
-        status: 'idle',
-        connected: this.isConnected,
-        busy: false,
-        projectionPending: false,
-        queryGeneration: 0,
-        activeRequest: null,
-        hasMore: this._dataLoadingConfig.protocol === 'acknowledged'
-          && !isRemote
-          && (this._config.infiniteScroll.enabled || this._config.loadMore.enabled),
-        nextEligiblePosition,
-        error: null,
-        resourceLimit: null,
-      };
-    }
-
-    const snapshot = coordinator.getSnapshot();
-    const activeRequest = snapshot.activeRequest
-      ? {
-        ...snapshot.activeRequest,
-        position: { ...snapshot.activeRequest.position },
-      } as DataRequest
-      : null;
-    return {
-      status: snapshot.status,
-      connected: snapshot.connected,
-      busy: snapshot.busy || this._acknowledgedProjectionPending,
-      projectionPending: this._acknowledgedProjectionPending,
-      queryGeneration: snapshot.queryGeneration,
-      activeRequest,
-      hasMore: snapshot.hasMore,
-      nextEligiblePosition: { ...snapshot.nextEligiblePosition },
-      error: snapshot.error ? { ...snapshot.error } : null,
-      resourceLimit: snapshot.resourceLimit ? { ...snapshot.resourceLimit } : null,
-    };
+    return this._acknowledged.getDataLoadingState();
   }
 
   /** Synchronously accept/classify a host completion; DOM projection proceeds asynchronously. */
   completeDataRequest(completion: DataRequestCompletion): DataRequestCompletionResult {
-    const coordinator = this._dataRequestCoordinator;
-    if (!coordinator) {
-      const candidate = completion as unknown;
-      if (
-        candidate === null
-        || typeof candidate !== 'object'
-        || !('requestId' in candidate)
-        || typeof candidate.requestId !== 'string'
-        || candidate.requestId.length === 0
-        || !('queryGeneration' in candidate)
-        || !Number.isSafeInteger(candidate.queryGeneration)
-        || (candidate.queryGeneration as number) < 0
-        || !('status' in candidate)
-        || typeof candidate.status !== 'string'
-        || !['succeeded', 'empty', 'exhausted', 'failed', 'cancelled'].includes(candidate.status)
-      ) return 'invalid';
-      return 'unknown-request';
-    }
-
-    const snapshotBefore = coordinator.getSnapshot();
-    const completionRecord = completion && typeof completion === 'object'
-      ? completion as unknown as Record<string, unknown>
-      : null;
-    const activeRequest = snapshotBefore.activeRequest;
-    const request = activeRequest
-      && completionRecord?.requestId === activeRequest.requestId
-      && completionRecord?.queryGeneration === activeRequest.queryGeneration
-      ? activeRequest
-      : null;
-    const status = completionRecord?.status;
-    const advancesPosition = status === 'succeeded'
-      || status === 'exhausted'
-      || (status === 'empty' && completionRecord?.advance === 'next');
-    const result = coordinator.completeDataRequest(completion);
-
-    if (result === 'accepted' && request) {
-      this._acknowledgedLastRequest = request;
-      this._acknowledgedProjectionRequest = request;
-      this._acknowledgedProjectionAttempt = 0;
-      this._acknowledgedProjectionCommitsPosition = advancesPosition;
-      void this._projectAcknowledgedSnapshot(
-        coordinator.getSnapshot(),
-        request,
-        advancesPosition,
-      );
-    } else if (result === 'resource-limit') {
-      const resourceLimit = coordinator.getSnapshot().resourceLimit;
-      this._emit('diagnostic', {
-        timestamp: Date.now(),
-        source: 'event',
-        name: 'acknowledgedDataLoadingResourceLimit',
-        detail: resourceLimit,
-      });
-    }
-
-    return result;
+    return this._acknowledged.completeDataRequest(completion);
   }
 
   private _createCoordinatorConfig(): DataCoordinatorConfig {
@@ -5600,89 +5401,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     };
   }
 
-  private _ensureDataRequestCoordinator(): DataRequestCoordinator | null {
-    if (!this._dataRequestCoordinator) {
-      try {
-        this._dataRequestCoordinator = new DataRequestCoordinator({
-          config: this._createCoordinatorConfig(),
-          initialQuery: this._state.searchQuery,
-          initialItems: this._state.loadedItems,
-          hasMore: this._config.infiniteScroll.enabled || this._config.loadMore.enabled,
-        });
-      } catch (error) {
-        const detail: DataLoadingConfigErrorDetail = {
-          issues: [{
-            path: 'dataLoading',
-            code: 'invalid-value',
-            message: `Acknowledged data loading could not start: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-        };
-        this._emit('dataLoadingConfigError', detail);
-        try {
-          this._dataLoadingConfigErrorCallback?.(detail);
-        } catch (callbackError) {
-          this._handleError(callbackError as Error);
-        }
-        return null;
-      }
-    }
-    this._acknowledgedSearchMode = this._dataLoadingConfig.searchMode;
-    return this._dataRequestCoordinator;
+  private _ensureDataRequestCoordinator(): ReturnType<AcknowledgedRequestController['ensureCoordinator']> {
+    return this._acknowledged.ensureCoordinator();
   }
 
   private async _startAcknowledgedDataLoading(): Promise<void> {
-    const coordinator = this._dataRequestCoordinator;
-    const projectionRecoveryOnly = Boolean(coordinator && this._acknowledgedProjectionPending);
-    if (
-      !coordinator
-      || (this._dataLoadingConfig.protocol !== 'acknowledged' && !projectionRecoveryOnly)
-      || !this.isConnected
-    ) return;
-    if (this._acknowledgedReady) return;
-
-    if (this._acknowledgedProjectionPending) {
-      const interruptedProjection = this._acknowledgedProjectionTask;
-      if (interruptedProjection) await interruptedProjection;
-      if (!this.isConnected) return;
-      if (this._acknowledgedProjectionPending) {
-        await this._retryAcknowledgedProjection();
-      }
-      if (!this.isConnected || this._acknowledgedProjectionPending) return;
-    }
-
-    if (
-      this._dataLoadingConfig.protocol !== 'acknowledged'
-      || !this._dataRequestCoordinator
-    ) return;
-
-    if (this._acknowledgedPendingSearchQuery !== null) {
-      this._state.searchQuery = this._acknowledgedPendingSearchQuery;
-      this._input.value = this._acknowledgedPendingSearchQuery;
-      this._acknowledgedPendingSearchQuery = null;
-    }
-
-    const configUpdate = coordinator.updateConfig(this._createCoordinatorConfig());
-    if (configUpdate.status !== 'accepted') {
-      this._acknowledgedReady = false;
-      return;
-    }
-    this._acknowledgedConfigUpdatePending = false;
-    this._acknowledgedDeferredModeChange = false;
-    this._clearAcknowledgedCoordinatorAfterProjection = false;
-
-    this._acknowledgedReady = true;
-    this._initializeObservers();
-    const configActions = configUpdate.actions;
-    this._dispatchAcknowledgedActions(configActions);
-    const connectionActions = coordinator.connect(this._state.searchQuery);
-    this._dispatchAcknowledgedActions(connectionActions);
-    if (configActions.length === 0 && connectionActions.length === 0) this._renderOptions();
-    const readyRenderCycleId = this._renderScheduler.current;
-    const readyRenderCompleted = await this._waitForRenderCycle(readyRenderCycleId);
-    if (!readyRenderCompleted) {
-      this._acknowledgedReady = false;
-      throw new Error('Acknowledged readiness render was superseded before completion');
-    }
+    return this._acknowledged.runStartTask();
   }
 
   private _mergeConfig<T extends Record<string, any>>(target: T, source: Partial<T>): T {
@@ -5942,180 +5666,46 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       minSearchCharacters: dataLoading?.minSearchCharacters ?? 0,
       ...(dataLoading?.fetchLimit === undefined ? {} : { fetchLimit: dataLoading.fetchLimit }),
     };
-    this._acknowledgedSearchMode = config.dataLoading?.searchMode ?? 'local';
-    this._dataRequestCoordinator = new DataRequestCoordinator({
-      config,
-      initialQuery: this._state.searchQuery,
-      initialItems: this._state.loadedItems,
-      hasMore: options.hasMore,
-    });
-    this._acknowledgedReady = false;
-    if (this.isConnected) this._initializeObservers();
+    this._acknowledged.enableForTest(config, options);
   }
 
   /** Listener installation must precede this private test-only readiness gate. */
   private async _setAcknowledgedDataLoadingReadyForTest(): Promise<void> {
-    if (!this._dataRequestCoordinator) throw new Error('Enable acknowledged data loading before readiness');
-    if (!this.isConnected) throw new Error('Acknowledged readiness requires a connected test element');
-    if (this._acknowledgedReady) return;
-
-    if (this._acknowledgedProjectionPending) {
-      const interruptedProjection = this._acknowledgedProjectionTask;
-      if (interruptedProjection) await interruptedProjection;
-      if (this._acknowledgedProjectionPending) {
-        await this._retryAcknowledgedProjectionForTest();
-      }
-      if (this._acknowledgedProjectionPending) {
-        throw new Error('Acknowledged readiness cannot open while snapshot projection is pending');
-      }
-    }
-
-    if (this._acknowledgedPendingSearchQuery !== null) {
-      this._state.searchQuery = this._acknowledgedPendingSearchQuery;
-      this._input.value = this._acknowledgedPendingSearchQuery;
-      this._acknowledgedPendingSearchQuery = null;
-    }
-
-    this._acknowledgedReady = true;
-    this._initializeObservers();
-    const actions = this._dataRequestCoordinator.connect(this._state.searchQuery);
-    this._dispatchAcknowledgedActions(actions);
-    if (actions.length === 0) this._renderOptions();
-    const readyRenderCycleId = this._renderScheduler.current;
-    const readyRenderCompleted = await this._waitForRenderCycle(readyRenderCycleId);
-    if (!readyRenderCompleted) {
-      this._acknowledgedReady = false;
-      throw new Error('Acknowledged readiness render was superseded before completion');
-    }
+    return this._acknowledged.setReadyForTest();
   }
 
   private _dispatchAcknowledgedActions(actions: readonly DataCoordinatorAction[]): void {
-    for (const action of actions) {
-      if (action.type === 'cancel') {
-        this._cancelBusyPresentation();
-        const snapshot = this._dataRequestCoordinator?.getSnapshot();
-        if (snapshot) {
-          this._state.isBusy = snapshot.busy || this._acknowledgedProjectionPending;
-          this._state.isSearching = snapshot.activeRequest?.kind === 'search';
-          this._syncListboxAccessibility();
-        }
-        this._dispatchAcknowledgedEvent('dataRequestCancel', action.notification);
-        try {
-          this._dataRequestCancelCallback?.(action.notification);
-        } catch (error) {
-          this._handleError(error as Error);
-        }
-        continue;
-      }
-
-      const request = action.request;
-      const coordinator = this._dataRequestCoordinator;
-      if (!coordinator || !this._acknowledgedReady) continue;
-
-      if (request.kind === 'loadMore') {
-        this._state.lastScrollPosition = this._optionsContainer.scrollTop;
-        this._acknowledgedProjectionScrollTop = this._state.lastScrollPosition;
-        this._state.preserveScrollPosition = true;
-        this._state.isSearching = false;
-      } else {
-        this._acknowledgedProjectionScrollTop = 0;
-        this._state.preserveScrollPosition = false;
-        this._state.isSearching = true;
-      }
-      this._beginBusyPresentation();
-      this._state.isBusy = true;
-      this._acknowledgedLastRequest = request;
-      this._syncListboxAccessibility();
-      this._renderOptions();
-      if (request.kind === 'loadMore') {
-        this._optionsContainer.scrollTop = this._state.lastScrollPosition;
-      }
-
-      if (!coordinator.markNotificationsDispatched(request.requestId)) continue;
-
-      if (request.kind === 'search') {
-        const detail = { query: request.query, results: [], count: 0, request };
-        this._dispatchAcknowledgedEvent('search', detail);
-        try {
-          const callback = this._config.callbacks.onSearch as unknown as
-            ((query: string, context: DataRequest) => void) | undefined;
-          callback?.(request.query, request);
-        } catch (error) {
-          this._handleError(error as Error);
-        }
-      } else {
-        const page = request.position.mode === 'page'
-          ? request.position.page
-          : request.position.ordinal;
-        const detail = { page, items: [], request };
-        this._dispatchAcknowledgedEvent('loadMore', detail);
-        try {
-          const callback = this._config.callbacks.onLoadMore as unknown as
-            ((page: number, context: DataRequest) => void) | undefined;
-          callback?.(page, request);
-        } catch (error) {
-          this._handleError(error as Error);
-        }
-      }
-    }
+    this._acknowledged.dispatchAcknowledgedActions(actions);
   }
 
   private _dispatchAcknowledgedEvent(name: string, detail: unknown): void {
-    this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
-    this._track('event', name, detail);
+    this._acknowledged.dispatchAcknowledgedEvent(name, detail);
   }
 
   /** Test-only completion seam; accepted snapshots are projected from coordinator state. */
   private async _completeDataRequestForTest(completion: unknown): Promise<string> {
-    const result = this.completeDataRequest(completion as DataRequestCompletion);
-    if (result !== 'accepted') return result;
-    await this._acknowledgedProjectionTask;
-    return result;
+    return this._acknowledged.completeForTest(completion);
   }
 
   private _failNextAcknowledgedProjectionForTest(stage: 'before-publish' | 'after-publish' = 'before-publish'): void {
-    this._acknowledgedProjectionFailureStageForTest = stage;
+    this._acknowledged.failNextProjection(stage);
   }
 
   /** Retries only from the canonical accepted coordinator snapshot, never a host payload. */
   private _retryAcknowledgedProjectionForTest(): Promise<void> {
-    return this._retryAcknowledgedProjection();
+    return this._acknowledged.retryProjectionForTest();
   }
 
   private _retryAcknowledgedProjection(): Promise<void> {
-    if (!this._dataRequestCoordinator || !this._acknowledgedProjectionPending) return Promise.resolve();
-    return this._projectAcknowledgedSnapshot(
-      this._dataRequestCoordinator.getSnapshot(),
-      this._acknowledgedProjectionRequest ?? this._acknowledgedLastRequest,
-      this._acknowledgedProjectionCommitsPosition,
-    );
+    return this._acknowledged.retryAcknowledgedProjection();
   }
 
   private _acknowledgedSnapshotDiffersFromLoadedItems(snapshot: DataCoordinatorSnapshot): boolean {
-    const loadedItems = this._state.loadedItems;
-    return loadedItems.length !== snapshot.items.length
-      || loadedItems.some((item, index) => item !== snapshot.items[index]);
+    return this._acknowledged.acknowledgedSnapshotDiffersFromLoadedItems(snapshot);
   }
 
   private _reconcileAcknowledgedSnapshot(snapshot: DataCoordinatorSnapshot): void {
-    if (!this._acknowledgedSnapshotDiffersFromLoadedItems(snapshot)) return;
-    const activeProjection = this._acknowledgedProjectionTask;
-    if (this._acknowledgedProjectionRunning && activeProjection) {
-      // Deferred config is reconciled from inside the current projection's
-      // settlement callback. Wait until that task releases its running guard,
-      // then project the coordinator's latest accepted snapshot.
-      void activeProjection.then(() => {
-        if (!this.isConnected) return;
-        const latestSnapshot = this._dataRequestCoordinator?.getSnapshot() ?? snapshot;
-        if (this._acknowledgedSnapshotDiffersFromLoadedItems(latestSnapshot)) {
-          void this._projectAcknowledgedSnapshot(latestSnapshot, null, false);
-        } else {
-          this._dispatchPendingAcknowledgedSearchIntent();
-        }
-      });
-      return;
-    }
-    void this._projectAcknowledgedSnapshot(snapshot, null, false);
+    this._acknowledged.reconcileAcknowledgedSnapshot(snapshot);
   }
 
   private _projectAcknowledgedSnapshot(
@@ -6123,149 +5713,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     request: DataRequest | null,
     commitPosition: boolean,
   ): Promise<void> {
-    if (this._acknowledgedProjectionRunning) {
-      return this._acknowledgedProjectionTask ?? Promise.resolve();
-    }
-
-    this._acknowledgedProjectionRequest = request ?? this._acknowledgedProjectionRequest;
-    this._acknowledgedProjectionAttempt += 1;
-    this._acknowledgedProjectionPending = true;
-    const items = Array.from(snapshot.items);
-    let stagedRegistry: ItemRegistry<unknown, SelectKey>;
-    let groupedItems: GroupedItem[];
-    try {
-      stagedRegistry = createItemRegistry(items, this._itemAdapter, {
-        duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
-      });
-      groupedItems = this._groupItemsByProperty(items);
-      if (this._acknowledgedProjectionFailureStageForTest === 'before-publish') {
-        this._acknowledgedProjectionFailureStageForTest = null;
-        throw new Error('Injected acknowledged projection failure before publication');
-      }
-    } catch (error) {
-      this._syncListboxAccessibility();
-      this._recordAcknowledgedProjectionFailure(snapshot, request, error);
-      return Promise.resolve();
-    }
-
-    this._acknowledgedProjectionRunning = true;
-    const task = this._applyAcknowledgedSnapshot(snapshot, request, commitPosition, items, stagedRegistry, groupedItems);
-    const trackedTask = task.finally(() => {
-      if (this._acknowledgedProjectionTask === trackedTask) {
-        this._acknowledgedProjectionRunning = false;
-        this._acknowledgedProjectionTask = null;
-      }
-    });
-    this._acknowledgedProjectionTask = trackedTask;
-    return trackedTask;
+    return this._acknowledged.projectAcknowledgedSnapshot(snapshot, request, commitPosition);
   }
 
-  private async _applyAcknowledgedSnapshot(
+  private _applyAcknowledgedSnapshot(
     snapshot: DataCoordinatorSnapshot,
     request: DataRequest | null,
     commitPosition: boolean,
     items: unknown[],
-    stagedRegistry: ItemRegistry<unknown, SelectKey>,
+    stagedRegistry: import('../engine/item-registry.js').ItemRegistry<unknown, SelectKey>,
     groupedItems: GroupedItem[],
   ): Promise<void> {
-    let published = false;
-    try {
-      this._rebuildItemRegistry(items, stagedRegistry);
-      this._state.groupedItems = groupedItems;
-      if (commitPosition && request) {
-        this._state.currentPage = snapshot.lastCommittedPage
-          ?? (request.position.mode === 'page' ? request.position.page : request.position.ordinal);
-      }
-      this._state.isSearching = false;
-      this._state.isBusy = true;
-      this._state.lastScrollPosition = this._acknowledgedProjectionScrollTop;
-      this._state.preserveScrollPosition = request?.kind === 'loadMore';
-      published = true;
-
-      if (this._acknowledgedProjectionFailureStageForTest === 'after-publish') {
-        this._acknowledgedProjectionFailureStageForTest = null;
-        throw new Error('Injected acknowledged projection failure after publication');
-      }
-
-      if (
-        !this._state.searchQuery
-        && this._acknowledgedPendingSearchQuery === null
-        && !this._isActivelyEditingSearchInput()
-        && !(
-          this._dataLoadingConfig.protocol === 'acknowledged'
-          && (this._dataLoadingConfig.searchMode === 'remote' || this._dataLoadingConfig.searchMode === 'hybrid')
-          && this._dataLoadingConfig.minSearchCharacters > 0
-        )
-      ) {
-        this._updateInputDisplay();
-      }
-      this._syncListboxAccessibility();
-      this._renderOptions();
-      const renderCycleId = this._renderScheduler.current;
-      const completed = await this._waitForRenderCycle(renderCycleId);
-      if (!completed) throw new Error('Acknowledged snapshot render was superseded before completion');
-
-      this._state.isBusy = snapshot.busy;
-      if (!snapshot.busy) {
-        this._syncBusyPresentation();
-        const shouldReconcileEmptyState =
-          snapshot.status === 'exhausted'
-          && this._renderPlan.filteredKeys.length === 0;
-
-        if (shouldReconcileEmptyState) {
-          // The first projection rendered while logically busy, so the empty
-          // state was intentionally suppressed. Reconcile only this terminal
-          // empty case after settlement; keep any minimum-duration busy
-          // presentation and its timer intact.
-          this._renderOptions();
-          const emptyStateRenderCycleId = this._renderScheduler.current;
-          const emptyStateRenderCompleted = await this._waitForRenderCycle(emptyStateRenderCycleId);
-          if (!emptyStateRenderCompleted) {
-            throw new Error('Acknowledged empty-state render was superseded before completion');
-          }
-        } else {
-          if (!this._busyPresentationVisible) {
-            this._optionsContainer.querySelector('.busy-bucket')?.remove();
-          }
-          if (this._shouldRenderLoadMoreTrigger()) this._addLoadMoreTrigger();
-        }
-      }
-      this._optionsContainer.scrollTop = this._acknowledgedProjectionScrollTop;
-      this._syncListboxAccessibility();
-      this._syncRenderedOptionAccessibility();
-      this._syncLegacyActiveAria();
-      this._state.preserveScrollPosition = false;
-      this._acknowledgedProjectionPending = false;
-      this._acknowledgedProjectionDiagnostic = null;
-      this._acknowledgedProjectionSettling = true;
-      try {
-        this._dispatchDataProjectionNotification({
-          requestId: this._acknowledgedProjectionRequest?.requestId ?? request?.requestId ?? 'unknown',
-          queryGeneration: this._acknowledgedProjectionRequest?.queryGeneration ?? snapshot.queryGeneration,
-          attempt: this._acknowledgedProjectionAttempt,
-          status: 'complete',
-        });
-      } finally {
-        this._acknowledgedProjectionSettling = false;
-      }
-      if (this._clearAcknowledgedCoordinatorAfterProjection) {
-        this._dataRequestCoordinator = null;
-        this._acknowledgedSearchMode = null;
-        this._clearAcknowledgedCoordinatorAfterProjection = false;
-        this._acknowledgedProjectionRequest = null;
-      } else {
-        this._acknowledgedProjectionRequest = null;
-      }
-      this._finishAcknowledgedProjectionSettlement();
-    } catch (error) {
-      if (published) {
-        if (this.isConnected) this._state.isBusy = true;
-        this._state.isSearching = false;
-        this._syncListboxAccessibility();
-      }
-      this._acknowledgedProjectionPending = true;
-      this._recordAcknowledgedProjectionFailure(snapshot, request, error);
-    }
+    return this._acknowledged.applyAcknowledgedSnapshot(snapshot, request, commitPosition, items, stagedRegistry, groupedItems);
   }
 
   private _recordAcknowledgedProjectionFailure(
@@ -6273,109 +5732,20 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     request: DataRequest | null,
     error: unknown,
   ): void {
-    const message = error instanceof Error ? error.message : String(error);
-    const diagnostic = {
-      requestId: this._acknowledgedProjectionRequest?.requestId ?? request?.requestId ?? 'unknown',
-      queryGeneration: this._acknowledgedProjectionRequest?.queryGeneration ?? snapshot.queryGeneration,
-      message,
-    };
-    this._acknowledgedProjectionDiagnostic = diagnostic;
-    this._emit('diagnostic', {
-      timestamp: Date.now(),
-      source: 'event',
-      name: 'acknowledgedProjectionFailed',
-      detail: diagnostic,
-    });
-    if (diagnostic.requestId !== 'unknown') {
-      this._dispatchDataProjectionNotification({
-        requestId: diagnostic.requestId,
-        queryGeneration: diagnostic.queryGeneration,
-        attempt: this._acknowledgedProjectionAttempt,
-        status: 'failed',
-        error: { message },
-      });
-    }
+    this._acknowledged.recordAcknowledgedProjectionFailure(snapshot, request, error);
   }
 
   private _dispatchDataProjectionNotification(detail: DataProjectionEventDetail): void {
-    this._dispatchAcknowledgedEvent('dataProjection', detail);
-    try {
-      this._dataProjectionCallback?.(detail);
-    } catch (error) {
-      this._handleError(error as Error);
-    }
+    this._acknowledged.dispatchDataProjectionNotification(detail);
   }
 
   private _dispatchPendingAcknowledgedSearchIntent(): void {
-    const query = this._acknowledgedPendingSearchQuery;
-    if (query === null || !this._acknowledgedReady || !this.isConnected) return;
-
-    this._acknowledgedPendingSearchQuery = null;
-    this._handleSearch(query);
+    this._acknowledged.dispatchPendingAcknowledgedSearchIntent();
   }
 
   /** Apply config/query changes coalesced while an accepted snapshot projected. */
   private _finishAcknowledgedProjectionSettlement(): void {
-    const coordinator = this._dataRequestCoordinator;
-    const query = this._acknowledgedPendingSearchQuery;
-
-    if (this._dataLoadingConfig.protocol !== 'acknowledged' || !coordinator) {
-      this._acknowledgedConfigUpdatePending = false;
-      this._acknowledgedDeferredModeChange = false;
-      if (this._dataLoadingConfig.protocol === 'legacy' && query !== null && this.isConnected) {
-        this._acknowledgedPendingSearchQuery = null;
-        this._handleSearch(query);
-      } else {
-        this._dispatchPendingAcknowledgedSearchIntent();
-      }
-      return;
-    }
-
-    if (!this.isConnected || !this._acknowledgedReady) return;
-
-    if (this._acknowledgedConfigUpdatePending) {
-      const requiresSingleLatestQueryRequest = this._acknowledgedDeferredModeChange && query !== null;
-      if (requiresSingleLatestQueryRequest) {
-        // Apply the mode transition while disconnected, set the latest query,
-        // then reconnect once. This prevents an intermediate request for the
-        // pre-projection query from escaping before the coalesced latest one.
-        this._dispatchAcknowledgedActions(coordinator.disconnect());
-      }
-
-      const update = coordinator.updateConfig(this._createCoordinatorConfig());
-      if (update.status !== 'accepted') {
-        this._acknowledgedReady = false;
-        return;
-      }
-      this._acknowledgedConfigUpdatePending = false;
-      this._acknowledgedDeferredModeChange = false;
-
-      if (requiresSingleLatestQueryRequest && query !== null) {
-        this._acknowledgedPendingSearchQuery = null;
-        this._state.searchQuery = query;
-        this._input.value = query;
-        this._dispatchAcknowledgedActions(coordinator.setQuery(query));
-        this._dispatchAcknowledgedActions(coordinator.connect(query));
-        this._syncListboxAccessibility();
-        this._handleSearch(query);
-        return;
-      }
-
-      this._dispatchAcknowledgedActions(update.actions);
-      const state = coordinator.getSnapshot();
-      this._state.isBusy = state.busy;
-      this._state.isSearching = state.activeRequest?.kind === 'search';
-      this._syncListboxAccessibility();
-      if (
-        update.actions.every((action) => action.type !== 'request')
-        && this._acknowledgedSnapshotDiffersFromLoadedItems(state)
-      ) {
-        this._reconcileAcknowledgedSnapshot(state);
-        return;
-      }
-    }
-
-    this._dispatchPendingAcknowledgedSearchIntent();
+    this._acknowledged.finishAcknowledgedProjectionSettlement();
   }
 
   private _updateGuardedVirtualWindow(scrollTop: number, viewportHeight: number): boolean {
