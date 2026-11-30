@@ -1,0 +1,9 @@
+W1-R5B Baseline
+===============
+Worktree: /tmp/smilodon-w1r5b
+Branch:   codex/w1-r5b-dom-render-execution
+HEAD:     b2985171f43e0dc8ebab1be6d265ca1d7b085aec (W1-R5A)
+Parent:   6dd3ec3c5f55f0499b41605364519a16f17ed13a (W1-R4B)
+Runtime:  node v24.13.1, npm 11.8.0, vitest 4.1.12
+enhanced-select.ts: blob 8231aa4cad2e4068ce21bdb8091e11ed2af430bd, 7549 lines
+Baseline core unit suite: 83 files / 1241 passed / 1 skipped

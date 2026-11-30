@@ -89,6 +89,8 @@ import {
   buildVirtualRenderPlan,
   type RenderPlan,
 } from './enhanced/render-planning.js';
+import { RenderScheduler } from './enhanced/render-scheduler.js';
+import { buildGroupHeader, decorateBuiltInOption } from './enhanced/dom-realizer.js';
 import {
   DataRequestCoordinator,
   type DataCoordinatorAction,
@@ -439,10 +441,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _openSelectedScrollCleanup: (() => void) | null = null;
   private _tracking: TrackingSnapshot = { events: [], styles: [], limitations: [] };
   private _suppressBlurClose = false;
-  private _renderCycleId = 0;
-  private _completedRenderCycleId = 0;
-  private _renderCycleWaiters = new Map<number, (completed: boolean) => void>();
-  private _renderCycleWaiterTimeouts = new Map<number, number>();
+  // W1-R5B: render-cycle generations, waiters, timeouts, and supersession are
+  // owned by RenderScheduler. The component reads `current` for guards.
+  private _renderScheduler = new RenderScheduler();
   private _suppressNextOpenClick = false;
   private _resolvedDropdownPlacement: 'bottom' | 'top' = 'bottom';
   // W1-R4B: popup DOM presentation + visual exit lifecycle (inert/aria-hidden,
@@ -774,8 +775,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._arrowContainer.removeEventListener('click', this._boundArrowClick);
     }
 
-    this._renderCycleId += 1;
-    this._resolvePendingRenderCycles(false);
+    this._renderScheduler.reset();
 
     this._globalStyleMirroring?.teardown();
   }
@@ -5653,7 +5653,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const connectionActions = coordinator.connect(this._state.searchQuery);
     this._dispatchAcknowledgedActions(connectionActions);
     if (configActions.length === 0 && connectionActions.length === 0) this._renderOptions();
-    const readyRenderCycleId = this._renderCycleId;
+    const readyRenderCycleId = this._renderScheduler.current;
     const readyRenderCompleted = await this._waitForRenderCycle(readyRenderCycleId);
     if (!readyRenderCompleted) {
       this._acknowledgedReady = false;
@@ -6082,7 +6082,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const actions = this._dataRequestCoordinator.connect(this._state.searchQuery);
     this._dispatchAcknowledgedActions(actions);
     if (actions.length === 0) this._renderOptions();
-    const readyRenderCycleId = this._renderCycleId;
+    const readyRenderCycleId = this._renderScheduler.current;
     const readyRenderCompleted = await this._waitForRenderCycle(readyRenderCycleId);
     if (!readyRenderCompleted) {
       this._acknowledgedReady = false;
@@ -6302,7 +6302,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
       this._syncListboxAccessibility();
       this._renderOptions();
-      const renderCycleId = this._renderCycleId;
+      const renderCycleId = this._renderScheduler.current;
       const completed = await this._waitForRenderCycle(renderCycleId);
       if (!completed) throw new Error('Acknowledged snapshot render was superseded before completion');
 
@@ -6319,7 +6319,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           // empty case after settlement; keep any minimum-duration busy
           // presentation and its timer intact.
           this._renderOptions();
-          const emptyStateRenderCycleId = this._renderCycleId;
+          const emptyStateRenderCycleId = this._renderScheduler.current;
           const emptyStateRenderCompleted = await this._waitForRenderCycle(emptyStateRenderCycleId);
           if (!emptyStateRenderCompleted) {
             throw new Error('Acknowledged empty-state render was superseded before completion');
@@ -6873,9 +6873,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._busyBucket = undefined;
     this._ensureRegistryCurrent();
     const scrollTopBeforeRender = this._optionsContainer.scrollTop;
-    this._renderCycleId += 1;
-    const renderCycleId = this._renderCycleId;
-    this._resolvePendingRenderCycles(false, renderCycleId);
+    const { id: renderCycleId } = this._renderScheduler.begin();
     if (this._guardedVirtualizer) {
       this._guardedVirtualScrollTop = this._optionsContainer.scrollTop;
     }
@@ -6950,30 +6948,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._registerShadowItems(filteredIndicesForScope);
       this._refreshVirtualizationScope(filteredIndicesForScope);
       this._renderPlan.groupedPresentation.forEach(({ group, groupIndex, orderedKeys }) => {
-        let header: HTMLElement;
-        if (this.groupHeaderRenderer) {
-          header = this.groupHeaderRenderer(group, groupIndex);
-          // make sure the returned element has the correct semantics so
-          // people can style it. we add the class/part even if the renderer
-          // returned something else to ensure backward compatibility.
-          if (!(header instanceof HTMLElement)) {
-            // fall back to default if API is misused
-            header = document.createElement('div');
-            header.textContent = String(group.label);
-          }
-        } else {
-          header = document.createElement('div');
-          header.textContent = group.label;
-        }
-
-        header.classList.add('group-header');
-        if (this._config.styles.classNames?.groupHeader) {
-          header.classList.add(...this._config.styles.classNames.groupHeader.split(' ').filter(Boolean));
-        }
-        if (!header.hasAttribute('role')) {
-          header.setAttribute('role', 'presentation');
-        }
-        header.setAttribute('part', 'group-header');
+        const header = buildGroupHeader(group, groupIndex, {
+          renderer: this.groupHeaderRenderer,
+          customClassName: this._config.styles.classNames?.groupHeader,
+        });
         this._optionsContainer.appendChild(header);
 
         orderedKeys.forEach((key) => {
@@ -7075,7 +7053,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           }
 
           const renderChunk = () => {
-            if (renderCycleId !== this._renderCycleId) {
+            if (!this._renderScheduler.isCurrent(renderCycleId)) {
               this._resolveRenderCycle(renderCycleId, false);
               return;
             }
@@ -7108,7 +7086,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
               }
               this._requestLifecycleFrame(renderChunk);
             } else {
-              if (renderCycleId !== this._renderCycleId) {
+              if (!this._renderScheduler.isCurrent(renderCycleId)) {
                 this._resolveRenderCycle(renderCycleId, false);
                 return;
               }
@@ -7162,37 +7140,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _waitForRenderCycle(renderCycleId: number): Promise<boolean> {
-    if (renderCycleId < this._renderCycleId) return Promise.resolve(false);
-    if (renderCycleId <= this._completedRenderCycleId) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      this._renderCycleWaiters.set(renderCycleId, resolve);
-      const timeout = window.setTimeout(() => this._resolveRenderCycle(renderCycleId, false), 120_000);
-      this._renderCycleWaiterTimeouts.set(renderCycleId, timeout);
-    });
+    return this._renderScheduler.waitFor(renderCycleId);
   }
 
   private _resolveRenderCycle(renderCycleId: number, completed: boolean): void {
-    if (completed) this._completedRenderCycleId = Math.max(this._completedRenderCycleId, renderCycleId);
-    const resolve = this._renderCycleWaiters.get(renderCycleId);
-    const timeout = this._renderCycleWaiterTimeouts.get(renderCycleId);
-    if (timeout !== undefined) window.clearTimeout(timeout);
-    this._renderCycleWaiterTimeouts.delete(renderCycleId);
-    if (!resolve) return;
-    this._renderCycleWaiters.delete(renderCycleId);
-    resolve(completed);
+    this._renderScheduler.complete(renderCycleId, completed);
   }
 
   private _resolvePendingRenderCycles(completed: boolean, beforeCycleId = Number.POSITIVE_INFINITY): void {
-    for (const [renderCycleId, resolve] of this._renderCycleWaiters) {
-      if (renderCycleId >= beforeCycleId) continue;
-      const timeout = this._renderCycleWaiterTimeouts.get(renderCycleId);
-      if (timeout !== undefined) window.clearTimeout(timeout);
-      this._renderCycleWaiterTimeouts.delete(renderCycleId);
-      this._renderCycleWaiters.delete(renderCycleId);
-      resolve(completed);
-    }
+    this._renderScheduler.resolvePending(completed, beforeCycleId);
   }
-
   private _unobserveGuardedOptionResizeTargets(): void {
     for (const option of this._guardedObservedOptions) {
       this._guardedOptionResizeObserver?.unobserve(option);
@@ -7246,34 +7203,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       className: this._config.styles?.classNames?.option,
     });
 
-    if (this._config.styles?.classNames?.option) {
-      option.classList.add(...this._config.styles.classNames.option.split(' ').filter(Boolean));
-    }
-    option.setAttribute('dir', this._config.direction ?? 'ltr');
-    if (isSelected && this._config.styles?.classNames?.selectedOption) {
-      option.classList.add(...this._config.styles.classNames.selectedOption.split(' ').filter(Boolean));
-    }
-    if (this._state.activeIndex === index && this._config.styles?.classNames?.activeOption) {
-      option.classList.add(...this._config.styles.classNames.activeOption.split(' ').filter(Boolean));
-    }
-    if (isDisabled && this._config.styles.classNames?.disabledOption) {
-      option.classList.add(...this._config.styles.classNames.disabledOption.split(' ').filter(Boolean));
-    }
-
-    // Valid part attribute on the web component host itself
-    option.setAttribute('part', 'option');
-
-    option.dataset.index = String(index);
-    option.dataset.value = String(getValue(item));
-    // New standard attributes on Host
-    option.dataset.smIndex = String(index);
-    if (!option.hasAttribute('data-sm-selectable')) {
-        option.toggleAttribute('data-sm-selectable', true);
-    }
-    const val = getValue(item);
-    if (val != null) {
-        option.dataset.smValue = String(val);
-    }
+    decorateBuiltInOption(option, {
+      index,
+      value: getValue(item),
+      optionClassName: this._config.styles?.classNames?.option,
+      selectedOptionClassName: this._config.styles?.classNames?.selectedOption,
+      activeOptionClassName: this._config.styles?.classNames?.activeOption,
+      disabledOptionClassName: this._config.styles?.classNames?.disabledOption,
+      direction: this._config.direction ?? 'ltr',
+      selected: isSelected,
+      active: this._state.activeIndex === index,
+      disabled: isDisabled,
+    });
 
     option.id = option.id || optionId;
 
