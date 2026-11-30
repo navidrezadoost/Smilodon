@@ -1,0 +1,48 @@
+# W1-R11 review bundle — SHA-256 manifest (generated 2026-11-30T16:17:14Z)
+# Commit chain: b00350b -> ce04d00 (R11A) -> 452a280 (R11B) -> ad28cdb (R11C)
+# Consolidated report commit: 74cd450
+# Local archive worktree: /tmp/smilodon-w1r11c
+# Production modules + component:
+10ff4412ccf14fa847e89229f7155a923f9f0a5e6bcc130fb615151609f7245e  packages/core/src/components/enhanced/open-selected-scroll.ts
+9691e3b7106f9f0c8c9e63fd5854926f2e05839c23b0fe70e7499463e1f96fa2  packages/core/src/components/enhanced/navigation-executor.ts
+2c52cb72b82bcab70769df3c29eac4b790e232e08bfe737338b7da2d203dee67  packages/core/src/components/enhanced-select.ts
+# Specs + perf harness:
+8550904eeef42d4a157e66438945682a7df760ba087b5e20c46f901bd5cd75e9  packages/core/tests/w1-r11a-open-selected-scroll.spec.ts
+2fae2607ccd6958db3ee5155e853c4a87fbd4011677ab27edf5e77a4c600bca6  packages/core/tests/w1-r11b-navigation-execution.spec.ts
+00d05edead4e2893a5ce069eaf28c1e94d9a3ee75418e5128a52896aaba7b9a3  tests/performance/w1-r11b-navigation-bench.spec.ts
+66e3efcdc64c7e48b227f322d0c3c3b596db5eafc10b05477d8d49523d200551  tests/performance/w1-r11b-perf.config.ts
+# R11A docs + evidence:
+ebd956af7964eac27c79a00a321f536c34843d9ad94823d167006a9f71c31da9  docs/architecture/recovery/w1-r11a/IMPLEMENTATION-REPORT.md
+4cc163c7d85cdf29a9ecac878ec2359ec8cbc7d36ab9a958e0c7c84aa9dc6e90  docs/architecture/recovery/w1-r11a/evidence/00-baseline.txt
+7ac1c2a7f1ef5b0fce01b11a833a2ca1f34e66393d9cb22497912197f03ee43c  docs/architecture/recovery/w1-r11a/evidence/01-ownership.md
+7fd050fb52d7b79e15a9e729100b8f166226e718f2a3d3e1a6fd497b555db736  docs/architecture/recovery/w1-r11a/evidence/02-tests.md
+79287ab2f1d3dc9582b1c5c595978ab651a2515cc0112565600e7f51bc5a9de7  docs/architecture/recovery/w1-r11a/evidence/03-resource-inventory.md
+43cb6407a93eafb65c33a8ea998bbe6a720b0abf3720429bd944e14deaff74a2  docs/architecture/recovery/w1-r11a/evidence/04-regression.md
+e4888e9051f4306e6dfa5aaea261cb39c9a01d45a17bea360b118be1734919ce  docs/architecture/recovery/w1-r11a/evidence/perf-parent.json
+2c4e5061fa8260dae6b0f5b93d960e1f5509fe30815b458a3fb273502edae467  docs/architecture/recovery/w1-r11a/evidence/perf-r11a.json
+# R11B docs + evidence:
+b6745fcf2d0eb62189bd0fa6e44d3d7461d2c8da104310e61b7dac49c1ca0d04  docs/architecture/recovery/w1-r11b/IMPLEMENTATION-REPORT.md
+2f0f592fcc5cbc132f1ca8af37e534fb26d09491251ad29d51d6bba65eb74c4a  docs/architecture/recovery/w1-r11b/evidence/00-core-tsc-ids-parent.txt
+2f0f592fcc5cbc132f1ca8af37e534fb26d09491251ad29d51d6bba65eb74c4a  docs/architecture/recovery/w1-r11b/evidence/00-core-tsc-ids-r11b.txt
+eb469e3f2488b2adb3a79749cccbbaa67d3ef267a2f137157d042e1b89dc0756  docs/architecture/recovery/w1-r11b/evidence/00-gates.txt
+14fe8cd253d483d541b57c9d6d65557b156f2bc885f839d6e0568192416a787d  docs/architecture/recovery/w1-r11b/evidence/00-root-tsc-ids-parent.txt
+14fe8cd253d483d541b57c9d6d65557b156f2bc885f839d6e0568192416a787d  docs/architecture/recovery/w1-r11b/evidence/00-root-tsc-ids-r11b.txt
+0d158285349656c690f4740a6bf25ab25c744e402ccb8148f588db6e732c50ce  docs/architecture/recovery/w1-r11b/evidence/01-ownership.md
+04abb5a0265774f58fc0305be6ba035ce7a2b0c1457ed1126d027b3bf89984cb  docs/architecture/recovery/w1-r11b/evidence/02-tests.md
+7beb5c50e07b24c23f0dcf9d6cf24f6a28ae8f58880cd88f6627266aa28481ba  docs/architecture/recovery/w1-r11b/evidence/03-mutation.md
+d39023cc54aaf2361afeed7f20f803d51411aedd03faa8000d71c913aa59fd3d  docs/architecture/recovery/w1-r11b/evidence/perf-parent.json
+0448103f17aaccc4dad789ce456581d0db518415bcb5c0cb960f093409922a80  docs/architecture/recovery/w1-r11b/evidence/perf-r11b.json
+# R11C docs + evidence:
+95558bf0aad1752170e2c929eed9308f420b9ab41d85b0a441b8bd3c04b448ac  docs/architecture/recovery/w1-r11c/IMPLEMENTATION-REPORT.md
+40a48b6708a634937fcdb34e84001d1a668d4eee67900dd0b864d58e36c86498  docs/architecture/recovery/w1-r11c/evidence/00-gates.txt
+60b970bae43612006f28732d11bd521ea7ba1ad97b4d2e7e459cefbc98c39dfc  docs/architecture/recovery/w1-r11c/evidence/01-field-inventory.txt
+9dd06e230931d98820b69f882ca9e42703e56d31786bec678bdc3a2c0f2f6ec3  docs/architecture/recovery/w1-r11c/evidence/02-method-inventory.txt
+b549e319ab238f7dc14de9bf92de0a7c61cf403fe726bad43f3b5a13702f29e8  docs/architecture/recovery/w1-r11c/evidence/03-responsibility-budget.md
+# Consolidated report:
+b77733f82e7747d3603885dfe567b45197ed5ecc1be76db5cdd94d55814fdd28  docs/architecture/recovery/w1-r11-consolidated-report.md
+#
+# Verification: sha256sum -c over the 32 file entries above => 32 OK / 0 FAIL.
+# Physical archive: /tmp/smilodon-w1r11-review-bundle.tar.gz
+# Archive size: 34458 bytes (38 members)
+# Archive SHA-256: 45f9334d1c8f8c5c92a8930cef9e51104185e7a2b9008495553767c12c21f8e1
+# Archive HEAD: 74cd450 (chain b00350b -> ce04d00 -> 452a280 -> ad28cdb -> 74cd450)
