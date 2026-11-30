@@ -118,6 +118,11 @@ import {
   assembleStructure,
   type StructuralRefs,
 } from './enhanced/component-structure.js';
+// W1-R10B: chip/badge presentation DOM realization and chip exit-animation
+// resource lifetime live in a dedicated presenter. It owns no selection
+// identity or state authority; the projected entries and every cross-cutting
+// effect (label/class/remove/icon/label-key registration) are injected.
+import { ChipPresenter } from './enhanced/selected-presentation.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -511,13 +516,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _rangeAnchorKey: SelectKey | null = null;
   /** Chip identity is tracked independently of dropdown option positions. */
   private _lastRenderedChipKeys: Set<SelectKey> | null = null;
-  /** Stable presentation nodes keyed by the engine's selected-item identity. */
-  private _chipElements = new Map<SelectKey, HTMLSpanElement>();
-  private _chipExitStates = new Map<SelectKey, {
-    badge: HTMLSpanElement;
-    animations: Animation[];
-    timer: number;
-  }>();
+  // R10B: chip presentation nodes and exit-animation resources are owned by
+  // the ChipPresenter (constructed below). The component no longer keeps a
+  // parallel element/exit-state map.
   private _latestChipScrollGeneration = 0;
   private _latestChipScrollFrame: number | null = null;
   private _optionRenderer?: OptionRendererFn;
@@ -550,6 +551,36 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     showRemoveButton: () => this._config.selection.mode === 'multi' && Boolean(this._config.selection.showRemoveButton),
     removeButtonIcon: () => this._config.selection.removeButtonIcon,
     handleRemove: (index) => this._handleOptionRemove(index),
+  });
+  // W1-R10B: selected-value (chip) presentation. Owns chip DOM realization and
+  // chip exit-animation resource lifetime only. Reads projected entries and
+  // all cross-cutting effects via injected accessors; scroll generation,
+  // focus restoration, tooltip/tab-stop measurement and the placeholder input
+  // remain component-owned.
+  private readonly _chipPresenter = new ChipPresenter({
+    getLabel: (item) => this._getItemLabel(item),
+    showRemoveButton: () => this._config.selection.showRemoveButton !== false,
+    isMultiMode: () => this._config.selection.mode === 'multi',
+    classNames: () => this._config.styles.classNames ?? {},
+    removeButtonIcon: () => this._config.selection.removeButtonIcon,
+    setIconContent: (target, markup, fallback) => this._setIconContent(target, markup, fallback),
+    onLabelCreated: (label, key) => this._selectedLabelKeys.set(label, key),
+    onRemove: (index, key) => this._handleOptionRemove(index, key),
+    isConnected: () => this.isConnected,
+    onExitFinished: () => {
+      this._syncMultiSelectPlaceholderVisibility();
+      this._observeSelectedLabelTooltipTargets();
+      this._refreshSelectedLabelTooltipMeasurements();
+    },
+    moveFocusOutOfChip: (badge) => this._moveFocusOutOfChip(badge),
+    onExitBeginLabel: (label) => {
+      this._removeSelectedLabelTooltipDescription(label);
+      if (this._selectedLabelTooltipPointerTrigger === label) this._selectedLabelTooltipPointerTrigger = null;
+      if (this._selectedLabelTooltipFocusTrigger === label) this._selectedLabelTooltipFocusTrigger = null;
+      if (this._selectedLabelTooltipDismissedTrigger === label) this._selectedLabelTooltipDismissedTrigger = null;
+      if (this._selectedLabelTooltipTrigger === label) this._hideSelectedLabelTooltip();
+    },
+    onAfterRender: () => this._syncMultiSelectPlaceholderVisibility(),
   });
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
@@ -3950,18 +3981,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _getActiveChipBadges(): HTMLSpanElement[] {
-    return Array.from(this._inputContent.querySelectorAll<HTMLSpanElement>('.selection-badge'))
-      .filter((badge) => badge.dataset.motion !== 'exiting' && !badge.hasAttribute('inert'));
+    // R10B: chip DOM realization order/visibility is owned by the presenter.
+    return this._chipPresenter.getActiveBadges(this._inputContent);
   }
 
   private _getActiveChipRemoveButtons(): HTMLButtonElement[] {
-    return this._getActiveChipBadges()
-      .map((badge) => badge.querySelector<HTMLButtonElement>('[part="chip-remove"]'))
-      .filter((button): button is HTMLButtonElement => button !== null && !button.disabled);
+    return this._chipPresenter.getActiveRemoveButtons(this._inputContent);
   }
 
   private _clearChipPresentation(): void {
-    const badges = new Set(this._chipElements.values());
+    // R10B: cancel exit resources + detach chip DOM via the presenter. The
+    // tooltip-trigger cleanup and placeholder reconciliation below remain
+    // component-owned (selected-label tooltip + placeholder authority).
+    const badges = new Set<HTMLSpanElement>();
+    for (const key of this._chipPresenter.mountedOrder(this._inputContent)) {
+      const badge = this._chipPresenter.getBadge(key);
+      if (badge) badges.add(badge);
+    }
     const tooltipTriggers = [
       this._selectedLabelTooltipTrigger,
       this._selectedLabelTooltipPointerTrigger,
@@ -3972,48 +4008,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       && Array.from(badges).some((badge) => badge.contains(trigger)))) {
       this._hideSelectedLabelTooltip(true);
     }
-    for (const [key, state] of this._chipExitStates) {
-      window.clearTimeout(state.timer);
-      this._chipExitStates.delete(key);
-      state.animations.forEach((animation) => animation.cancel());
-    }
-    for (const badge of this._chipElements.values()) {
-      badge.removeAttribute('inert');
-      badge.remove();
-    }
-    this._chipExitStates.clear();
-    this._chipElements.clear();
-  }
-
-  private _cancelChipExit(key: SelectKey, badge: HTMLSpanElement): void {
-    const state = this._chipExitStates.get(key);
-    if (!state || state.badge !== badge) return;
-    window.clearTimeout(state.timer);
-    this._chipExitStates.delete(key);
-    state.animations.forEach((animation) => animation.cancel());
-    badge.removeAttribute('data-motion');
-    badge.removeAttribute('aria-hidden');
-    badge.removeAttribute('inert');
-    badge.setAttribute('part', 'chip');
-    const removeButton = badge.querySelector<HTMLButtonElement>('[part="chip-remove"]');
-    if (removeButton) removeButton.disabled = false;
-  }
-
-  private _finishChipExit(key: SelectKey, expected: HTMLSpanElement): void {
-    const state = this._chipExitStates.get(key);
-    if (!state || state.badge !== expected) return;
-    window.clearTimeout(state.timer);
-    this._chipExitStates.delete(key);
-    state.animations.forEach((animation) => {
-      if (animation.playState !== 'finished') animation.cancel();
-    });
-    this._chipElements.delete(key);
-    expected.remove();
-    if (this.isConnected) {
-      this._syncMultiSelectPlaceholderVisibility();
-      this._observeSelectedLabelTooltipTargets();
-      this._refreshSelectedLabelTooltipMeasurements();
-    }
+    this._chipPresenter.clear(this._inputContent);
   }
 
   private _moveFocusOutOfChip(badge: HTMLSpanElement): void {
@@ -4029,157 +4024,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     else this._input.focus({ preventScroll: true });
   }
 
-  private _beginChipExit(key: SelectKey, badge: HTMLSpanElement): void {
-    if (this._chipExitStates.has(key)) return;
-    this._moveFocusOutOfChip(badge);
-    const label = badge.querySelector<HTMLElement>('.selection-badge-label');
-    if (label) {
-      this._removeSelectedLabelTooltipDescription(label);
-      label.tabIndex = -1;
-      if (this._selectedLabelTooltipPointerTrigger === label) this._selectedLabelTooltipPointerTrigger = null;
-      if (this._selectedLabelTooltipFocusTrigger === label) this._selectedLabelTooltipFocusTrigger = null;
-      if (this._selectedLabelTooltipDismissedTrigger === label) this._selectedLabelTooltipDismissedTrigger = null;
-      if (this._selectedLabelTooltipTrigger === label) this._hideSelectedLabelTooltip();
-    }
-
-    badge.dataset.motion = 'exiting';
-    badge.setAttribute('aria-hidden', 'true');
-    badge.setAttribute('inert', '');
-    badge.setAttribute('part', 'chip-exiting');
-    const removeButton = badge.querySelector<HTMLButtonElement>('[part="chip-remove"]');
-    if (removeButton) removeButton.disabled = true;
-    // Force style resolution after the exiting part is exposed. This also
-    // verifies that a consumer keyframe is actually available across Shadow DOM.
-    badge.getBoundingClientRect();
-    const animations = (typeof badge.getAnimations === 'function' ? badge.getAnimations() : []).filter((animation) => {
-      const cssAnimation = animation as CSSAnimation;
-      return typeof cssAnimation.animationName === 'string'
-        && cssAnimation.animationName !== 'none'
-        && animation.playState !== 'idle';
-    });
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    if (reducedMotion || animations.length === 0) {
-      badge.removeAttribute('data-motion');
-      this._chipExitStates.set(key, { badge, animations: [], timer: 0 });
-      this._finishChipExit(key, badge);
-      return;
-    }
-
-    const endTimes = animations.map((animation) => Number(animation.effect?.getComputedTiming().endTime ?? 0));
-    const maxEndTime = Math.max(0, ...endTimes);
-    const fallbackDelay = Math.min(Number.isFinite(maxEndTime) ? maxEndTime + 100 : 1000, 5000);
-    const timer = window.setTimeout(() => this._finishChipExit(key, badge), fallbackDelay);
-    this._chipExitStates.set(key, { badge, animations, timer });
-    void Promise.allSettled(animations.map((animation) => animation.finished))
-      .then(() => this._finishChipExit(key, badge));
-  }
-
-  private _createChip(key: SelectKey): HTMLSpanElement {
-    const badge = document.createElement('span');
-    badge.className = 'selection-badge';
-    badge.setAttribute('part', 'chip');
-    const label = document.createElement('span');
-    label.className = 'selection-badge-label';
-    label.setAttribute('part', 'chip-label');
-    this._selectedLabelKeys.set(label, key);
-    badge.appendChild(label);
-    this._chipElements.set(key, badge);
-    return badge;
-  }
-
-  private _updateChip(key: SelectKey, index: number, item: unknown, badge: HTMLSpanElement): void {
-    const getLabel = this._config.serverSide.getLabelFromItem || ((value) => (value as any)?.label ?? String(value));
-    const labelText = getLabel(item);
-    badge.className = 'selection-badge';
-    if (this._config.styles.classNames?.badge) {
-      badge.classList.add(...this._config.styles.classNames.badge.split(' ').filter(Boolean));
-    }
-    badge.setAttribute('part', 'chip');
-    badge.removeAttribute('aria-hidden');
-    badge.removeAttribute('inert');
-    badge.removeAttribute('data-motion');
-    const label = badge.querySelector<HTMLElement>('.selection-badge-label')!;
-    label.className = 'selection-badge-label';
-    if (this._config.styles.classNames?.badgeLabel) {
-      label.classList.add(...this._config.styles.classNames.badgeLabel.split(' ').filter(Boolean));
-    }
-    label.textContent = labelText;
-    this._selectedLabelKeys.set(label, key);
-
-    const shouldShowRemove = this._config.selection.showRemoveButton !== false;
-    let removeButton = badge.querySelector<HTMLButtonElement>('[part="chip-remove"]');
-    if (!shouldShowRemove) {
-      removeButton?.remove();
-      return;
-    }
-    if (!removeButton) {
-      removeButton = document.createElement('button');
-      removeButton.type = 'button';
-      removeButton.addEventListener('pointerdown', (event) => {
-        event.stopPropagation();
-        event.preventDefault();
-      });
-      removeButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        event.preventDefault();
-        this._handleOptionRemove(index, key);
-      });
-      const removeIcon = document.createElement('span');
-      removeIcon.className = 'badge-remove-icon';
-      removeIcon.setAttribute('part', 'chip-remove-icon');
-      removeButton.appendChild(removeIcon);
-      badge.appendChild(removeButton);
-    }
-    removeButton.className = 'badge-remove';
-    if (this._config.styles.classNames?.removeButton) {
-      removeButton.classList.add(...this._config.styles.classNames.removeButton.split(' ').filter(Boolean));
-    }
-    if (this._config.styles.classNames?.badgeRemove) {
-      removeButton.classList.add(...this._config.styles.classNames.badgeRemove.split(' ').filter(Boolean));
-    }
-    removeButton.setAttribute('part', 'chip-remove');
-    removeButton.setAttribute('aria-label', `Remove ${labelText}`);
-    removeButton.disabled = false;
-    const removeIcon = removeButton.querySelector<HTMLElement>('[part="chip-remove-icon"]')!;
-    removeIcon.className = 'badge-remove-icon';
-    if (this._config.styles.classNames?.badgeRemoveIcon) {
-      removeIcon.classList.add(...this._config.styles.classNames.badgeRemoveIcon.split(' ').filter(Boolean));
-    }
-    this._setIconContent(removeIcon, this._config.selection.removeButtonIcon, '×');
-  }
-
   private _renderSelectedChips(entries: { key: SelectKey; index: number; item: unknown }[]): void {
-    const selectedKeys = new Set(entries.map(({ key }) => key));
-    for (const { key, index, item } of entries) {
-      let badge = this._chipElements.get(key);
-      if (!badge) badge = this._createChip(key);
-      this._cancelChipExit(key, badge);
-      this._updateChip(key, index, item, badge);
-    }
-
-    for (const [key, badge] of this._chipElements) {
-      if (!selectedKeys.has(key)) this._beginChipExit(key, badge);
-    }
-
-    // Do not move chips merely because another chip entered its exit period.
-    // That keeps the exiting chip in its original layout slot while the active
-    // sequence remains correct. Reorder only when selected-key order changed.
-    const desiredBadges = entries
-      .map(({ key }) => this._chipElements.get(key))
-      .filter((badge): badge is HTMLSpanElement => badge !== undefined);
-    const currentBadges = this._getActiveChipBadges();
-    const orderChanged = desiredBadges.length !== currentBadges.length
-      || desiredBadges.some((badge, index) => badge !== currentBadges[index]);
-    if (orderChanged) {
-      let nextSibling: Node = this._input;
-      for (let index = desiredBadges.length - 1; index >= 0; index -= 1) {
-        const badge = desiredBadges[index];
-        if (badge.nextSibling !== nextSibling) this._inputContent.insertBefore(badge, nextSibling);
-        nextSibling = badge;
-      }
-    }
-
-    this._syncMultiSelectPlaceholderVisibility();
+    // R10B: mount/update/exit/reorder of chip DOM lives in the presenter. The
+    // projected entries are supplied here; the presenter invokes the injected
+    // effects (label/class/remove/icon/label-key registration) and reconciles
+    // the placeholder on completion. Scroll generation stays component-owned
+    // and is handled by _updateInputDisplay around this call.
+    this._chipPresenter.render(this._inputContent, this._input, entries);
   }
 
   private _syncMultiSelectPlaceholderVisibility(): void {
@@ -4209,7 +4060,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       : null;
     const focusedBadge = focusedElement?.closest('.selection-badge') as HTMLSpanElement | null;
     const focusedChipKey = focusedBadge
-      ? Array.from(this._chipElements.entries()).find(([, badge]) => badge === focusedBadge)?.[0] ?? null
+      ? this._chipPresenter.keyForBadge(focusedBadge)
       : null;
     const focusedBadgeIndex = focusedBadge ? this._getActiveChipBadges().indexOf(focusedBadge) : -1;
     const selectedItems = selectedEntries.map(({ item }) => item);
@@ -4269,7 +4120,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         this._input.focus({ preventScroll: true });
       }
     } else if (focusedChipKey !== null && focusedElement && !focusedElement.isConnected) {
-      const badge = this._chipElements.get(focusedChipKey);
+      const badge = this._chipPresenter.getBadge(focusedChipKey);
       const removeButton = badge?.querySelector<HTMLButtonElement>('[part="chip-remove"]');
       if (removeButton && !removeButton.disabled) removeButton.focus({ preventScroll: true });
       else this._input.focus({ preventScroll: true });
