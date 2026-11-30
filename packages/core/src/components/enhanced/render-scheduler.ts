@@ -40,8 +40,18 @@ export interface BeginCycleResult {
 export class RenderScheduler {
   private currentId = 0;
   private completedId = 0;
-  private readonly waiters = new Map<number, (completed: boolean) => void>();
-  private readonly waiterTimeouts = new Map<number, number>();
+  /**
+   * Multiple consumers may wait on the same render-cycle id (e.g. the snapshot
+   * projector plus another settlement listener). Each id therefore maps to a
+   * *set* of resolvers, not a single resolver, so concurrent waiters cannot
+   * overwrite or strand one another (W1-R14C / R14B-F01).
+   */
+  private readonly waiters = new Map<number, Set<(completed: boolean) => void>>();
+  /**
+   * One timeout handle per waiter (not per id), keyed together with a stable
+   * per-id slot so each waiter's timer is released independently.
+   */
+  private readonly waiterTimeouts = new Map<number, Set<number>>();
   private readonly waiterTimeoutMs: number;
 
   constructor(options: RenderSchedulerOptions = {}) {
@@ -84,9 +94,19 @@ export class RenderScheduler {
     if (id < this.currentId) return Promise.resolve(false);
     if (id <= this.completedId) return Promise.resolve(true);
     return new Promise<boolean>((resolve) => {
-      this.waiters.set(id, resolve);
+      let slot = this.waiters.get(id);
+      if (!slot) {
+        slot = new Set();
+        this.waiters.set(id, slot);
+      }
+      slot.add(resolve);
+      let timers = this.waiterTimeouts.get(id);
+      if (!timers) {
+        timers = new Set();
+        this.waiterTimeouts.set(id, timers);
+      }
       const timeout = window.setTimeout(() => this.complete(id, false), this.waiterTimeoutMs);
-      this.waiterTimeouts.set(id, timeout);
+      timers.add(timeout);
     });
   }
 
@@ -96,13 +116,15 @@ export class RenderScheduler {
    */
   complete(id: number, completed: boolean): void {
     if (completed) this.completedId = Math.max(this.completedId, id);
-    const resolve = this.waiters.get(id);
-    const timeout = this.waiterTimeouts.get(id);
-    if (timeout !== undefined) window.clearTimeout(timeout);
-    this.waiterTimeouts.delete(id);
-    if (!resolve) return;
+    const slot = this.waiters.get(id);
+    const timers = this.waiterTimeouts.get(id);
+    if (timers) {
+      for (const timeout of timers) window.clearTimeout(timeout);
+      this.waiterTimeouts.delete(id);
+    }
+    if (!slot) return;
     this.waiters.delete(id);
-    resolve(completed);
+    for (const resolve of slot) resolve(completed);
   }
 
   /**
@@ -110,13 +132,15 @@ export class RenderScheduler {
    * outstanding waiters (used to fail everything on supersession/disconnect).
    */
   resolvePending(completed: boolean, beforeId = Number.POSITIVE_INFINITY): void {
-    for (const [id, resolve] of this.waiters) {
+    for (const [id, slot] of this.waiters) {
       if (id >= beforeId) continue;
-      const timeout = this.waiterTimeouts.get(id);
-      if (timeout !== undefined) window.clearTimeout(timeout);
-      this.waiterTimeouts.delete(id);
+      const timers = this.waiterTimeouts.get(id);
+      if (timers) {
+        for (const timeout of timers) window.clearTimeout(timeout);
+        this.waiterTimeouts.delete(id);
+      }
       this.waiters.delete(id);
-      resolve(completed);
+      for (const resolve of slot) resolve(completed);
     }
   }
 
@@ -131,6 +155,8 @@ export class RenderScheduler {
 
   /** Number of outstanding waiters (tests / diagnostics). */
   get pendingCount(): number {
-    return this.waiters.size;
+    let count = 0;
+    for (const slot of this.waiters.values()) count += slot.size;
+    return count;
   }
 }
