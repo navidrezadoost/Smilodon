@@ -1,0 +1,6 @@
+# W1-R6B baseline (parent 99e6b91 / W1-R6A)
+date: 2026-11-30T13:05:31Z
+parent_full_sha: 99e6b91dda128aa9b8b9140e26e9b0a830d30ad1
+core_version: 1.23.3
+enhanced-select.ts lines: 6590
+acknowledged-request-controller.ts lines: 1011

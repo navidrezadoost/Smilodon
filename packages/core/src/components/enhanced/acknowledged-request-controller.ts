@@ -33,16 +33,17 @@ import type {
   ResolvedDataLoadingConfig,
 } from '../../data-loading/public-types.js';
 import type { GlobalSelectConfig } from '../../config/global-config.js';
-import { createItemRegistry, type DuplicateKeyPolicy, type ItemRegistry } from '../../engine/item-registry.js';
+import { type DuplicateKeyPolicy, type ItemRegistry } from '../../engine/item-registry.js';
 import type { ItemAdapter } from '../../engine/item-adapter.js';
 import type { SelectKey } from '../../engine/contracts.js';
 import type { GroupedItem } from '../../types.js';
+import {
+  AcknowledgedSnapshotProjector,
+  type AcknowledgedProjectionDiagnostic,
+  type AcknowledgedSnapshotProjectorDeps,
+} from './acknowledged-snapshot-projector.js';
 
-export interface AcknowledgedProjectionDiagnostic {
-  requestId: string;
-  queryGeneration: number;
-  message: string;
-}
+export type { AcknowledgedProjectionDiagnostic } from './acknowledged-snapshot-projector.js';
 
 /** Minimal mutable view of the component state the controller writes. */
 export interface AcknowledgedCoordinationState {
@@ -121,29 +122,70 @@ export class AcknowledgedRequestController {
   private clearCoordinatorAfterProjection = false;
   private configUpdatePending = false;
   private deferredModeChange = false;
-  private projectionPending = false;
-  private projectionSettling = false;
   private pendingSearchQuery: string | null = null;
-  private projectionFailureStageForTest: 'before-publish' | 'after-publish' | null = null;
-  private projectionRunning = false;
-  private projectionTask: Promise<void> | null = null;
-  private projectionScrollTop = 0;
   private lastRequest: DataRequest | null = null;
-  private projectionCommitsPosition = false;
-  private projectionRequest: DataRequest | null = null;
-  private projectionAttempt = 0;
-  private projectionDiagnostic: AcknowledgedProjectionDiagnostic | null = null;
+  private readonly projector: AcknowledgedSnapshotProjector;
 
-  constructor(private readonly deps: AcknowledgedRequestDeps) {}
+  constructor(private readonly deps: AcknowledgedRequestDeps) {
+    this.projector = new AcknowledgedSnapshotProjector(this.createProjectorDeps());
+  }
+
+  private createProjectorDeps(): AcknowledgedSnapshotProjectorDeps {
+    return {
+      state: () => this.deps.state(),
+      dataLoadingConfig: () => this.deps.dataLoadingConfig(),
+      itemAdapter: () => this.deps.itemAdapter(),
+      getDuplicateKeyPolicy: () => this.deps.getDuplicateKeyPolicy(),
+      isConnected: () => this.deps.isConnected(),
+      isActivelyEditingSearchInput: () => this.deps.isActivelyEditingSearchInput(),
+      currentRenderCycle: () => this.deps.currentRenderCycle(),
+      renderPlanFilteredKeys: () => this.deps.renderPlanFilteredKeys(),
+      busyPresentationVisible: () => this.deps.busyPresentationVisible(),
+      dataProjectionCallback: () => this.deps.dataProjectionCallback(),
+      setInputValue: (value) => this.deps.setInputValue(value),
+      setScrollTop: (value) => this.deps.setScrollTop(value),
+      rebuildItemRegistry: (items, stagedRegistry) => this.deps.rebuildItemRegistry(items, stagedRegistry),
+      groupItemsByProperty: (items) => this.deps.groupItemsByProperty(items),
+      renderOptions: () => this.deps.renderOptions(),
+      waitForRenderCycle: (cycleId) => this.deps.waitForRenderCycle(cycleId),
+      updateInputDisplay: () => this.deps.updateInputDisplay(),
+      syncListboxAccessibility: () => this.deps.syncListboxAccessibility(),
+      syncRenderedOptionAccessibility: () => this.deps.syncRenderedOptionAccessibility(),
+      syncLegacyActiveAria: () => this.deps.syncLegacyActiveAria(),
+      syncBusyPresentation: () => this.deps.syncBusyPresentation(),
+      removeBusyBucket: () => this.deps.removeBusyBucket(),
+      shouldRenderLoadMoreTrigger: () => this.deps.shouldRenderLoadMoreTrigger(),
+      addLoadMoreTrigger: () => this.deps.addLoadMoreTrigger(),
+      emit: (name, detail) => this.deps.emit(name, detail),
+      dispatchAcknowledgedEvent: (name, detail) => this.dispatchAcknowledgedEvent(name, detail),
+      handleError: (error) => this.deps.handleError(error),
+      latestSnapshot: (fallback) => this.coordinator?.getSnapshot() ?? fallback,
+      snapshotDiffersFromLoadedItems: (snapshot) => this.acknowledgedSnapshotDiffersFromLoadedItems(snapshot),
+      hasPendingSearchIntent: () => this.pendingSearchQuery !== null,
+      consumeClearAfterProjection: () => {
+        const clear = this.clearCoordinatorAfterProjection;
+        if (clear) {
+          this.coordinator = null;
+          this.searchMode = null;
+          this.clearCoordinatorAfterProjection = false;
+        }
+        return clear;
+      },
+      onProjectionSettled: () => this.finishAcknowledgedProjectionSettlement(),
+    };
+  }
 
   // ---- read-only accessors (component render pipeline + tests) ----
   get dataRequestCoordinator(): DataRequestCoordinator | null { return this.coordinator; }
   get acknowledgedSearchMode(): DataSearchMode | null { return this.searchMode; }
   get acknowledgedReady(): boolean { return this.ready; }
-  get acknowledgedProjectionPending(): boolean { return this.projectionPending; }
+  get acknowledgedProjectionPending(): boolean { return this.projector.projectionPending; }
   get acknowledgedStartTask(): Promise<void> | null { return this.startTask; }
   get acknowledgedPendingSearchQuery(): string | null { return this.pendingSearchQuery; }
   set acknowledgedPendingSearchQuery(value: string | null) { this.pendingSearchQuery = value; }
+
+  private get projectionPending(): boolean { return this.projector.projectionPending; }
+  private get projectionSettling(): boolean { return this.projector.projectionSettling; }
 
   // ---- ensureCoordinator ----
 
@@ -190,7 +232,7 @@ export class AcknowledgedRequestController {
     if (this.ready) return;
 
     if (this.projectionPending) {
-      const interruptedProjection = this.projectionTask;
+      const interruptedProjection = this.projector.waitForProjectionTask();
       if (interruptedProjection) await interruptedProjection;
       if (!this.deps.isConnected()) return;
       if (this.projectionPending) {
@@ -261,11 +303,11 @@ export class AcknowledgedRequestController {
 
       if (request.kind === 'loadMore') {
         this.deps.state().lastScrollPosition = this.deps.getScrollTop();
-        this.projectionScrollTop = this.deps.state().lastScrollPosition;
+        this.projector.setScrollTop(this.deps.state().lastScrollPosition);
         this.deps.state().preserveScrollPosition = true;
         this.deps.state().isSearching = false;
       } else {
-        this.projectionScrollTop = 0;
+        this.projector.setScrollTop(0);
         this.deps.state().preserveScrollPosition = false;
         this.deps.state().isSearching = true;
       }
@@ -314,21 +356,11 @@ export class AcknowledgedRequestController {
     this.deps.track('event', name, detail);
   }
 
-  // ---- failNextProjectionForTest ----
-
-  private failNextProjectionForTest(stage: 'before-publish' | 'after-publish' = 'before-publish'): void {
-    this.projectionFailureStageForTest = stage;
-  }
-
   // ---- retryAcknowledgedProjection ----
 
   retryAcknowledgedProjection(): Promise<void> {
-    if (!this.coordinator || !this.projectionPending) return Promise.resolve();
-    return this.projectAcknowledgedSnapshot(
-      this.coordinator.getSnapshot(),
-      this.projectionRequest ?? this.lastRequest,
-      this.projectionCommitsPosition,
-    );
+    const snapshot = this.coordinator?.getSnapshot() ?? null;
+    return this.projector.retry(snapshot);
   }
 
   // ---- acknowledgedSnapshotDiffersFromLoadedItems ----
@@ -342,24 +374,7 @@ export class AcknowledgedRequestController {
   // ---- reconcileAcknowledgedSnapshot ----
 
   reconcileAcknowledgedSnapshot(snapshot: DataCoordinatorSnapshot): void {
-    if (!this.acknowledgedSnapshotDiffersFromLoadedItems(snapshot)) return;
-    const activeProjection = this.projectionTask;
-    if (this.projectionRunning && activeProjection) {
-      // Deferred config is reconciled from inside the current projection's
-      // settlement callback. Wait until that task releases its running guard,
-      // then project the coordinator's latest accepted snapshot.
-      void activeProjection.then(() => {
-        if (!this.deps.isConnected()) return;
-        const latestSnapshot = this.coordinator?.getSnapshot() ?? snapshot;
-        if (this.acknowledgedSnapshotDiffersFromLoadedItems(latestSnapshot)) {
-          void this.projectAcknowledgedSnapshot(latestSnapshot, null, false);
-        } else {
-          this.dispatchPendingAcknowledgedSearchIntent();
-        }
-      });
-      return;
-    }
-    void this.projectAcknowledgedSnapshot(snapshot, null, false);
+    this.projector.reconcile(snapshot);
   }
 
   // ---- projectAcknowledgedSnapshot ----
@@ -369,46 +384,12 @@ export class AcknowledgedRequestController {
     request: DataRequest | null,
     commitPosition: boolean,
   ): Promise<void> {
-    if (this.projectionRunning) {
-      return this.projectionTask ?? Promise.resolve();
-    }
-
-    this.projectionRequest = request ?? this.projectionRequest;
-    this.projectionAttempt += 1;
-    this.projectionPending = true;
-    const items = Array.from(snapshot.items);
-    let stagedRegistry: ItemRegistry<unknown, SelectKey>;
-    let groupedItems: GroupedItem[];
-    try {
-      stagedRegistry = createItemRegistry(items, this.deps.itemAdapter(), {
-        duplicateKeyPolicy: this.deps.getDuplicateKeyPolicy(),
-      });
-      groupedItems = this.deps.groupItemsByProperty(items);
-      if (this.projectionFailureStageForTest === 'before-publish') {
-        this.projectionFailureStageForTest = null;
-        throw new Error('Injected acknowledged projection failure before publication');
-      }
-    } catch (error) {
-      this.deps.syncListboxAccessibility();
-      this.recordAcknowledgedProjectionFailure(snapshot, request, error);
-      return Promise.resolve();
-    }
-
-    this.projectionRunning = true;
-    const task = this.applyAcknowledgedSnapshot(snapshot, request, commitPosition, items, stagedRegistry, groupedItems);
-    const trackedTask = task.finally(() => {
-      if (this.projectionTask === trackedTask) {
-        this.projectionRunning = false;
-        this.projectionTask = null;
-      }
-    });
-    this.projectionTask = trackedTask;
-    return trackedTask;
+    return this.projector.project(snapshot, request, commitPosition);
   }
 
   // ---- applyAcknowledgedSnapshot ----
 
-  async applyAcknowledgedSnapshot(
+  applyAcknowledgedSnapshot(
     snapshot: DataCoordinatorSnapshot,
     request: DataRequest | null,
     commitPosition: boolean,
@@ -416,104 +397,7 @@ export class AcknowledgedRequestController {
     stagedRegistry: ItemRegistry<unknown, SelectKey>,
     groupedItems: GroupedItem[],
   ): Promise<void> {
-    let published = false;
-    try {
-      this.deps.rebuildItemRegistry(items, stagedRegistry);
-      this.deps.state().groupedItems = groupedItems;
-      if (commitPosition && request) {
-        this.deps.state().currentPage = snapshot.lastCommittedPage
-          ?? (request.position.mode === 'page' ? request.position.page : request.position.ordinal);
-      }
-      this.deps.state().isSearching = false;
-      this.deps.state().isBusy = true;
-      this.deps.state().lastScrollPosition = this.projectionScrollTop;
-      this.deps.state().preserveScrollPosition = request?.kind === 'loadMore';
-      published = true;
-
-      if (this.projectionFailureStageForTest === 'after-publish') {
-        this.projectionFailureStageForTest = null;
-        throw new Error('Injected acknowledged projection failure after publication');
-      }
-
-      if (
-        !this.deps.state().searchQuery
-        && this.pendingSearchQuery === null
-        && !this.deps.isActivelyEditingSearchInput()
-        && !(
-          this.deps.dataLoadingConfig().protocol === 'acknowledged'
-          && (this.deps.dataLoadingConfig().searchMode === 'remote' || this.deps.dataLoadingConfig().searchMode === 'hybrid')
-          && this.deps.dataLoadingConfig().minSearchCharacters > 0
-        )
-      ) {
-        this.deps.updateInputDisplay();
-      }
-      this.deps.syncListboxAccessibility();
-      this.deps.renderOptions();
-      const renderCycleId = this.deps.currentRenderCycle();
-      const completed = await this.deps.waitForRenderCycle(renderCycleId);
-      if (!completed) throw new Error('Acknowledged snapshot render was superseded before completion');
-
-      this.deps.state().isBusy = snapshot.busy;
-      if (!snapshot.busy) {
-        this.deps.syncBusyPresentation();
-        const shouldReconcileEmptyState =
-          snapshot.status === 'exhausted'
-          && this.deps.renderPlanFilteredKeys().length === 0;
-
-        if (shouldReconcileEmptyState) {
-          // The first projection rendered while logically busy, so the empty
-          // state was intentionally suppressed. Reconcile only this terminal
-          // empty case after settlement; keep any minimum-duration busy
-          // presentation and its timer intact.
-          this.deps.renderOptions();
-          const emptyStateRenderCycleId = this.deps.currentRenderCycle();
-          const emptyStateRenderCompleted = await this.deps.waitForRenderCycle(emptyStateRenderCycleId);
-          if (!emptyStateRenderCompleted) {
-            throw new Error('Acknowledged empty-state render was superseded before completion');
-          }
-        } else {
-          if (!this.deps.busyPresentationVisible()) {
-            this.deps.removeBusyBucket();
-          }
-          if (this.deps.shouldRenderLoadMoreTrigger()) this.deps.addLoadMoreTrigger();
-        }
-      }
-      this.deps.setScrollTop(this.projectionScrollTop);
-      this.deps.syncListboxAccessibility();
-      this.deps.syncRenderedOptionAccessibility();
-      this.deps.syncLegacyActiveAria();
-      this.deps.state().preserveScrollPosition = false;
-      this.projectionPending = false;
-      this.projectionDiagnostic = null;
-      this.projectionSettling = true;
-      try {
-        this.dispatchDataProjectionNotification({
-          requestId: this.projectionRequest?.requestId ?? request?.requestId ?? 'unknown',
-          queryGeneration: this.projectionRequest?.queryGeneration ?? snapshot.queryGeneration,
-          attempt: this.projectionAttempt,
-          status: 'complete',
-        });
-      } finally {
-        this.projectionSettling = false;
-      }
-      if (this.clearCoordinatorAfterProjection) {
-        this.coordinator = null;
-        this.searchMode = null;
-        this.clearCoordinatorAfterProjection = false;
-        this.projectionRequest = null;
-      } else {
-        this.projectionRequest = null;
-      }
-      this.finishAcknowledgedProjectionSettlement();
-    } catch (error) {
-      if (published) {
-        if (this.deps.isConnected()) this.deps.state().isBusy = true;
-        this.deps.state().isSearching = false;
-        this.deps.syncListboxAccessibility();
-      }
-      this.projectionPending = true;
-      this.recordAcknowledgedProjectionFailure(snapshot, request, error);
-    }
+    return this.projector.apply(snapshot, request, commitPosition, items, stagedRegistry, groupedItems);
   }
 
   // ---- recordAcknowledgedProjectionFailure ----
@@ -523,39 +407,13 @@ export class AcknowledgedRequestController {
     request: DataRequest | null,
     error: unknown,
   ): void {
-    const message = error instanceof Error ? error.message : String(error);
-    const diagnostic = {
-      requestId: this.projectionRequest?.requestId ?? request?.requestId ?? 'unknown',
-      queryGeneration: this.projectionRequest?.queryGeneration ?? snapshot.queryGeneration,
-      message,
-    };
-    this.projectionDiagnostic = diagnostic;
-    this.deps.emit('diagnostic', {
-      timestamp: Date.now(),
-      source: 'event',
-      name: 'acknowledgedProjectionFailed',
-      detail: diagnostic,
-    });
-    if (diagnostic.requestId !== 'unknown') {
-      this.dispatchDataProjectionNotification({
-        requestId: diagnostic.requestId,
-        queryGeneration: diagnostic.queryGeneration,
-        attempt: this.projectionAttempt,
-        status: 'failed',
-        error: { message },
-      });
-    }
+    this.projector.recordFailure(snapshot, request, error);
   }
 
   // ---- dispatchDataProjectionNotification ----
 
   dispatchDataProjectionNotification(detail: DataProjectionEventDetail): void {
-    this.dispatchAcknowledgedEvent('dataProjection', detail);
-    try {
-      this.deps.dataProjectionCallback()?.(detail);
-    } catch (error) {
-      this.deps.handleError(error as Error);
-    }
+    this.projector.dispatchProjectionNotification(detail);
   }
 
   // ---- dispatchPendingAcknowledgedSearchIntent ----
@@ -781,9 +639,7 @@ export class AcknowledgedRequestController {
 
     if (result === 'accepted' && request) {
       this.lastRequest = request;
-      this.projectionRequest = request;
-      this.projectionAttempt = 0;
-      this.projectionCommitsPosition = advancesPosition;
+      this.projector.beginAttempt(request, advancesPosition);
       void this.projectAcknowledgedSnapshot(coordinator.getSnapshot(), request, advancesPosition);
     } else if (result === 'resource-limit') {
       const resourceLimit = coordinator.getSnapshot().resourceLimit;
@@ -963,7 +819,7 @@ export class AcknowledgedRequestController {
     if (this.ready) return;
 
     if (this.projectionPending) {
-      const interruptedProjection = this.projectionTask;
+      const interruptedProjection = this.projector.waitForProjectionTask();
       if (interruptedProjection) await interruptedProjection;
       if (this.projectionPending) {
         await this.retryAcknowledgedProjection();
@@ -996,12 +852,12 @@ export class AcknowledgedRequestController {
   async completeForTest(completion: unknown): Promise<string> {
     const result = this.completeDataRequest(completion as DataRequestCompletion);
     if (result !== 'accepted') return result;
-    await this.projectionTask;
+    await this.projector.waitForProjectionTask();
     return result;
   }
 
   failNextProjection(stage: 'before-publish' | 'after-publish' = 'before-publish'): void {
-    this.projectionFailureStageForTest = stage;
+    this.projector.failNextProjection(stage);
   }
 
   retryProjectionForTest(): Promise<void> {
