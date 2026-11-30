@@ -112,6 +112,7 @@ import {
 import { OptionRealizer } from './enhanced/option-realizer.js';
 import { ConnectionLifecycleCoordinator } from './enhanced/connection-lifecycle.js';
 import { InteractiveEventBinding, type EventBinding } from './enhanced/interactive-event-binding.js';
+import { ConfigurationLifecycleCoordinator } from './enhanced/configuration-lifecycle.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -565,6 +566,33 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   // the stable control elements) is owned by a dedicated coordinator. Handler
   // logic stays in the component; this owner holds only acquisition/release.
   private readonly _interactiveEvents = new InteractiveEventBinding();
+  // W1-R9C: configuration-change reconciliation ORDER and connected/disconnected
+  // branching are owned by this coordinator. Each step maps to a private method;
+  // the coordinator only sequences them and never reads component state itself.
+  private readonly _configurationLifecycle = new ConfigurationLifecycleCoordinator(
+    [
+      { name: 'inputState', scope: 'always', run: () => this._reconcileInputState() },
+      { name: 'clearControlAria', scope: 'always', run: () => this._reconcileClearControlAria() },
+      { name: 'clearControlIcon', scope: 'always', run: () => this._reconcileClearControlIcon() },
+      { name: 'styleVariables', scope: 'always', run: () => this._syncStyleConfigVariables() },
+      { name: 'dropdownInlineStyles', scope: 'always', run: () => this._syncDropdownConfigInlineStyles() },
+      { name: 'listboxAccessibility', scope: 'always', run: () => this._syncListboxAccessibility() },
+      { name: 'direction', scope: 'connected', run: () => this._syncDirectionConfig() },
+      { name: 'inputContainerMode', scope: 'always', run: () => this._syncInputContainerMode() },
+      { name: 'multiSelectDisplay', scope: 'always', run: () => this._syncMultiSelectDisplayConfig() },
+      { name: 'dropdownPlacement', scope: 'connected', run: () => this._syncDropdownPlacement() },
+      { name: 'observers', scope: 'connected', run: () => this._initializeObservers() },
+      { name: 'clearControlState', scope: 'always', run: () => this._syncClearControlState() },
+      { name: 'inputDisplay', scope: 'always', run: () => this._reconcileInputDisplay() },
+      { name: 'renderOptions', scope: 'connected', run: () => this._renderOptions() },
+    ],
+    {
+      syncArrowContainerFlowState: () => this._syncArrowContainerFlowState(),
+      syncListboxAccessibility: () => this._syncListboxAccessibility(),
+      syncComboboxAccessibility: () => this._syncComboboxAccessibility(),
+    },
+    () => this.isConnected,
+  );
   private _keyboardActiveChangeGeneration = 0;
   /** Invalidates selected-option positioning scheduled by an earlier opening. */
   private _openSelectedScrollGeneration = 0;
@@ -819,17 +847,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue) return;
-    if (name === 'style' || name === 'class' || name === 'dir') {
-      if (this.isConnected) this._syncArrowContainerFlowState();
-      return;
-    }
-    if (name === 'aria-busy') {
-      this._syncListboxAccessibility();
-      return;
-    }
-    if (name !== 'aria-label' && name !== 'aria-description') return;
-    this._syncComboboxAccessibility();
-    if (name === 'aria-label') this._syncListboxAccessibility();
+    // W1-R9C: observed-attribute → reconciliation mapping is owned by the
+    // configuration lifecycle coordinator (branch order preserved).
+    this._configurationLifecycle.handleObservedAttribute(name);
   }
 
   disconnectedCallback(): void {
@@ -5197,6 +5217,41 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   /**
    * Update component configuration
    */
+  // W1-R9C configuration reconciliation steps (bodies preserved from the former
+  // inline block in updateConfig; orchestration now lives in the coordinator).
+  private _reconcileInputState(): void {
+    if (this._input) {
+      this._input.readOnly = !this._config.searchable;
+      this._syncComboboxAccessibility();
+      if (this._config.selection.mode === 'multi') {
+        this._syncMultiSelectPlaceholderVisibility();
+      } else if (this._state.selectedIndices.size === 0) {
+        this._input.placeholder = this._config.placeholder || 'Select an option...';
+      }
+    }
+  }
+
+  private _reconcileClearControlAria(): void {
+    if (this._clearControl) {
+      this._clearControl.setAttribute('aria-label', this._config.clearControl.ariaLabel || 'Clear selection and search');
+    }
+  }
+
+  private _reconcileClearControlIcon(): void {
+    if (this._clearControlIcon) {
+      // Use config icon if provided, otherwise default SVG
+      if (this._config.clearControl.icon) {
+        this._clearControlIcon.textContent = this._config.clearControl.icon;
+      } else {
+        this._clearControlIcon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4L4 12M4 4L12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      }
+    }
+  }
+
+  private _reconcileInputDisplay(): void {
+    if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
+  }
+
   updateConfig(config: SelectInstanceConfig): void {
     this._invalidateGuardedMeasurements();
     const previousMode = this._config.selection.mode;
@@ -5302,54 +5357,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       });
     }
     
-    // Update input state based on new config
-    if (this._input) {
-      this._input.readOnly = !this._config.searchable;
-      this._syncComboboxAccessibility();
-      if (this._config.selection.mode === 'multi') {
-        this._syncMultiSelectPlaceholderVisibility();
-      } else if (this._state.selectedIndices.size === 0) {
-        this._input.placeholder = this._config.placeholder || 'Select an option...';
-      }
-    }
-
-    if (this._clearControl) {
-      this._clearControl.setAttribute('aria-label', this._config.clearControl.ariaLabel || 'Clear selection and search');
-    }
-
-    if (this._clearControlIcon) {
-      // Use config icon if provided, otherwise default SVG
-      if (this._config.clearControl.icon) {
-        this._clearControlIcon.textContent = this._config.clearControl.icon;
-      } else {
-        this._clearControlIcon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4L4 12M4 4L12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      }
-    }
-
-    this._syncStyleConfigVariables();
-    this._syncDropdownConfigInlineStyles();
-
-    this._syncListboxAccessibility();
-
-    if (this.isConnected) {
-      this._syncDirectionConfig();
-      this._syncInputContainerMode();
-      this._syncMultiSelectDisplayConfig();
-      this._syncDropdownPlacement();
-      
-      // Re-initialize observers in case infinite scroll was enabled/disabled
-      this._initializeObservers();
-
-      this._syncClearControlState();
-      if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
-      
-      this._renderOptions();
-    } else {
-      this._syncInputContainerMode();
-      this._syncMultiSelectDisplayConfig();
-      this._syncClearControlState();
-      if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
-    }
+    this._configurationLifecycle.reconcileConfiguration();
 
     this._acknowledged.onConfigUpdated(previousDataLoadingConfig, searchEligibilityBecameInactive);
 
