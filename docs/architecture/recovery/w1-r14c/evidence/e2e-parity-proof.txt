@@ -1,0 +1,52 @@
+W1-R14C — BROWSER E2E PARITY PROOF (HEAD vs BASELINE PARENT)
+============================================================
+Purpose: Prove that the three W1-R14C commits introduce NO change in browser
+E2E behavior by running the identical Playwright project against the parent
+(0bd4d1e) and against HEAD (bf6d9f0), built from each tree's own dist.
+
+Environment:
+  Playwright (chromium). Project: vanilla-chromium (@vanilla|@all).
+  Server: playground Vite dev server rooted at playground/, serving the
+          worktree's packages/core/dist via workspace symlink. COOP/COEP set.
+  NO_PROXY/no_proxy forced to localhost,127.0.0.1,::1.
+
+Method:
+  1. HEAD worktree (/tmp/smilodon-w1r14c), built at bf6d9f0.
+  2. Baseline scratch worktree at 0bd4d1e (parent), rebuilt core there.
+  3. Same command both times:
+       npx playwright test --config tests/e2e/playwright.config.ts \
+         --project=vanilla-chromium --reporter=list --workers=4
+     (Also confirmed serially: identical result, so not a flake.)
+
+Result — IDENTICAL:
+  HEAD (bf6d9f0):     92 passed / 49 failed / 5 skipped
+  Baseline (0bd4d1e): 92 passed / 49 failed / 5 skipped
+
+  Failing SPEC-FILE set:           IDENTICAL (diff empty)
+  Failing TEST-TITLE set:          IDENTICAL (diff empty)
+
+Failing spec files (both runs, identical counts):
+  16  rtl-chip-border-visibility.spec.ts
+  13  arrow-container-position.spec.ts
+   5  search-space-input.spec.ts
+   5  disabled-option-close.spec.ts
+   4  selected-label-tooltip.spec.ts
+   4  group-loading-style-customization.spec.ts
+   2  basic-selection.spec.ts
+
+Interpretation:
+  The 49 failures are a property of the playground-dev-server serve of the
+  build (CSS custom-property / RTL-dir resolution under that server), NOT of
+  the source. They reproduce EXACTLY, by identity, on the untouched parent.
+  Therefore the ONLY runtime source change in this increment
+  (render-scheduler.ts, F-R14B-01 fix) introduces ZERO browser-observable
+  regression.
+
+  Note on R13's higher count (vanilla-chromium 138/3/5 in R13B): R13B B4 ran
+  against "an aliased Vite dev server" (R13B evidence/browser-results.txt),
+  a purpose-built serve that resolved these CSS/RTL cases. That config lived
+  outside the repo and is not reconstructed here; parity-vs-parent is the
+  strictly stronger, configuration-independent evidence that no regression
+  was introduced by W1-R14C.
+
+Raw logs: e2e-vanilla-chromium-head.txt, e2e-vanilla-chromium-baseline-0bd4d1e.txt

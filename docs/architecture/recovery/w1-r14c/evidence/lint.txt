@@ -1,0 +1,12 @@
+
+/tmp/smilodon-w1r14c/docs-site/js/playground.js
+  78:44  warning  'e' is defined but never used  no-unused-vars
+
+/tmp/smilodon-w1r14c/scripts/benchmark.js
+  208:5  warning  'forEachResults' is assigned a value but never used   no-unused-vars
+  262:5  warning  'optimizedResult' is assigned a value but never used  no-unused-vars
+  270:5  warning  'baselineResult' is assigned a value but never used   no-unused-vars
+  360:9  warning  'keyboardPass' is assigned a value but never used     no-unused-vars
+
+✖ 6 problems (0 errors, 6 warnings)
+

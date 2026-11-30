@@ -1,0 +1,56 @@
+src/utils/csp-styles.ts(37,11): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+src/utils/csp-styles.ts(232,7): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/accessibility-contract.spec.ts(2,30): error TS2307: Cannot find module 'node:fs' or its corresponding type declarations.
+tests/accessibility-contract.spec.ts(3,25): error TS2307: Cannot find module 'node:path' or its corresponding type declarations.
+tests/accessibility-contract.spec.ts(130,41): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/custom-arrow-slot.spec.ts(52,21): error TS2488: Type 'NodeListOf<HTMLStyleElement>' must have a '[Symbol.iterator]()' method that returns an iterator.
+tests/disabled-option-click.spec.ts(54,27): error TS2741: Property 'mode' is missing in type '{ disabledOptionBehavior: { closeOnClick: true; }; }' but required in type 'SelectionConfig'.
+tests/disabled-option-click.spec.ts(95,27): error TS2741: Property 'mode' is missing in type '{ disabledOptionBehavior: { selectable: true; }; }' but required in type 'SelectionConfig'.
+tests/empty-state-slot.spec.ts(82,20): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/empty-state-slot.spec.ts(86,20): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/empty-state-slot.spec.ts(88,20): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/enhanced-select-authority.spec.ts(163,20): error TS2550: Property 'at' does not exist on type 'unknown[][]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/enhanced-select-compatibility-projection.spec.ts(103,20): error TS2550: Property 'at' does not exist on type '{ selectedItems: unknown[]; selectedValues: unknown[]; selectedIndices: number[]; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/enhanced-select-default-styles-parity.spec.ts(2,28): error TS2307: Cannot find module 'crypto' or its corresponding type declarations.
+tests/enhanced-select-default-styles-parity.spec.ts(31,17): error TS2591: Cannot find name 'Buffer'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/enhanced-select-global-style-mirroring.spec.ts(2,28): error TS2307: Cannot find module 'crypto' or its corresponding type declarations.
+tests/enhanced-select-global-style-mirroring.spec.ts(71,45): error TS2591: Cannot find name 'Buffer'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/enhanced-select-selection-compatibility.spec.ts(330,22): error TS2550: Property 'at' does not exist on type 'any[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/group-loading-style-customization.spec.ts(89,27): error TS2741: Property 'itemsPerLoad' is missing in type '{ enabled: true; label: string; }' but required in type 'LoadMoreConfig'.
+tests/group-loading-style-customization.spec.ts(107,27): error TS2741: Property 'pageSize' is missing in type '{ enabled: true; }' but required in type 'InfiniteScrollConfig'.
+tests/option-hover-geometry.spec.ts(13,23): error TS2488: Type 'NodeListOf<HTMLStyleElement>' must have a '[Symbol.iterator]()' method that returns an iterator.
+tests/phase-2e-acknowledged-data-loading.spec.ts(235,26): error TS2550: Property 'at' does not exist on type 'any[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/search-ctrl-a.spec.ts(79,30): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/select-accessibility.spec.ts(1,30): error TS2307: Cannot find module 'node:fs' or its corresponding type declarations.
+tests/select-accessibility.spec.ts(2,25): error TS2307: Cannot find module 'node:path' or its corresponding type declarations.
+tests/select-accessibility.spec.ts(124,41): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/selected-options-grouped-projection.spec.ts(34,16): error TS2488: Type 'NodeListOf<HTMLElement>' must have a '[Symbol.iterator]()' method that returns an iterator.
+tests/selected-options-grouped-projection.spec.ts(63,16): error TS2488: Type 'NodeListOf<Element>' must have a '[Symbol.iterator]()' method that returns an iterator.
+tests/selected-options-grouped-projection.spec.ts(118,25): error TS2488: Type 'NodeListOf<HTMLElement>' must have a '[Symbol.iterator]()' method that returns an iterator.
+tests/selected-options-render-plan.spec.ts(66,39): error TS2488: Type 'NodeListOf<HTMLElement>' must have a '[Symbol.iterator]()' method that returns an iterator.
+tests/selected-options-virtualization.spec.ts(20,27): error TS2550: Property 'at' does not exist on type 'any[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/stress.spec.ts(7,32): error TS2307: Cannot find module 'node:fs' or its corresponding type declarations.
+tests/stress.spec.ts(15,22): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/virtualization-contract.spec.ts(1,30): error TS2307: Cannot find module 'node:fs' or its corresponding type declarations.
+tests/virtualization-contract.spec.ts(2,25): error TS2307: Cannot find module 'node:path' or its corresponding type declarations.
+tests/virtualization-contract.spec.ts(113,41): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+tests/w1-p1-2-set-selected-values-ordering.spec.ts(408,22): error TS2352: Conversion of type 'ErrorEvent' to type 'CustomEvent<{ cause?: unknown; }>' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'ErrorEvent' is missing the following properties from type 'CustomEvent<{ cause?: unknown; }>': detail, initCustomEvent
+tests/w1-p1-2-t3-state-validation-clear.spec.ts(302,23): error TS2741: Property 'mode' is missing in type '{ allowDeselect: true; }' but required in type 'SelectionConfig'.
+tests/w1-p1-2-t4-interaction-events.spec.ts(236,23): error TS2741: Property 'mode' is missing in type '{ allowDeselect: true; }' but required in type 'SelectionConfig'.
+tests/w1-p1-2-t4-interaction-events.spec.ts(273,23): error TS2741: Property 'mode' is missing in type '{ allowDeselect: true; }' but required in type 'SelectionConfig'.
+tests/w1-p1-2-t4-interaction-events.spec.ts(390,23): error TS2741: Property 'mode' is missing in type '{ allowDeselect: true; }' but required in type 'SelectionConfig'.
+tests/w1-p1-2-t4-interaction-events.spec.ts(607,23): error TS2741: Property 'mode' is missing in type '{ maxSelections: number; }' but required in type 'SelectionConfig'.
+tests/w1-p1-2-t4-interaction-events.spec.ts(634,23): error TS2741: Property 'mode' is missing in type '{ allowDeselect: true; }' but required in type 'SelectionConfig'.
+tests/w1-p1-4-t3-api-event-lifecycle.spec.ts(239,19): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/w1-p1-4-t3-api-event-lifecycle.spec.ts(243,19): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/w1-p1-4-t3-api-event-lifecycle.spec.ts(257,19): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/w1-p1-4-t3-api-event-lifecycle.spec.ts(262,19): error TS2550: Property 'at' does not exist on type '{ context: unknown; }[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.
+tests/w1-p1-5-t2-async-data-loading-events.spec.ts(212,28): error TS2352: Conversion of type 'ErrorEvent' to type 'CustomEvent<any>' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'ErrorEvent' is missing the following properties from type 'CustomEvent<any>': detail, initCustomEvent
+tests/w1-p1-5-t2-async-data-loading-events.spec.ts(524,37): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+tests/w1-p1-5-t3-lifecycle-stale-async-guard.spec.ts(186,60): error TS2352: Conversion of type 'ErrorEvent' to type 'CustomEvent<any>' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'ErrorEvent' is missing the following properties from type 'CustomEvent<any>': detail, initCustomEvent
+tests/web-accessibility-effects.spec.ts(1,30): error TS2307: Cannot find module 'node:fs' or its corresponding type declarations.
+tests/web-accessibility-effects.spec.ts(2,25): error TS2307: Cannot find module 'node:path' or its corresponding type declarations.
+tests/web-accessibility-effects.spec.ts(215,26): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
