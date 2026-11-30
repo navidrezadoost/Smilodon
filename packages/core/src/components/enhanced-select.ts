@@ -129,6 +129,7 @@ import { ChipPresenter } from './enhanced/selected-presentation.js';
 // and mutates only data-placement + lifted ancestors' inline styles.
 import { PopupGeometryCoordinator } from './enhanced/popup-geometry.js';
 import { OpenSelectedScrollController } from './enhanced/open-selected-scroll.js';
+import { NavigationExecutor } from './enhanced/navigation-executor.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -613,6 +614,22 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     runScroll: (onOpen) => this._runOpenSelectedScroll(onOpen),
     registerTimer: (id) => this._lifecycleTimers.add(id),
     unregisterTimer: (id) => this._lifecycleTimers.delete(id),
+  });
+  // W1-R11B: navigation execution dispatch. Given an intent resolved by R4A,
+  // it routes to the component's existing execution helpers. It owns no active/
+  // selected identity, focus, accessibility, or scroll state; it is a stateless
+  // router over injected effects. Boundary/activation bodies (formerly inline in
+  // the keydown switch) are restored as `_handleBoundaryIntent` /
+  // `_handleActivateIntent` so the executor introduces no second authority.
+  private readonly _navigationExecutor = new NavigationExecutor({
+    open: () => this._handleOpen(),
+    move: (delta, modifiers) => this._moveActive(delta, modifiers),
+    boundary: (boundary, modifiers) => this._handleBoundaryIntent(boundary, modifiers),
+    activate: (modifiers) => this._handleActivateIntent(modifiers),
+    selectAll: () => this._selectAll(),
+    closeEscape: () => this._handleClose('escape'),
+    closeTab: () => this._handleClose(),
+    typeAhead: (char) => this._handleTypeAhead(char),
   });
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
@@ -3217,64 +3234,49 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const toggleKey = e.ctrlKey || e.metaKey;
     const shiftKey = e.shiftKey;
 
-    switch (intent.type) {
-      case 'dismiss-tooltip':
-        this._dismissSelectedLabelTooltip();
-        break;
-      case 'open':
-        this._handleOpen();
-        break;
-      case 'move':
-        this._moveActive(intent.delta, { shiftKey, toggleKey });
-        break;
-      case 'boundary':
-        if (this._usesSelectedFirstVisualOrder()) {
-          this._moveToVisualBoundary(intent.boundary, { shiftKey, toggleKey });
-          break;
-        }
-        {
-          const selectableIndices = this._getSelectableOptionIndices();
-          const targetIndex = intent.boundary === 'first'
-            ? selectableIndices[0]
-            : selectableIndices[selectableIndices.length - 1];
-          if (targetIndex === undefined) break;
-          this._setActive(targetIndex);
-          if (this._config.selection.mode === 'multi' && shiftKey) {
-            const targetKey = this._itemRegistry.indexToKey.get(targetIndex);
-            if (targetKey !== undefined) {
-              this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !toggleKey });
-            }
-          }
-        }
-        break;
-      case 'activate':
-        {
-          const activeKey = this._engine.state.activeKey;
-          const currentIndex = activeKey === null ? -1 : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
-          if (currentIndex >= 0) {
-            this._selectOption(currentIndex, { shiftKey, toggleKey, reason: 'keyboard' });
-          }
-        }
-        break;
-      case 'select-all':
-        this._selectAll();
-        break;
-      case 'close-escape':
-        this._handleClose('escape');
-        break;
-      case 'close-tab':
-        this._handleClose();
-        break;
-      case 'type-ahead':
-        this._handleTypeAhead(intent.char);
-        break;
-      case 'native-space':
-        // Native Space insertion proceeds; the keydown was already shielded from
-        // ancestors by the decision's stopPropagation above.
-        break;
-      case 'none':
-      default:
-        break;
+    // W1-R11B: intent dispatch is owned by NavigationExecutor; the pre-execution
+    // tooltip dismissal stays here (it is not a navigation effect). Native Space
+    // is intentionally inert (the keydown was shielded from ancestors above).
+    if (intent.type === 'dismiss-tooltip') {
+      this._dismissSelectedLabelTooltip();
+      return;
+    }
+    this._navigationExecutor.execute(intent, { shiftKey, toggleKey });
+  }
+
+  // W1-R11B: boundary execution (first/last). Restored verbatim from the former
+  // inline keydown switch case so navigation semantics are unchanged.
+  private _handleBoundaryIntent(
+    boundary: 'first' | 'last',
+    opts: { shiftKey: boolean; toggleKey: boolean },
+  ): void {
+    const { shiftKey, toggleKey } = opts;
+    if (this._usesSelectedFirstVisualOrder()) {
+      this._moveToVisualBoundary(boundary, { shiftKey, toggleKey });
+      return;
+    }
+    const selectableIndices = this._getSelectableOptionIndices();
+    const targetIndex = boundary === 'first'
+      ? selectableIndices[0]
+      : selectableIndices[selectableIndices.length - 1];
+    if (targetIndex === undefined) return;
+    this._setActive(targetIndex);
+    if (this._config.selection.mode === 'multi' && shiftKey) {
+      const targetKey = this._itemRegistry.indexToKey.get(targetIndex);
+      if (targetKey !== undefined) {
+        this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !toggleKey });
+      }
+    }
+  }
+
+  // W1-R11B: activation execution. Restored verbatim from the former inline
+  // keydown switch case so activation semantics are unchanged.
+  private _handleActivateIntent(opts: { shiftKey: boolean; toggleKey: boolean }): void {
+    const { shiftKey, toggleKey } = opts;
+    const activeKey = this._engine.state.activeKey;
+    const currentIndex = activeKey === null ? -1 : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
+    if (currentIndex >= 0) {
+      this._selectOption(currentIndex, { shiftKey, toggleKey, reason: 'keyboard' });
     }
   }
 
