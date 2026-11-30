@@ -1,0 +1,35 @@
+W1-R11A — Baseline (parent = W1-R10 consolidated HEAD b00350b)
+==============================================================
+
+Worktree: /tmp/smilodon-w1r11a
+Branch:   codex/w1-r11a-open-selected-scroll
+Parent:   b00350be725e72bde5310d000affcbfcad7475d8  docs(recovery): consolidate W1-R10
+          and publish review bundle
+          (chain: b00350b -> 90c9680 (R10C) -> dba0516 (R10B) -> 43ef69d (R10A)
+                  -> 2c164f2 (R9 consolidated) -> ...)
+
+Confirmed:
+  - Exact parent identity (git rev-parse b00350b).
+  - Complete W1-R10 commit chain present.
+  - Working tree clean (only untracked node_modules symlinks).
+  - W1-R10 review-bundle manifest verified: 38/38 entries OK.
+  - Existing implementation reports present (r4a, r4b, r5, r9, r10 consolidated).
+  - EnhancedSelect source at baseline: 5944 lines.
+  - Primary checkout and all prior worktrees preserved.
+
+Fresh baseline qualification (parent b00350b):
+  Core unit        98 files / 1409 pass / 1 skip
+  Data-loading     48 pass
+  SSR              10 pass
+  Contracts        73 pass / 6 skip
+  Root tsc         31 errors  (identities captured -> /tmp/w1r11a-root-ids.txt)
+  Core tsc         53 errors  (identities captured -> /tmp/w1r11a-core-ids.txt)
+  Lint             0 errors / 6 warnings
+  Build            clean
+  Vanilla-chromium e2e: 92 pass / 5 skip / 0 fail
+
+Environment notes:
+  - node_modules symlinked from main checkout; framework packages built
+    in-worktree; coreBundle.ts reverted after builds.
+  - Chromium available (~/.cache/ms-playwright chromium-1248); webkit absent
+    (preflight fails on webkit, so browser suites run per-project, chromium).

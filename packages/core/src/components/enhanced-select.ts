@@ -128,6 +128,7 @@ import { ChipPresenter } from './enhanced/selected-presentation.js';
 // It owns no popup state authority (engine/state, R4B display, virtualization)
 // and mutates only data-placement + lifted ancestors' inline styles.
 import { PopupGeometryCoordinator } from './enhanced/popup-geometry.js';
+import { OpenSelectedScrollController } from './enhanced/open-selected-scroll.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -596,6 +597,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     container: () => this._container,
     placementMode: () => this._config.dropdownPlacement?.mode,
   });
+  // W1-R11A: deferred open-selected scroll orchestration. Owns the operation
+  // generation, entrance-settling scheduling, user-interaction/scroll
+  // cancellation, and bounded scroll-resource cleanup. Reads popup/connection
+  // state and the keyboard-active generation as predicates; owns no logical
+  // state, selected/active identity, render-cycle identity, or geometry.
+  private readonly _openSelectedScroll = new OpenSelectedScrollController({
+    optionsContainer: () => this._optionsContainer,
+    dropdown: () => this._dropdown,
+    isOpen: () => this._state.isOpen,
+    isConnected: () => this.isConnected,
+    scrollEnabled: () => this._config.scrollToSelected.enabled,
+    keyboardGeneration: () => this._keyboardActiveChangeGeneration,
+    entranceFallbackDurationMs: () => this._getDropdownEntranceFallbackDurationMs(),
+    runScroll: (onOpen) => this._runOpenSelectedScroll(onOpen),
+    registerTimer: (id) => this._lifecycleTimers.add(id),
+    unregisterTimer: (id) => this._lifecycleTimers.delete(id),
+  });
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
   private _globalStyleMirroring!: GlobalStyleMirroring;
@@ -647,9 +665,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     () => this.isConnected,
   );
   private _keyboardActiveChangeGeneration = 0;
-  /** Invalidates selected-option positioning scheduled by an earlier opening. */
-  private _openSelectedScrollGeneration = 0;
-  private _openSelectedScrollCleanup: (() => void) | null = null;
   private _tracking: TrackingSnapshot = { events: [], styles: [], limitations: [] };
   private _suppressBlurClose = false;
   // W1-R5B: render-cycle generations, waiters, timeouts, and supersession are
@@ -2834,150 +2849,34 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
    * Defer the one automatic selected-option positioning operation until the
    * dropdown's own entrance geometry has settled. Logical active/ARIA state
    * remains synchronous in _setInitialActiveOption().
+   *
+   * W1-R11A: the deferred operation lifecycle (generation, entrance-settling
+   * scheduling, user-interaction/scroll cancellation, bounded cleanup) is owned
+   * by the OpenSelectedScrollController. This method only supplies the current
+   * opening config and delegates.
    */
   private _scheduleOpenSelectedScroll(): void {
-    this._cancelOpenSelectedScroll();
-    const openingConfig = this._scrollToSelectedConfigAtOpen;
-    if (!openingConfig.enabled) return;
-
-    const generation = this._openSelectedScrollGeneration;
-    const keyboardGeneration = this._keyboardActiveChangeGeneration;
-    const initialScrollTop = this._optionsContainer.scrollTop;
-    const animations: Animation[] = [];
-    const frameIds = new Set<number>();
-    let timerId: number | null = null;
-    let completed = false;
-
-    const isCurrent = () => generation === this._openSelectedScrollGeneration
-      && this._state.isOpen
-      && this.isConnected
-      && this._config.scrollToSelected.enabled
-      && keyboardGeneration === this._keyboardActiveChangeGeneration;
-
-    const removeListeners = () => {
-      this._optionsContainer.removeEventListener('wheel', cancelForUserInput);
-      this._optionsContainer.removeEventListener('touchstart', cancelForUserInput);
-      this._optionsContainer.removeEventListener('pointerdown', cancelForUserInput);
-      this._optionsContainer.removeEventListener('scroll', cancelForUserScroll);
-      for (const animation of animations) {
-        animation.removeEventListener('finish', onAnimationStateChange);
-        animation.removeEventListener('cancel', onAnimationStateChange);
-      }
-    };
-
-    const cleanup = () => {
-      removeListeners();
-      for (const id of frameIds) cancelAnimationFrame(id);
-      frameIds.clear();
-      if (timerId !== null) {
-        clearTimeout(timerId);
-        this._lifecycleTimers.delete(timerId);
-        timerId = null;
-      }
-      if (this._openSelectedScrollCleanup === cleanup) {
-        this._openSelectedScrollCleanup = null;
-      }
-    };
-
-    const cancelForUserInput = () => this._cancelOpenSelectedScroll();
-    const cancelForUserScroll = () => {
-      if (Math.abs(this._optionsContainer.scrollTop - initialScrollTop) > 1) {
-        this._cancelOpenSelectedScroll();
-      }
-    };
-
-    const finish = () => {
-      if (completed) return;
-      completed = true;
-      cleanup();
-      if (!isCurrent()) return;
-      const frameId = requestAnimationFrame(() => {
-        frameIds.delete(frameId);
-        cleanup();
-        if (!isCurrent()) return;
-        if (openingConfig.onOpen === 'preserve') {
-          this._restorePreservedOptionsViewport();
-        } else {
-          this._scrollToSelected({
-            onlyIfNeeded: openingConfig.onOpen === 'reveal',
-            setActive: false,
-            config: openingConfig,
-          });
-        }
-      });
-      frameIds.add(frameId);
-      this._openSelectedScrollCleanup = cleanup;
-    };
-
-    const onAnimationStateChange = () => {
-      if (animations.every((animation) =>
-        animation.playState === 'finished' || animation.playState === 'idle'
-      )) finish();
-    };
-
-    const begin = () => {
-      if (!isCurrent()) {
-        cleanup();
-        return;
-      }
-
-      const getAnimations = this._dropdown.getAnimations;
-      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      if (!reducedMotion && typeof getAnimations === 'function') {
-        for (const animation of getAnimations.call(this._dropdown)) {
-          const timing = animation.effect?.getComputedTiming();
-          if (!timing || timing.iterations === Infinity || animation.playState === 'finished'
-            || animation.playState === 'idle') continue;
-          animations.push(animation);
-        }
-      }
-
-      if (animations.length === 0) {
-        if (!reducedMotion && typeof getAnimations !== 'function') {
-          const fallbackWait = this._getDropdownEntranceFallbackDurationMs();
-          if (fallbackWait > 0) {
-            timerId = window.setTimeout(finish, fallbackWait + 34);
-            this._lifecycleTimers.add(timerId);
-            return;
-          }
-        }
-        finish();
-        return;
-      }
-
-      for (const animation of animations) {
-        animation.addEventListener('finish', onAnimationStateChange);
-        animation.addEventListener('cancel', onAnimationStateChange);
-      }
-
-      const remainingMs = Math.max(...animations.map((animation) => {
-        const timing = animation.effect?.getComputedTiming();
-        const endTime = Number(timing?.endTime);
-        const currentTime = Number(animation.currentTime ?? 0);
-        return Number.isFinite(endTime) ? Math.max(0, endTime - currentTime) : 0;
-      }));
-      const boundedWait = Math.min(10_000, remainingMs + 50);
-      timerId = window.setTimeout(finish, boundedWait);
-      this._lifecycleTimers.add(timerId);
-    };
-
-    this._optionsContainer.addEventListener('wheel', cancelForUserInput, { passive: true });
-    this._optionsContainer.addEventListener('touchstart', cancelForUserInput, { passive: true });
-    this._optionsContainer.addEventListener('pointerdown', cancelForUserInput, { passive: true });
-    this._optionsContainer.addEventListener('scroll', cancelForUserScroll, { passive: true });
-    this._openSelectedScrollCleanup = cleanup;
-
-    const frameId = requestAnimationFrame(() => {
-      frameIds.delete(frameId);
-      begin();
+    this._openSelectedScroll.schedule({
+      enabled: this._scrollToSelectedConfigAtOpen.enabled,
+      onOpen: this._scrollToSelectedConfigAtOpen.onOpen,
     });
-    frameIds.add(frameId);
   }
 
   private _cancelOpenSelectedScroll(): void {
-    this._openSelectedScrollGeneration += 1;
-    this._openSelectedScrollCleanup?.();
-    this._openSelectedScrollCleanup = null;
+    this._openSelectedScroll.cancel();
+  }
+
+  /** Executes the deferred scroll target in the current open-selected operation. */
+  private _runOpenSelectedScroll(onOpen: ScrollToSelectedConfig['onOpen']): void {
+    if (onOpen === 'preserve') {
+      this._restorePreservedOptionsViewport();
+    } else {
+      this._scrollToSelected({
+        onlyIfNeeded: onOpen === 'reveal',
+        setActive: false,
+        config: this._scrollToSelectedConfigAtOpen,
+      });
+    }
   }
 
   private _captureOptionsViewportAnchor(): OptionsViewportAnchor {
