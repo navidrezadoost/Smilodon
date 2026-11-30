@@ -1,0 +1,8 @@
+# W1-R8 baseline (parent b6da56f / W1-R7)
+parent_full_sha: b6da56f10b1b8e85ac2b020b1e27faed110add24
+core_version: 1.23.3
+enhanced-select.ts lines: 6406
+_target:
+  _renderSingleOption lines: ~75 (custom-renderer branch + built-in SelectOption construction + decorateBuiltInOption + optionRemove wiring)
+  call sites: 3 (lines 6021 grouped, 6129 incremental chunk, 6171 flat)
+existing helper: decorateBuiltInOption in packages/core/src/components/enhanced/dom-realizer.ts (W1-R5B)

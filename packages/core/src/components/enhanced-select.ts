@@ -90,7 +90,7 @@ import {
   type RenderPlan,
 } from './enhanced/render-planning.js';
 import { RenderScheduler } from './enhanced/render-scheduler.js';
-import { buildGroupHeader, decorateBuiltInOption } from './enhanced/dom-realizer.js';
+import { buildGroupHeader } from './enhanced/dom-realizer.js';
 import {
   type DataCoordinatorAction,
   type DataCoordinatorConfig,
@@ -109,6 +109,7 @@ import {
   CustomOptionRealizer,
   type CustomOptionMeta,
 } from './enhanced/custom-option-realizer.js';
+import { OptionRealizer } from './enhanced/option-realizer.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -519,6 +520,25 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private readonly _customOptions = new CustomOptionRealizer({
     classMap: () => this._classMap,
     classNames: () => this._config.styles.classNames,
+  });
+  // W1-R8: per-option element construction (custom-renderer vs built-in
+  // SelectOption + decorateBuiltInOption + optionRemove wiring) lives in a
+  // dedicated realizer. It owns no identity/state authority; every input is
+  // supplied via read-only accessors. Click toggling stays container-delegated.
+  private readonly _optionRealizer = new OptionRealizer({
+    uniqueId: () => this._uniqueId,
+    optionRenderer: () => this._optionRenderer,
+    rendererHelpers: () => this._rendererHelpers,
+    normalizeCustom: (element, meta) => this._customOptions.normalizeElement(element, meta),
+    disabledBehavior: () => this._getDisabledOptionBehavior(),
+    isSelected: (index) => this._state.selectedIndices.has(index),
+    isActive: (index) => this._state.activeIndex === index,
+    classMap: () => this._classMap,
+    direction: () => this._config.direction ?? 'ltr',
+    classNames: () => this._config.styles.classNames,
+    showRemoveButton: () => this._config.selection.mode === 'multi' && Boolean(this._config.selection.showRemoveButton),
+    removeButtonIcon: () => this._config.selection.removeButtonIcon,
+    handleRemove: (index) => this._handleOptionRemove(index),
   });
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
@@ -6222,76 +6242,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     getLabel: (item: any) => string,
     targetContainer: Node = this._optionsContainer,
   ) {
-    const isSelected = this._state.selectedIndices.has(index);
-    const isDisabled = Boolean((item as any)?.disabled);
-    const disabledBehavior = this._getDisabledOptionBehavior();
-    const optionId = `${this._uniqueId}-option-${index}`;
-
-    if (this._optionRenderer) {
-      const rendered = this._optionRenderer(item, index, this._rendererHelpers);
-      // Ensure the returned element has the correct classes and listeners
-      const optionElement = this._normalizeCustomOptionElement(rendered, {
-        index,
-        value: getValue(item),
-        label: getLabel(item),
-        selected: isSelected,
-        active: this._state.activeIndex === index,
-        disabled: isDisabled,
-        disabledBehavior,
-        id: optionId,
-      });
-      optionElement.setAttribute('dir', this._config.direction ?? 'ltr');
-      targetContainer.appendChild(optionElement);
-      return;
-    }
-
-    const option = new SelectOption({
-      item,
-      index,
-      id: optionId,
-      selected: isSelected,
-      disabled: isDisabled,
-      disabledBehavior,
-      active: this._state.activeIndex === index,
-      getValue,
-      getLabel,
-      showRemoveButton: this._config.selection.mode === 'multi' && this._config.selection.showRemoveButton,
-      removeButtonIcon: this._config.selection.removeButtonIcon,
-      classMap: this.classMap,
-      className: this._config.styles?.classNames?.option,
-    });
-
-    decorateBuiltInOption(option, {
-      index,
-      value: getValue(item),
-      optionClassName: this._config.styles?.classNames?.option,
-      selectedOptionClassName: this._config.styles?.classNames?.selectedOption,
-      activeOptionClassName: this._config.styles?.classNames?.activeOption,
-      disabledOptionClassName: this._config.styles?.classNames?.disabledOption,
-      direction: this._config.direction ?? 'ltr',
-      selected: isSelected,
-      active: this._state.activeIndex === index,
-      disabled: isDisabled,
-    });
-
-    option.id = option.id || optionId;
-
-    // Do NOT bind a native click listener here for SelectOption elements.
-    // Like custom rendered options, they are fully handled by the `handleOptionEvent` delegator 
-    // on `this._optionsContainer` (line 1221).
-    // Adding this listener causes the double-click toggle bug since both fire on selection!
-    
-    option.addEventListener('optionRemove', (event: Event) => {
-      const detail = (event as CustomEvent).detail as { index?: number } | undefined;
-      const targetIndex = detail?.index ?? index;
-      this._handleOptionRemove(targetIndex);
-    });
-
-    targetContainer.appendChild(option);
-
-    if (option instanceof SelectOption) {
-      option.ensureRendered();
-    }
+    this._optionRealizer.renderSingle({ item, index, getValue, getLabel }, targetContainer);
   }
 
   /** Keep custom option active classes aligned with the engine, including previous class maps. */
