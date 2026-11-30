@@ -1,0 +1,34 @@
+W1-R13A — Public Compatibility Inventory (vs pinned bf173874)
+=============================================================
+Method: git diff of the public surface between bf1738746d1822897438a88ecd91fd3d67e1d222 and
+96ce472af6c07dcb9b783cfb0bdf311571390e0e, plus direct source comparison. A grep-based
+public-method extraction diff on enhanced-select.ts backs the runtime read.
+
+Public surface files compared (git diff --stat bf17387..96ce472):
+  packages/core/src/index.ts
+  packages/core/src/types.ts, packages/core/src/types/
+  packages/core/src/config/
+  packages/core/src/data-loading/public-types.ts, public-config.ts
+  => DIFF EMPTY: byte-identical to the pinned pre-recovery baseline.
+
+Source drift (git diff --name-status bf17387..96ce472 -- packages/core/src):
+  M  components/enhanced-select.ts        (1 modified file)
+  A  components/enhanced/*.ts (22)        (added internal controllers/modules)
+  A  platform/web/popup-presentation.ts   (1 added internal module)
+  => All drift is INTERNAL. No public-surface file changed.
+
+Item-by-item:
+  Public TypeScript declarations     IDENTICAL (types.ts / types/ unchanged)
+  Package exports (index.ts)         IDENTICAL (unchanged; enhanced/* NOT re-exported)
+  Observed attributes                IDENTICAL (['aria-label','aria-description','aria-busy','style','class','dir'])
+  Configuration defaults             IDENTICAL (config/ unchanged)
+  Public methods (27)                IDENTICAL (extracted-surface diff empty)
+  Events / callbacks                 IDENTICAL (emitted via unchanged public façade; contracts suite 73/6)
+  Custom-element registration        IDENTICAL (enhanced-select tag; no new public tags)
+  Data-loading protocols             IDENTICAL (data-loading public-types/public-config unchanged)
+
+Classification summary: All differences => IDENTICAL (internal relocation only).
+  - Intentional documented change: none at public surface.
+  - Potential compatibility regression: none identified at the declaration/export level.
+  - Unable to verify: none at declaration level. (Runtime parity is qualified separately in
+    R13B; declarations alone are not treated as runtime proof.)
