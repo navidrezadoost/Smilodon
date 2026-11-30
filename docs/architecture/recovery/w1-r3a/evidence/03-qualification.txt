@@ -1,0 +1,32 @@
+# W1-R3A — Qualification (Step 9)
+
+Compared against W1-R2 baseline (32185ad). Node v24.13.1 / npm 11.8.0.
+
+| Gate | Baseline (32185ad) | W1-R3A | Delta | Classification |
+|---|---|---|---|---|
+| ws:build:core | OK | OK | — | pass |
+| full workspace build | OK | OK | — | pass |
+| core unit (vitest) | 1125 pass / 1 skip (76 files) | 1149 pass / 1 skip (77 files) | +24 (new spec) | pass |
+| data-loading | 48 pass | 48 pass | 0 | pass |
+| contracts (post full-build) | 73 pass / 6 skip | 73 pass / 6 skip | 0 | pass |
+| full repo lint | 0 err / 6 warn | 0 err / 6 warn | 0 | pass |
+| root tsc --noEmit | 31 errors | 31 errors (none in changed files) | 0 | pass |
+| W1-R3A real-Chromium spec | (n/a new) | 9/9 | — | pass |
+| W1-R3A spec vs W1-R2 UMD | 9/9 | 9/9 | parity | pass |
+| W1-R2 style-mirroring spec | 3/3 | 3/3 | 0 | pass |
+| SSR import-safety (vitest.ssr) | 10/10 | 10/10 | 0 | pass |
+| selection projection perf (n10000/large) | 0.306 ms | 0.310 ms (fused) | ~1.01x | pass (see 04-performance) |
+| Playwright playground (vanilla-chromium basic-selection) | FAILS (env: component not rendering) | FAILS identically | — | pre-existing/environmental |
+| Playwright playground (angular-firefox) | partial fails | partial fails identically | — | pre-existing/environmental |
+| WebKit | binary missing | binary missing | — | environmental |
+
+## Failure classification
+- Playground e2e (vanilla-chromium/angular-firefox): ENVIRONMENT LIMITATION. Reproduced
+  on the unchanged W1-R2 worktree (`/tmp/smilodon-w1r2`) with the same spec — the playground
+  dev-server harness does not render the component in this sandbox. Not a W1-R3A regression.
+  Real-browser coverage is supplied by the self-contained UMD spec (9/9, parity on both bundles).
+- WebKit: ENVIRONMENT LIMITATION (pre-existing missing binary).
+- tsc: 31 pre-existing errors in test files; error set is identical to baseline and touches
+  no W1-R3A changed file.
+
+No assertions weakened, no diagnostics suppressed, no test-runner config weakened, no skips added.

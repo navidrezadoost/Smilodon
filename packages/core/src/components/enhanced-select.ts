@@ -52,6 +52,17 @@ import { computeAccessibilityEffects, deriveAccessibilityState } from '../engine
 import { applyAccessibilityEffects } from '../platform/web/accessibility-effects.js';
 import { SelectEngineBridge } from '../platform/web/select-engine-bridge.js';
 import { DefaultSelectEffectRunner } from '../platform/web/select-effect-runner.js';
+import {
+  SelectedRecordCache,
+  assertActiveProjection as assertActiveProjectionFn,
+  assertSelectionProjection as assertSelectionProjectionFn,
+  buildRetainedRecord,
+  projectActive,
+  projectedActiveKeySnapshot as projectedActiveKeySnapshotFn,
+  projectedSelectedKeysSnapshot as projectedSelectedKeysSnapshotFn,
+  resolveSelectedEntries,
+  type LegacySelectedEntry,
+} from './enhanced/selection-compatibility.js';
 import { SelectOption } from './select-option.js';
 import { DEFAULT_ENHANCED_SELECT_STYLES } from './enhanced/default-styles.js';
 import {
@@ -127,12 +138,6 @@ interface SelectState {
   lastNotifiedQuery: string | null;
   lastNotifiedResultCount: number;
   isExpanded: boolean;
-}
-
-interface LegacySelectedEntry {
-  key: SelectKey;
-  index: number;
-  item: unknown;
 }
 
 type SelectedLabelTooltipContent = {
@@ -363,8 +368,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _itemAdapter: ItemAdapter<unknown, SelectKey> = this._createEngineItemAdapter();
   private _itemRegistry: ItemRegistry<unknown, SelectKey> = createItemRegistry([], this._itemAdapter);
   // Engine selectedKeys owns identity. The registry resolves current records;
-  // this cache keeps the last known record available while a selected key is detached.
-  private _selectedRecordsByKey = new Map<SelectKey, ItemRecord<unknown, SelectKey>>();
+  // SelectedRecordCache (single owner) keeps the last known record available
+  // while a selected key is detached. Owned here, logic in selection-compatibility.
+  private _selectedRecordCache = new SelectedRecordCache();
   private _registryItemsRef: unknown[] = [];
   private _pageCache: PageCache = {};
   // One coordinator owns both acknowledged and legacy-adjacent lifecycle state;
@@ -1105,77 +1111,54 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _getSelectedEntries(): LegacySelectedEntry[] {
-    const entries: LegacySelectedEntry[] = [];
-    if (!this._state) return entries;
-    for (const key of this._engine.state.selectedKeys) {
-      const record = this._itemRegistry.keyToRecord.get(key) ?? this._selectedRecordsByKey.get(key);
-      if (record) entries.push({ key, index: record.index, item: record.item });
-    }
-    return entries;
+    if (!this._state) return [];
+    return resolveSelectedEntries(
+      this._engine.state.selectedKeys,
+      this._itemRegistry,
+      this._selectedRecordCache,
+    );
   }
 
   private _syncLegacySelectionFromEngine(): void {
-    const selectedIndices = new Set<number>();
-    const selectedItems = new Map<number, unknown>();
     const selectedKeys = this._engine.state.selectedKeys;
-
-    for (const key of [...this._selectedRecordsByKey.keys()]) {
-      if (!selectedKeys.has(key)) this._selectedRecordsByKey.delete(key);
-    }
-
-    for (const key of selectedKeys) {
-      const record = this._itemRegistry.keyToRecord.get(key);
-      if (record) this._selectedRecordsByKey.set(key, record);
-      if (!record) continue;
-      selectedIndices.add(record.index);
-      selectedItems.set(record.index, record.item);
-    }
-
-    this._state.selectedIndices = selectedIndices;
-    this._state.selectedItems = selectedItems;
+    // Prune/refresh the retained cache and project legacy indices/items in a
+    // single pass over selectedKeys (parity with the pre-extraction loop count).
+    const projection = this._selectedRecordCache.reconcileAndProject(selectedKeys, this._itemRegistry);
+    this._state.selectedIndices = projection.selectedIndices;
+    this._state.selectedItems = projection.selectedItems;
   }
 
   private _projectedSelectedKeysSnapshot(): Set<SelectKey> {
-    return new Set([...this._state.selectedIndices]
-      .map((index) => this._itemRegistry.indexToKey.get(index))
-      .filter((key): key is SelectKey => key !== undefined));
+    return projectedSelectedKeysSnapshotFn(this._state.selectedIndices, this._itemRegistry);
   }
 
   private _assertSelectionProjection(context: string): void {
     if (!this._isPhase2DevRuntime()) return;
-    const legacyKeys = this._projectedSelectedKeysSnapshot();
-    const engineKeys = this._engine.state.selectedKeys;
-    if (
-      this._state.selectedItems.size !== this._state.selectedIndices.size
-      || [...this._state.selectedIndices].some((index) => !this._state.selectedItems.has(index))
-      || [...engineKeys].some((key) => this._itemRegistry.keyToRecord.has(key) && !legacyKeys.has(key))
-      || [...legacyKeys].some((key) => !engineKeys.has(key))
-    ) {
-      throw new Error(`[Smilodon Phase2] Selection projection failed in ${context}: compatibility=${JSON.stringify([...legacyKeys])}, engine=${JSON.stringify([...engineKeys])}`);
-    }
+    assertSelectionProjectionFn(
+      { selectedIndices: this._state.selectedIndices, selectedItems: this._state.selectedItems },
+      this._engine.state.selectedKeys,
+      this._itemRegistry,
+      context,
+    );
   }
 
   private _projectedActiveKeySnapshot(): SelectKey | null {
-    return this._state.activeIndex < 0
-      ? null
-      : this._itemRegistry.indexToKey.get(this._state.activeIndex) ?? null;
+    return projectedActiveKeySnapshotFn(this._state.activeIndex, this._itemRegistry);
   }
 
   private _syncLegacyActiveFromEngine(): void {
-    const activeKey = this._engine.state.activeKey;
-    this._state.activeIndex = activeKey === null
-      ? -1
-      : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
+    this._state.activeIndex = projectActive(this._engine.state.activeKey, this._itemRegistry).activeIndex;
     this._syncLegacyActiveAria();
   }
 
   private _assertActiveProjection(context: string): void {
     if (!this._isPhase2DevRuntime()) return;
-    const legacyKey = this._projectedActiveKeySnapshot();
-    const engineKey = this._engine.state.activeKey;
-    if (legacyKey !== engineKey && !Object.is(legacyKey, engineKey)) {
-      throw new Error(`[Smilodon Phase2] Active projection failed in ${context}: compatibility=${String(legacyKey)}, engine=${String(engineKey)}`);
-    }
+    assertActiveProjectionFn(
+      { activeIndex: this._state.activeIndex },
+      this._engine.state.activeKey,
+      this._itemRegistry,
+      context,
+    );
   }
 
   private _dispatchActiveKey(key: SelectKey | null, reason: ActiveReason, context: string): void {
@@ -1219,18 +1202,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   private _requestSelectionReplacement(entries: readonly LegacySelectedEntry[], reason: SelectionReason, context: string): void {
     for (const entry of entries) {
-      const record = this._itemRegistry.keyToRecord.get(entry.key) ?? this._selectedRecordsByKey.get(entry.key);
-      this._selectedRecordsByKey.set(entry.key, record ?? {
-        key: entry.key,
-        item: entry.item,
-        index: entry.index,
-        label: this._getItemLabel(entry.item),
-        value: this._getItemValue(entry.item),
-        disabled: Boolean((entry.item as { disabled?: boolean } | null)?.disabled),
-        groupKey: (entry.item as { group?: unknown } | null)?.group == null
-          ? null
-          : String((entry.item as { group?: unknown }).group),
-      });
+      const record = this._itemRegistry.keyToRecord.get(entry.key)
+        ?? this._selectedRecordCache.resolve(entry.key, this._itemRegistry)
+        ?? buildRetainedRecord(entry, this._getItemLabel(entry.item), this._getItemValue(entry.item));
+      this._selectedRecordCache.retain(entry.key, record);
     }
     this._dispatchSelection({ type: 'REPLACE_SELECTION_REQUEST', keys: entries.map(({ key }) => key), reason }, context);
   }

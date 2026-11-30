@@ -1,0 +1,196 @@
+{
+  "methodology": {
+    "bundle_baseline": "W1-R2 UMD (commit 32185ad) /tmp/smilodon-w1r2/packages/core/dist/index.umd.min.js",
+    "bundle_after": "W1-R3A UMD (fused) /tmp/smilodon-w1r3a/packages/core/dist/index.umd.min.js",
+    "browser": "Chromium (Playwright)",
+    "runs_per_variant": 8,
+    "inner_reps_per_sample": 200,
+    "samples_per_run": 9,
+    "operation": "_syncLegacySelectionFromEngine (projection) and _getSelectedEntries (entry resolution); selection installed via public setSelectedValues; per-call ms = sample/INNER; value = median of per-run medians"
+  },
+  "cells": {
+    "n100/small/projectionMs": {
+      "selected": 2,
+      "base": {
+        "median": 0.0005,
+        "min": 0.0005,
+        "max": 0.0005
+      },
+      "after": {
+        "median": 0.0005,
+        "min": 0.0005,
+        "max": 0.0005
+      }
+    },
+    "n100/small/entriesMs": {
+      "selected": 2,
+      "base": {
+        "median": 0,
+        "min": 0,
+        "max": 0.0005
+      },
+      "after": {
+        "median": 0,
+        "min": 0,
+        "max": 0.0005
+      }
+    },
+    "n100/large/projectionMs": {
+      "selected": 50,
+      "base": {
+        "median": 0.00275,
+        "min": 0.0025,
+        "max": 0.004
+      },
+      "after": {
+        "median": 0.0025,
+        "min": 0.0025,
+        "max": 0.003
+      }
+    },
+    "n100/large/entriesMs": {
+      "selected": 50,
+      "base": {
+        "median": 0.001,
+        "min": 0.0005,
+        "max": 0.0015
+      },
+      "after": {
+        "median": 0.001,
+        "min": 0.0005,
+        "max": 0.001
+      }
+    },
+    "n1000/small/projectionMs": {
+      "selected": 2,
+      "base": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "after": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "n1000/small/entriesMs": {
+      "selected": 2,
+      "base": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "after": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "n1000/large/projectionMs": {
+      "selected": 500,
+      "base": {
+        "median": 0.0195,
+        "min": 0.019,
+        "max": 0.0245
+      },
+      "after": {
+        "median": 0.0195,
+        "min": 0.0185,
+        "max": 0.0205
+      }
+    },
+    "n1000/large/entriesMs": {
+      "selected": 500,
+      "base": {
+        "median": 0.0045,
+        "min": 0.0045,
+        "max": 0.005
+      },
+      "after": {
+        "median": 0.0045,
+        "min": 0.0045,
+        "max": 0.005
+      }
+    },
+    "n10000/small/projectionMs": {
+      "selected": 2,
+      "base": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "after": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "n10000/small/entriesMs": {
+      "selected": 2,
+      "base": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "after": {
+        "median": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "n10000/large/projectionMs": {
+      "selected": 5000,
+      "base": {
+        "median": 0.30625,
+        "min": 0.2795,
+        "max": 0.325
+      },
+      "after": {
+        "median": 0.30975,
+        "min": 0.294,
+        "max": 0.3265
+      }
+    },
+    "n10000/large/entriesMs": {
+      "selected": 5000,
+      "base": {
+        "median": 0.06125,
+        "min": 0.0535,
+        "max": 0.065
+      },
+      "after": {
+        "median": 0.05625,
+        "min": 0.052,
+        "max": 0.063
+      }
+    },
+    "e2e/n100": {
+      "selected": 50,
+      "base": {
+        "median": 5.45,
+        "min": 4.9,
+        "max": 5.8
+      },
+      "after": {
+        "median": 5.05,
+        "min": 4.9,
+        "max": 5.3
+      }
+    },
+    "e2e/n1000": {
+      "selected": 500,
+      "base": {
+        "median": 33.55,
+        "min": 30.2,
+        "max": 35.2
+      },
+      "after": {
+        "median": 31.6,
+        "min": 29.3,
+        "max": 32.4
+      }
+    }
+  },
+  "consistency_all_runs_engineKeys_legacyCount_entryCount_eq_selected": true
+}
