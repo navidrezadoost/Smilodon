@@ -18,7 +18,7 @@ describe('Dropdown exit animation lifecycle', () => {
     ]);
     dropdown = select.shadowRoot!.querySelector<HTMLElement>('.select-dropdown')!;
     // jsdom has no native CSS animation timeline; control duration explicitly.
-    vi.spyOn(select as any, '_getDropdownExitDurationMs').mockReturnValue(180);
+    vi.spyOn((select as any)._popupPresentation, 'getExitDurationMs').mockReturnValue(180);
   });
 
   afterEach(() => {
@@ -72,7 +72,7 @@ describe('Dropdown exit animation lifecycle', () => {
   });
 
   it('hides immediately if the configured animation has zero duration', () => {
-    vi.spyOn(select as any, '_getDropdownExitDurationMs').mockReturnValue(0);
+    vi.spyOn((select as any)._popupPresentation, 'getExitDurationMs').mockReturnValue(0);
     select.open();
     select.close();
     expect(dropdown.style.display).toBe('none');
@@ -89,7 +89,7 @@ describe('Dropdown exit animation lifecycle', () => {
   });
 
   it('finishes when animationend is not delivered', async () => {
-    vi.spyOn(select as any, '_getDropdownExitDurationMs').mockReturnValue(10);
+    vi.spyOn((select as any)._popupPresentation, 'getExitDurationMs').mockReturnValue(10);
     select.open();
     select.close();
     expect(dropdown.style.display).toBe('block');
