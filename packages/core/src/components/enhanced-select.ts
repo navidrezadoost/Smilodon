@@ -111,6 +111,7 @@ import {
 } from './enhanced/custom-option-realizer.js';
 import { OptionRealizer } from './enhanced/option-realizer.js';
 import { ConnectionLifecycleCoordinator } from './enhanced/connection-lifecycle.js';
+import { InteractiveEventBinding, type EventBinding } from './enhanced/interactive-event-binding.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -560,6 +561,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _asyncGeneration = 0;
   private _lifecycleTimers = new Set<number>();
   private _lifecycleRafs = new Set<number>();
+  // W1-R9B: interactive event listener lifetime (delegated/control handlers on
+  // the stable control elements) is owned by a dedicated coordinator. Handler
+  // logic stays in the component; this owner holds only acquisition/release.
+  private readonly _interactiveEvents = new InteractiveEventBinding();
   private _keyboardActiveChangeGeneration = 0;
   /** Invalidates selected-option positioning scheduled by an earlier opening. */
   private _openSelectedScrollGeneration = 0;
@@ -748,7 +753,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       popup: this._dropdown,
       isSemanticallyClosed: () => !this._state.isOpen,
     });
-    this._attachEventListeners();
+    // W1-R9B: interactive listeners are (re)acquired on connect, not at
+    // construction, so their lifetime is symmetric with disconnect.
     this._initializeObservers();
     this._syncComboboxAccessibility();
     this._syncListboxAccessibility();
@@ -765,6 +771,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._runEngineEffects(this._engine.dispatch({ type: 'DISABLED_CHANGED', disabled: !this._config.enabled }));
     this._observeSelectedLabelTooltipTargets();
     this._connectionLifecycle.attach();
+    // W1-R9B: acquire interactive listeners on every connect (bind is idempotent).
+    this._attachEventListeners();
 
     // WORKAROUND: Force display style on host element for Angular compatibility
     // Angular's rendering seems to not apply :host styles correctly in some cases
@@ -871,10 +879,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (this._searchTimeout) clearTimeout(this._searchTimeout);
     this._endMultiScrollDrag();
     
-    // Cleanup arrow click listener
-    if (this._boundArrowClick && this._arrowContainer) {
-      this._arrowContainer.removeEventListener('click', this._boundArrowClick);
-    }
+    // W1-R9B: release ALL interactive listeners (delegated/control handlers),
+    // not just the arrow click, so a detached element keeps no live handler.
+    this._interactiveEvents.unbind();
 
     this._renderScheduler.reset();
 
@@ -2126,17 +2133,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _attachEventListeners(): void {
-    this._shadow.addEventListener('pointerover', (event) => this._handleSelectedLabelPointerOver(event as PointerEvent));
-    this._shadow.addEventListener('pointerout', (event) => this._handleSelectedLabelPointerOut(event as PointerEvent));
-    this._shadow.addEventListener('focusin', (event) => this._handleSelectedLabelFocusIn(event as FocusEvent));
-    this._shadow.addEventListener('focusout', (event) => this._handleSelectedLabelFocusOut(event as FocusEvent));
-    this._shadow.addEventListener('keydown', (event) => {
+    // W1-R9B: the interactive listeners are declared here as descriptors and
+    // their acquisition/release is owned by `_interactiveEvents`. Handler logic
+    // stays in this component; the owner only holds the listener lifetime.
+    const bindings: EventBinding[] = [];
+
+    const shadow = this._shadow;
+    bindings.push({ target: shadow, type: 'pointerover', listener: (event) => this._handleSelectedLabelPointerOver(event as PointerEvent) });
+    bindings.push({ target: shadow, type: 'pointerout', listener: (event) => this._handleSelectedLabelPointerOut(event as PointerEvent) });
+    bindings.push({ target: shadow, type: 'focusin', listener: (event) => this._handleSelectedLabelFocusIn(event as FocusEvent) });
+    bindings.push({ target: shadow, type: 'focusout', listener: (event) => this._handleSelectedLabelFocusOut(event as FocusEvent) });
+    bindings.push({ target: shadow, type: 'keydown', listener: (event) => {
       const keyboardEvent = event as KeyboardEvent;
       if (keyboardEvent.key !== 'Escape' || this._selectedLabelTooltip.hidden) return;
       keyboardEvent.preventDefault();
       keyboardEvent.stopPropagation();
       this._dismissSelectedLabelTooltip();
-    });
+    } });
     // Arrow click handler
     if (this._arrowContainer) {
       this._boundArrowClick = (e: Event) => {
@@ -2152,26 +2165,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           this._handleOpen('pointer');
         }
       };
-      this._arrowContainer.addEventListener('click', this._boundArrowClick);
+      bindings.push({ target: this._arrowContainer, type: 'click', listener: this._boundArrowClick });
     }
 
     if (this._clearControl) {
-      this._clearControl.addEventListener('pointerdown', (e) => {
+      const clearControl = this._clearControl;
+      bindings.push({ target: clearControl, type: 'pointerdown', listener: (e) => {
         e.stopPropagation();
         e.preventDefault();
-      });
+      } });
 
-      this._clearControl.addEventListener('click', (e) => {
+      bindings.push({ target: clearControl, type: 'click', listener: (e) => {
         e.stopPropagation();
         e.preventDefault();
         this._handleClearControlClick();
-      });
+      } });
     }
 
     // Input container click - focus input and open dropdown
     // Prevent the original pointer event from bubbling/causing default focus behavior
     // which can interfere with option click handling when opening the dropdown
-    this._inputContainer.addEventListener('pointerdown', (e) => {
+    bindings.push({ target: this._inputContainer, type: 'pointerdown', listener: (e: PointerEvent) => {
       // Prevent propagation to document click listener but do NOT preventDefault.
       // Allow default so browser events (click) on newly opened options still fire.
       // e.stopPropagation(); // BUG: By stopping propagation here, the document click listener doesn't see it, which is fine for not closing it. But be very careful.
@@ -2232,9 +2246,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           // Some browsers may throw if element is not yet "connected"; ignore
         }
       }
-    });
+    } });
 
-    this._inputContainer.addEventListener('click', (e) => {
+    bindings.push({ target: this._inputContainer, type: 'click', listener: (e: MouseEvent) => {
       const isHorizontalMultiMode = this._config.selection.mode === 'multi'
         && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal';
 
@@ -2264,21 +2278,21 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
 
       this._applyFocusIntent('input', 'input-container-activation');
-    });
+    } });
 
-    this._inputContent.addEventListener('pointermove', (e) => {
+    bindings.push({ target: this._inputContent, type: 'pointermove', listener: (e: PointerEvent) => {
       this._updateMultiScrollDrag(e);
-    });
+    } });
 
-    this._inputContent.addEventListener('pointerup', (e) => {
+    bindings.push({ target: this._inputContent, type: 'pointerup', listener: (e: PointerEvent) => {
       this._endMultiScrollDrag(e.pointerId);
-    });
+    } });
 
-    this._inputContent.addEventListener('pointercancel', (e) => {
+    bindings.push({ target: this._inputContent, type: 'pointercancel', listener: (e: PointerEvent) => {
       this._endMultiScrollDrag(e.pointerId);
-    });
+    } });
 
-    this._inputContent.addEventListener('wheel', (e) => {
+    bindings.push({ target: this._inputContent, type: 'wheel', options: { passive: false }, listener: (e: WheelEvent) => {
       if (
         this._config.selection.mode === 'multi'
         && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal'
@@ -2289,25 +2303,25 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         }
         e.preventDefault();
       }
-    }, { passive: false });
+    } });
     
     // Input container click - prevent event from reaching document listener
-    this._container.addEventListener('click', (e) => {
+    bindings.push({ target: this._container, type: 'click', listener: (e) => {
       e.stopPropagation();
-    });
+    } });
     
     // Input focus/blur
-    this._input.addEventListener('focus', () => {
+    bindings.push({ target: this._input, type: 'focus', listener: () => {
       this._runEngineEffects(this._engine.dispatch({ type: 'FOCUS_GAINED' }));
       this._handleOpen();
-    });
+    } });
     // When the input loses focus we normally close the dropdown, but
     // clicking an option will blur the input before the option's click
     // handler executes. To avoid the blur timer closing the dropdown
     // prematurely we use a short-lived flag that is set whenever we start
     // interacting with the options container. The close callback checks this
     // flag and skips closing if the user is about to click an option.
-    this._input.addEventListener('blur', (e) => {
+    bindings.push({ target: this._input, type: 'blur', listener: (e) => {
       this._runEngineEffects(this._engine.dispatch({ type: 'FOCUS_LOST' }));
       const related = (e as FocusEvent).relatedTarget as Node | null;
       if (related && (this._shadow.contains(related) || this._container.contains(related))) {
@@ -2328,17 +2342,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
         this._handleClose('blur');
       }, 150);
-    });
+    } });
     
     // Input search
-    this._input.addEventListener('input', (e) => {
+    bindings.push({ target: this._input, type: 'input', listener: (e) => {
       if (!this._config.searchable) return;
       const query = (e.target as HTMLInputElement).value;
       if (this._selectedLabelTooltipDismissedTrigger === this._input) {
         this._selectedLabelTooltipDismissedTrigger = null;
       }
       this._handleSearch(query);
-    });
+    } });
 
     const findOptionElement = (event: Event): Element | null => {
       const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
@@ -2363,7 +2377,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
     // Keep the input focused when a blocked disabled option is pressed. This
     // prevents the delayed blur-close path from racing the delegated click.
-    this._optionsContainer.addEventListener('pointerdown', (event) => {
+    bindings.push({ target: this._optionsContainer, type: 'pointerdown', listener: (event) => {
       this._suppressBlurClose = true;
       this._setLifecycleTimeout(() => {
         this._suppressBlurClose = false;
@@ -2375,7 +2389,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (!resolved || !resolved.record.disabled) return;
       if (this._getDisabledOptionBehavior().selectable) return;
       event.preventDefault();
-    });
+    } });
 
     // Delegated click listener for improved event handling (robust across shadow DOM)
     const handleOptionEvent = (e: MouseEvent | PointerEvent) => {
@@ -2395,11 +2409,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       });
     };
 
-    this._optionsContainer.addEventListener('click', handleOptionEvent);
+    bindings.push({ target: this._optionsContainer, type: 'click', listener: handleOptionEvent });
     
     // Keyboard navigation
-    this._input.addEventListener('keydown', (e) => this._handleKeydown(e));
-    
+    bindings.push({ target: this._input, type: 'keydown', listener: (e: KeyboardEvent) => this._handleKeydown(e) });
+
+    this._interactiveEvents.bind(bindings);
   }
 
   private _initializeObservers(): void {
