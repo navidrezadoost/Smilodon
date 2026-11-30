@@ -81,7 +81,7 @@ import {
   resolveVisualRange,
   type VisualNavigationModel,
 } from '../utils/visual-navigation.js';
-import { Virtualizer, type VirtualizerScrollResult } from '../utils/virtualizer.js';
+import { GuardedVirtualizationController } from './enhanced/guarded-virtualization.js';
 import { resolveSelectedTargetKey } from '../utils/selected-target-resolver.js';
 import {
   buildGroupedSource,
@@ -342,24 +342,47 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _closedOptionsViewportAnchor: OptionsViewportAnchor | null = null;
   private _openOptionsViewportAnchor: OptionsViewportAnchor | null = null;
   private _emptyStateContext: EmptyStateContext | null = null;
-  // Null keeps the public/default renderer on its legacy full path. This
-  // private state is only used by guarded virtualization integration.
-  private _guardedVirtualWindow: { startIndex: number; endIndex: number } | null = null;
-  private _guardedVirtualizer: Virtualizer | null = null;
-  private _guardedVirtualizationRequested = false;
-  private _guardedVirtualizerKeys: SelectKey[] = [];
-  private _guardedMeasurementQuery: string | null = null;
-  private _guardedOptionResizeObserver: ResizeObserver | null = null;
-  private _guardedObservedOptions = new Set<HTMLElement>();
-  private _guardedObserverSeenOptions = new WeakSet<HTMLElement>();
-  private _guardedOptionMeasurements = new WeakMap<HTMLElement, { key: SelectKey; index: number; generation: number }>();
-  private _guardedMeasurementGeneration = 0;
-  private _guardedVirtualScrollTop = 0;
-  private _guardedVirtualViewportHeight = 0;
-  private _guardedVirtualOverscan = 0;
-  private _guardedVirtualWindowRafId: number | null = null;
-  private _guardedScrollListenerAttached = false;
-  private _onGuardedVirtualScroll = (): void => this._scheduleGuardedVirtualWindowUpdate();
+  // Guarded virtualization is private and disabled by default. The public/
+  // default renderer stays on its legacy full path; this controller is only
+  // used through a private test activation seam. One explicit lifecycle owner
+  // (instance, scroll listener, ResizeObserver, generations, RAF, spacers,
+  // cleanup) — see GuardedVirtualizationController.
+  private _guarded = new GuardedVirtualizationController({
+    getOptionsContainer: () => this._optionsContainer,
+    getFilteredKeys: () => this._renderPlan.filteredKeys,
+    getFilteredIndex: (key) => this._renderPlan.filteredIndexByKey.get(key),
+    getIndexToKey: () => this._itemRegistry.indexToKey,
+    getEstimatedItemHeight: () => this._config.estimatedItemHeight,
+    requestFrame: (callback) => this._requestLifecycleFrame(callback),
+    cancelFrame: (id) => {
+      cancelAnimationFrame(id);
+      this._lifecycleRafs.delete(id);
+    },
+    onRequestRender: () => this._renderOptions(),
+    onGuardedScroll: () => this._scheduleGuardedVirtualWindowUpdate(),
+  });
+
+  // Compatibility accessors for the established private lifecycle test contract.
+  // State is single-owned by `_guarded`; these expose it under the historical
+  // private field names without duplicating storage.
+  private get _guardedVirtualizer(): ReturnType<GuardedVirtualizationController['ensureVirtualizer']> | null {
+    return this._guarded.virtualizerInstance;
+  }
+  private set _guardedVirtualizer(value: ReturnType<GuardedVirtualizationController['ensureVirtualizer']> | null) {
+    this._guarded.setVirtualizerForTest(value);
+  }
+  private get _guardedVirtualWindow(): { startIndex: number; endIndex: number } | null {
+    return this._guarded.currentWindow;
+  }
+  private get _guardedVirtualWindowRafId(): number | null {
+    return this._guarded.currentWindowRafId;
+  }
+  private get _guardedOptionResizeObserver(): ResizeObserver | null {
+    return this._guarded.currentOptionResizeObserver;
+  }
+  private get _guardedScrollListenerAttached(): boolean {
+    return this._guarded.isScrollListenerAttached;
+  }
   private _effectRunner = new DefaultSelectEffectRunner();
   private _itemAdapter: ItemAdapter<unknown, SelectKey> = this._createEngineItemAdapter();
   private _itemRegistry: ItemRegistry<unknown, SelectKey> = createItemRegistry([], this._itemAdapter);
@@ -3118,15 +3141,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
     }
 
-    if (this._guardedVirtualizer && order.length > 0
-      && typeof this._guardedVirtualizer.computeWindow === 'function') {
+    const anchorVirtualizer = this._guarded.virtualizerInstance;
+    if (anchorVirtualizer && order.length > 0
+      && typeof anchorVirtualizer.computeWindow === 'function') {
       const viewportHeight = this._resolveGuardedViewportHeight();
-      const index = this._guardedVirtualizer.computeWindow(scrollTop, viewportHeight).startIndex;
+      const index = anchorVirtualizer.computeWindow(scrollTop, viewportHeight).startIndex;
       const key = order[index] ?? null;
       if (key !== null) {
         return {
           key,
-          offset: this._guardedVirtualizer.cumulativeOffset(index) - scrollTop,
+          offset: anchorVirtualizer.cumulativeOffset(index) - scrollTop,
           scrollTop,
           order,
         };
@@ -3162,17 +3186,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         const optionTop = option?.getBoundingClientRect().top;
         if (option && option.getBoundingClientRect().height > 0 && Number.isFinite(optionTop)) {
           targetScrollTop = scroller.scrollTop + optionTop! - viewportTop - anchor.offset;
-        } else if (this._guardedVirtualizer) {
-          targetScrollTop = this._guardedVirtualizer.cumulativeOffset(displayIndex) - anchor.offset;
+        } else if (this._guarded.virtualizerInstance) {
+          targetScrollTop = this._guarded.virtualizerInstance.cumulativeOffset(displayIndex) - anchor.offset;
         }
       }
     }
 
     if (targetScrollTop === null) targetScrollTop = anchor.scrollTop;
     let maxScrollTop = Number.POSITIVE_INFINITY;
-    if (this._guardedVirtualizer) {
+    if (this._guarded.virtualizerInstance) {
       maxScrollTop = Math.max(0,
-        this._guardedVirtualizer.cumulativeOffset(nextOrder.length) - viewportHeight);
+        this._guarded.virtualizerInstance.cumulativeOffset(nextOrder.length) - viewportHeight);
     } else if (scroller.scrollHeight > 0 && scroller.clientHeight > 0) {
       maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     }
@@ -3182,7 +3206,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // The coordinator owns this single restoration write. The virtualizer may
     // update its mounted window in response, but it must not issue a second
     // physical positioning correction for this transaction.
-    this._guardedVirtualScrollTop = targetScrollTop;
+    this._guarded.setScrollTop(targetScrollTop);
     scroller.scrollTop = targetScrollTop;
   }
 
@@ -3773,7 +3797,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._ensureRegistryCurrent();
     const record = this._getRecordByIndex(index);
     let option = this._getOptionElementByIndex(index);
-    if (!option && record && this._guardedVirtualizer) {
+    if (!option && record && this._guarded.hasVirtualizer) {
       this._materializeGuardedVirtualKey(record.key);
       option = this._getOptionElementByIndex(index);
     }
@@ -3839,7 +3863,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _getSelectableOptionIndices(): number[] {
-    if (this._guardedVirtualizer) {
+    if (this._guarded.hasVirtualizer) {
       return this._renderPlan.filteredKeys.flatMap((key) => {
         const record = this._itemRegistry.keyToRecord.get(key);
         return record && !record.disabled ? [record.index] : [];
@@ -4606,7 +4630,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // Resolve against the current eligible render plan first. A selected key
     // outside the filtered projection must never trigger materialization.
     let option = this._getOptionElementByIndex(targetIndex);
-    if (!option && this._guardedVirtualizer) {
+    if (!option && this._guarded.hasVirtualizer) {
       this._materializeGuardedVirtualKey(targetKey);
       option = this._getOptionElementByIndex(targetIndex);
     }
@@ -5858,172 +5882,47 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _createVirtualRenderPlan(startIndex: number, endIndex: number): EnhancedSelectRenderPlan {
     return buildVirtualRenderPlan(this._renderPlan, startIndex, endIndex, this._itemRegistry.keyToIndex);
   }
-  private _ensureGuardedVirtualizer(filteredKeys: readonly SelectKey[]): Virtualizer {
-    const keysChanged = this._guardedVirtualizer !== null && (
-      filteredKeys.length !== this._guardedVirtualizerKeys.length
-      || filteredKeys.some((key, index) => !Object.is(key, this._guardedVirtualizerKeys[index]))
-    );
-    if (keysChanged) this._destroyGuardedVirtualizer(true);
-
-    if (!this._guardedVirtualizer) {
-      // The controller only calculates ranges and scroll intents. Give it a
-      // detached container so its internal styling never touches rendered UI.
-      this._guardedVirtualizer = new Virtualizer(
-        document.createElement('div'),
-        filteredKeys.length,
-        (index) => this._renderPlan.filteredKeys[index],
-        {
-          estimatedItemHeight: this._resolveGuardedEstimatedItemHeight(),
-          buffer: 0,
-          measurementThreshold: 0,
-        },
-      );
-      this._guardedVirtualScrollTop = this._optionsContainer.scrollTop;
-      this._guardedVirtualViewportHeight = this._resolveGuardedViewportHeight();
-      this._optionsContainer.addEventListener('scroll', this._onGuardedVirtualScroll, { passive: true });
-      this._guardedScrollListenerAttached = true;
-    }
-
-    this._guardedVirtualizerKeys = [...filteredKeys];
-    return this._guardedVirtualizer;
+  private _ensureGuardedVirtualizer(_filteredKeys: readonly SelectKey[]): ReturnType<GuardedVirtualizationController['ensureVirtualizer']> {
+    return this._guarded.ensureVirtualizer();
   }
 
   private _resolveGuardedEstimatedItemHeight(): number {
-    const configuredHeight = this._config.estimatedItemHeight;
-    if (typeof configuredHeight === 'number' && Number.isFinite(configuredHeight) && configuredHeight > 0) {
-      return configuredHeight;
-    }
-
-    const renderedOption = this._optionsContainer.querySelector<HTMLElement>('[part="option"]');
-    const measuredHeight = renderedOption?.getBoundingClientRect().height || renderedOption?.offsetHeight;
-    if (typeof measuredHeight === 'number' && Number.isFinite(measuredHeight) && measuredHeight > 0) {
-      return measuredHeight;
-    }
-
-    return 48;
+    return this._guarded.resolveEstimatedItemHeight();
   }
 
   private _resolveGuardedViewportHeight(): number {
-    const candidates = [
-      this._optionsContainer.clientHeight,
-      this._optionsContainer.getBoundingClientRect().height,
-    ];
-    return candidates.find((height) => Number.isFinite(height) && height > 0) ?? 0;
+    return this._guarded.resolveViewportHeight();
   }
 
   private _clampGuardedScrollPosition(itemCount: number, viewportHeight: number): number {
-    if (!this._guardedVirtualizer) return 0;
-
-    const totalHeight = this._guardedVirtualizer.cumulativeOffset(itemCount);
-    const maxScrollTop = Math.max(0, totalHeight - viewportHeight);
-    const scrollTop = Math.min(Math.max(0, this._guardedVirtualScrollTop), maxScrollTop);
-    this._guardedVirtualScrollTop = scrollTop;
-    if (this._optionsContainer.scrollTop !== scrollTop) {
-      this._optionsContainer.scrollTop = scrollTop;
-    }
-    return scrollTop;
-  }
-
-  private _createGuardedSpacer(position: 'top' | 'bottom', height: number): HTMLElement {
-    const spacer = document.createElement('div');
-    spacer.setAttribute('data-virtual-spacer', position);
-    spacer.setAttribute('aria-hidden', 'true');
-    spacer.setAttribute('role', 'presentation');
-    spacer.style.height = `${Number.isFinite(height) ? Math.max(0, height) : 0}px`;
-    spacer.style.minHeight = '0';
-    spacer.style.flex = '0 0 auto';
-    spacer.style.pointerEvents = 'none';
-    return spacer;
+    return this._guarded.clampScrollPosition(itemCount, viewportHeight);
   }
 
   private _appendGuardedTopSpacer(): void {
-    const virtualizer = this._guardedVirtualizer;
-    const window = this._guardedVirtualWindow;
-    if (!virtualizer || !window) return;
-
-    this._optionsContainer.appendChild(
-      this._createGuardedSpacer('top', virtualizer.cumulativeOffset(window.startIndex)),
-    );
+    this._guarded.appendTopSpacer();
   }
 
   private _appendGuardedBottomSpacer(): void {
-    const virtualizer = this._guardedVirtualizer;
-    const window = this._guardedVirtualWindow;
-    if (!virtualizer || !window) return;
-
-    const totalHeight = virtualizer.cumulativeOffset(this._renderPlan.filteredKeys.length);
-    const endOffset = virtualizer.cumulativeOffset(window.endIndex);
-    this._optionsContainer.appendChild(
-      this._createGuardedSpacer('bottom', Math.max(0, totalHeight - endOffset)),
-    );
-  }
-
-  private _resolveGuardedOverscan(): number {
-    return 2;
+    this._guarded.appendBottomSpacer();
   }
 
   private _applyGuardedWindowUpdate(
     update: { window: { startIndex: number; endIndex: number; windowSize: number }; scrollTop: number; viewportHeight: number },
     overscan = 0,
   ): boolean {
-    if (!this._guardedVirtualizer) return false;
-
-    this._guardedVirtualScrollTop = update.scrollTop;
-    this._guardedVirtualViewportHeight = update.viewportHeight;
-    const itemCount = this._renderPlan.filteredKeys.length;
-    const nextWindow = {
-      startIndex: Math.max(0, update.window.startIndex - overscan),
-      endIndex: Math.min(itemCount, update.window.endIndex + 1 + overscan),
-    };
-    const changed = this._guardedVirtualWindow?.startIndex !== nextWindow.startIndex
-      || this._guardedVirtualWindow?.endIndex !== nextWindow.endIndex;
-    this._guardedVirtualWindow = nextWindow;
-    return changed;
+    return this._guarded.applyWindowUpdate(update, overscan);
   }
 
   private _scheduleGuardedVirtualWindowUpdate(): void {
-    if (!this._guardedVirtualizer || this._guardedVirtualWindowRafId !== null) return;
-
-    this._guardedVirtualWindowRafId = this._requestLifecycleFrame(() => {
-      this._guardedVirtualWindowRafId = null;
-      const virtualizer = this._guardedVirtualizer;
-      if (!virtualizer) return;
-
-      const update = virtualizer.updateWindow(
-        this._optionsContainer.scrollTop,
-        this._resolveGuardedViewportHeight(),
-      );
-      this._guardedVirtualOverscan = this._resolveGuardedOverscan();
-      if (update && this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan)) {
-        this._renderOptions();
-      }
-    });
+    this._guarded.scheduleWindowUpdate();
   }
 
   private _cancelGuardedVirtualWindowUpdate(): void {
-    if (this._guardedVirtualWindowRafId === null) return;
-    cancelAnimationFrame(this._guardedVirtualWindowRafId);
-    this._lifecycleRafs.delete(this._guardedVirtualWindowRafId);
-    this._guardedVirtualWindowRafId = null;
+    this._guarded.cancelWindowUpdate();
   }
 
-  private _applyGuardedScrollResult(result: VirtualizerScrollResult | null): boolean {
-    if (!result || !this._guardedVirtualizer) return false;
-
-    this._guardedVirtualScrollTop = result.scrollTop;
-    this._optionsContainer.scrollTop = result.scrollTop;
-    const update = this._guardedVirtualizer.updateWindow(
-      this._guardedVirtualScrollTop,
-      this._guardedVirtualViewportHeight,
-    );
-    if (!update) return false;
-
-    this._guardedVirtualWindow = {
-      startIndex: update.window.startIndex,
-      endIndex: update.window.endIndex + 1,
-    };
-    this._guardedVirtualOverscan = 0;
-    return true;
+  private _applyGuardedScrollResult(result: Parameters<GuardedVirtualizationController['applyScrollResult']>[0]): boolean {
+    return this._guarded.applyScrollResult(result);
   }
 
   /** Test-only activation seam; deliberately absent from public config/types. */
@@ -6480,188 +6379,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _updateGuardedVirtualWindow(scrollTop: number, viewportHeight: number): boolean {
-    this._guardedVirtualizationRequested = true;
-    const virtualizer = this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
-    this._guardedVirtualScrollTop = scrollTop;
-    this._guardedVirtualViewportHeight = viewportHeight;
-    const update = virtualizer.updateWindow(scrollTop, viewportHeight);
-    if (!update) return false;
-
-    this._guardedVirtualOverscan = 0;
-    this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan);
-    this._optionsContainer.scrollTop = update.scrollTop;
-    return true;
+    return this._guarded.updateWindow(scrollTop, viewportHeight);
   }
 
   private _destroyGuardedVirtualizer(preserveRequestedMode = false): void {
-    this._cancelGuardedVirtualWindowUpdate();
-    this._guardedMeasurementGeneration += 1;
-    if (this._guardedScrollListenerAttached) {
-      this._optionsContainer.removeEventListener('scroll', this._onGuardedVirtualScroll);
-      this._guardedScrollListenerAttached = false;
-    }
-    this._guardedVirtualizer?.destroy();
-    this._guardedVirtualizer = null;
-    this._teardownGuardedOptionResizeObserver();
-    if (!preserveRequestedMode) this._guardedVirtualizationRequested = false;
-    this._guardedVirtualizerKeys = [];
-    this._guardedVirtualWindow = null;
-    this._guardedVirtualScrollTop = 0;
-    this._guardedVirtualViewportHeight = 0;
-    this._guardedVirtualOverscan = 0;
+    this._guarded.destroy(preserveRequestedMode);
   }
 
   private _invalidateGuardedMeasurements(): void {
-    if (this._guardedVirtualizer) this._destroyGuardedVirtualizer(true);
-  }
-
-  private _createGuardedOptionResizeObserver(generation: number): void {
-    if (typeof ResizeObserver === 'undefined') return;
-    this._guardedOptionResizeObserver = new ResizeObserver((entries) => {
-      if (
-        generation !== this._guardedMeasurementGeneration
-        || !this._guardedVirtualizer
-        || !this._guardedVirtualizationRequested
-        || !this.isConnected
-      ) return;
-
-      const virtualizer = this._guardedVirtualizer;
-      const scrollTop = this._optionsContainer.scrollTop;
-      const viewportHeight = this._resolveGuardedViewportHeight();
-      const anchor = this._captureGuardedScrollAnchor(virtualizer, scrollTop, viewportHeight);
-      let changed = false;
-
-      for (const entry of entries) {
-        const option = entry.target;
-        if (!(option instanceof HTMLElement) || !this._guardedObservedOptions.has(option)) continue;
-        if (!option.isConnected || !this._optionsContainer.contains(option)) continue;
-        const meta = this._guardedOptionMeasurements.get(option);
-        if (!meta || meta.generation !== generation) continue;
-        const dataIndex = Number(option.getAttribute('data-index'));
-        if (!Number.isInteger(dataIndex) || !Object.is(this._itemRegistry.indexToKey.get(dataIndex), meta.key)) continue;
-        const currentIndex = this._renderPlan.filteredIndexByKey.get(meta.key);
-        if (currentIndex === undefined || currentIndex !== meta.index) continue;
-
-        const reportedHeight = entry.borderBoxSize?.[0]?.blockSize;
-        const height = typeof reportedHeight === 'number' ? reportedHeight : entry.contentRect.height;
-        if (!Number.isFinite(height) || height <= 0) continue;
-        changed = virtualizer.measureItem(meta.index, height) || changed;
-      }
-
-      if (!changed) return;
-      if (anchor) {
-        const currentAnchorIndex = this._renderPlan.filteredIndexByKey.get(anchor.key);
-        if (currentAnchorIndex !== undefined) {
-          const anchoredScrollTop = Math.max(0, virtualizer.cumulativeOffset(currentAnchorIndex) + anchor.offset);
-          this._guardedVirtualScrollTop = anchoredScrollTop;
-          this._optionsContainer.scrollTop = anchoredScrollTop;
-        }
-      }
-      const update = virtualizer.updateWindow(this._optionsContainer.scrollTop, viewportHeight);
-      if (update) this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan);
-      this._renderOptions();
-    });
-  }
-
-  private _captureGuardedScrollAnchor(
-    virtualizer: Virtualizer,
-    scrollTop: number,
-    viewportHeight: number,
-  ): { key: SelectKey; offset: number } | null {
-    const viewportTop = this._optionsContainer.getBoundingClientRect().top + this._optionsContainer.clientTop;
-    const viewportBottom = viewportTop + viewportHeight;
-    const visible = Array.from(this._guardedObservedOptions)
-      .map((option) => ({ option, rect: option.getBoundingClientRect() }))
-      .filter(({ rect }) => rect.height > 0 && rect.bottom > viewportTop && rect.top < viewportBottom)
-      .sort((left, right) => left.rect.top - right.rect.top)[0];
-    const visibleMeta = visible ? this._guardedOptionMeasurements.get(visible.option) : undefined;
-    if (visibleMeta && visibleMeta.generation === this._guardedMeasurementGeneration) {
-      return {
-        key: visibleMeta.key,
-        offset: scrollTop - virtualizer.cumulativeOffset(visibleMeta.index),
-      };
-    }
-
-    if (this._renderPlan.filteredKeys.length === 0) return null;
-    const index = virtualizer.computeWindow(scrollTop, 0).startIndex;
-    const key = this._renderPlan.filteredKeys[index];
-    return key === undefined ? null : {
-      key,
-      offset: scrollTop - virtualizer.cumulativeOffset(index),
-    };
+    this._guarded.invalidateMeasurements();
   }
 
   private _syncGuardedOptionResizeTargets(): void {
-    const virtualizer = this._guardedVirtualizer;
-    if (!virtualizer || !this._guardedVirtualizationRequested || !this.isConnected) return;
-
-    const candidates: Array<{ option: HTMLElement; key: SelectKey; index: number }> = [];
-    for (const child of Array.from(this._optionsContainer.children)) {
-      if (!(child instanceof HTMLElement) || !child.hasAttribute('data-index')) continue;
-      const dataIndex = Number(child.getAttribute('data-index'));
-      if (!Number.isInteger(dataIndex)) continue;
-      const key = this._itemRegistry.indexToKey.get(dataIndex);
-      const index = key === undefined ? undefined : this._renderPlan.filteredIndexByKey.get(key);
-      if (key === undefined || index === undefined) continue;
-      candidates.push({ option: child, key, index });
-    }
-
-    const reusedTarget = candidates.some(({ option }) => this._guardedObserverSeenOptions.has(option));
-    if (reusedTarget && this._guardedOptionResizeObserver) {
-      this._guardedMeasurementGeneration += 1;
-      this._teardownGuardedOptionResizeObserver();
-    }
-    if (!this._guardedOptionResizeObserver) {
-      this._createGuardedOptionResizeObserver(this._guardedMeasurementGeneration);
-    }
-    const observer = this._guardedOptionResizeObserver;
-    if (!observer) return;
-
-    const current = new Set<HTMLElement>();
-    for (const { option, key, index } of candidates) {
-      current.add(option);
-      this._guardedOptionMeasurements.set(option, {
-        key,
-        index,
-        generation: this._guardedMeasurementGeneration,
-      });
-      if (!this._guardedObservedOptions.has(option)) {
-        observer.observe(option);
-        this._guardedObserverSeenOptions.add(option);
-      }
-    }
-
-    for (const previous of this._guardedObservedOptions) {
-      if (!current.has(previous)) observer.unobserve(previous);
-    }
-    this._guardedObservedOptions = current;
-  }
-
-  private _teardownGuardedOptionResizeObserver(): void {
-    for (const option of this._guardedObservedOptions) {
-      this._guardedOptionResizeObserver?.unobserve(option);
-    }
-    this._guardedObservedOptions.clear();
-    this._guardedObserverSeenOptions = new WeakSet();
-    this._guardedOptionResizeObserver?.disconnect();
-    this._guardedOptionResizeObserver = null;
-    this._guardedOptionMeasurements = new WeakMap();
+    this._guarded.syncOptionResizeTargets();
   }
 
   private _materializeGuardedVirtualKey(key: SelectKey): boolean {
-    if (!this._guardedVirtualizer) return false;
-
-    const targetIndex = this._renderPlan.filteredIndexByKey.get(key);
-    if (targetIndex === undefined) return false;
-
-    this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
-    const result = this._guardedVirtualizer.scrollToKey(
-      key,
-      (candidate) => this._renderPlan.filteredIndexByKey.get(candidate),
-    );
-    if (!this._applyGuardedScrollResult(result)) return false;
-    this._renderOptions();
-    return true;
+    return this._guarded.materializeKey(key);
   }
 
   private _refreshVirtualizationScope(filteredIndices: readonly number[]): void {
@@ -6874,9 +6608,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._ensureRegistryCurrent();
     const scrollTopBeforeRender = this._optionsContainer.scrollTop;
     const { id: renderCycleId } = this._renderScheduler.begin();
-    if (this._guardedVirtualizer) {
-      this._guardedVirtualScrollTop = this._optionsContainer.scrollTop;
-    }
+    this._guarded.captureScrollTop(this._optionsContainer.scrollTop);
     
     // Cleanup observer
     if (this._loadMoreTrigger && this._intersectionObserver) {
@@ -6925,10 +6657,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const query = this._acknowledgedSearchMode === 'remote'
       ? ''
       : this._state.searchQuery.toLowerCase();
-    if (this._guardedMeasurementQuery !== null && this._guardedMeasurementQuery !== query) {
+    if (this._guarded.measurementQuery !== null && this._guarded.measurementQuery !== query) {
       this._invalidateGuardedMeasurements();
     }
-    this._guardedMeasurementQuery = query;
+    this._guarded.setMeasurementQuery(query);
     
     // Handle Grouped Items Rendering (when no search query)
     if (this._state.groupedItems.length > 0 && !query) {
@@ -6980,38 +6712,39 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._renderPlan = this._createLegacyRenderPlan(computedFilteredIndices);
       filteredIndicesForScope = this._renderPlan.filteredIndices;
       this._registerShadowItems(filteredIndicesForScope);
-      if (this._guardedVirtualizationRequested && !this._guardedVirtualizer) {
+      if (this._guarded.isActive && !this._guarded.hasVirtualizer) {
         this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
-        this._guardedVirtualViewportHeight = this._resolveGuardedViewportHeight();
+        this._guarded.setViewportHeight(this._resolveGuardedViewportHeight());
         // A data reorder/filter may have invalidated the old virtualizer, but
         // the physical position is still available before the DOM is cleared.
-        this._guardedVirtualScrollTop = scrollTopBeforeRender;
+        this._guarded.setScrollTop(scrollTopBeforeRender);
       }
-      if (this._guardedVirtualizer) {
-        const virtualizer = this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
+      const guardedVirtualizer = this._guarded.virtualizerInstance;
+      if (guardedVirtualizer) {
         const measuredViewportHeight = this._resolveGuardedViewportHeight();
         if (measuredViewportHeight > 0) {
-          this._guardedVirtualViewportHeight = measuredViewportHeight;
+          this._guarded.setViewportHeight(measuredViewportHeight);
         }
         const scrollTop = this._clampGuardedScrollPosition(
           this._renderPlan.filteredKeys.length,
-          this._guardedVirtualViewportHeight,
+          this._guarded.virtualViewportHeight,
         );
         guardedScrollTopToRestore = scrollTop;
-        const update = virtualizer.updateWindow(
+        const update = guardedVirtualizer.updateWindow(
           scrollTop,
-          this._guardedVirtualViewportHeight,
+          this._guarded.virtualViewportHeight,
         );
         if (update) {
-          this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan);
+          this._applyGuardedWindowUpdate(update, this._guarded.currentOverscan);
         } else {
-          this._guardedVirtualWindow = null;
+          this._guarded.clearWindow();
         }
       }
-      if (this._guardedVirtualWindow) {
+      const guardedWindow = this._guarded.currentWindow;
+      if (guardedWindow) {
         this._renderPlan = this._createVirtualRenderPlan(
-          this._guardedVirtualWindow.startIndex,
-          this._guardedVirtualWindow.endIndex,
+          guardedWindow.startIndex,
+          guardedWindow.endIndex,
         );
       }
       const filteredIndices = this._renderPlan.filteredIndices;
@@ -7025,7 +6758,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         this._appendEmptyState(renderedEmptyStateContext);
       } else {
         const shouldIncrementalRender =
-          !this._guardedVirtualizer
+          !this._guarded.hasVirtualizer
           && this._config.virtualize !== false
           && this._state.groupedItems.length === 0
           && filteredIndices.length > 300;
@@ -7151,10 +6884,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._renderScheduler.resolvePending(completed, beforeCycleId);
   }
   private _unobserveGuardedOptionResizeTargets(): void {
-    for (const option of this._guardedObservedOptions) {
-      this._guardedOptionResizeObserver?.unobserve(option);
-    }
-    this._guardedObservedOptions.clear();
+    this._guarded.unobserveOptionResizeTargets();
   }
 
   private _renderSingleOption(

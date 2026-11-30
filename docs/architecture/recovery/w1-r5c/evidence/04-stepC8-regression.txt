@@ -1,0 +1,23 @@
+# W1-R5C — C8 Regression qualification (vs parent 8e17e41 = W1-R5B)
+
+gate                    result                                   baseline(8e17e41)   status
+----------------------  ---------------------------------------  ------------------  ------
+Full build              exit 0 (coreBundle restored)             exit 0              OK
+Core unit               87 files / 1285 passed / 1 skipped       86/1273/1 (+1f/+12) OK
+Data-loading            48 passed (3 files)                      48/3                OK
+SSR                     10 passed (2 files)                      10/2                OK
+Contracts               73 passed / 6 skipped (7 files)          73/6/7              OK
+tsc root (tsconfig)     31 errors                                31                  OK (no new)
+tsc core                53 errors                                53                  OK (no new)
+lint                    0 errors / 6 warnings                    0/6                 OK
+Browser R5B scenarios   10/10 (R5C UMD)                          10/10               OK
+Browser R4B scenarios   6/6 (R5C UMD)                            n/a                 OK
+Browser R4A scenarios   10/10 (R5C UMD)                          n/a                 OK
+Browser R3A scenarios   9/9 (R5C UMD)                            n/a                 OK
+
+Skips: unchanged (1 core, 6 contracts).
+Public APIs/events: unchanged (no exported guarded module; config/types untouched).
+Default rendering: unchanged (full mount; virtualize default identical).
+Guarded bounded DOM: verified (5 rows after sweep, 337 nodes at 10k/100k vs default 10017/41857).
+Lifecycle cleanup: deterministic (disconnect cancels RAF, removes listener, nulls instance+observer).
+Performance: no material regression vs R5B parent (within noise; see 03-stepC7).
