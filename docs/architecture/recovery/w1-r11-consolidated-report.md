@@ -195,8 +195,8 @@ Both equivalences are justified in their increments' `evidence` docs.
 | Local archive worktree | `/tmp/smilodon-w1r11c` |
 | Archive HEAD | `74cd450` (consolidated report commit; on top of `ad28cdb` R11C) |
 | Physical archive | `/tmp/smilodon-w1r11-review-bundle.tar.gz` |
-| Archive size | 34,458 bytes (38 members) |
-| Archive SHA-256 | `45f9334d1c8f8c5c92a8930cef9e51104185e7a2b9008495553767c12c21f8e1` |
+| Archive size | ~34 KB (38 members) |
+| Archive SHA-256 | recorded authoritatively in `w1-r11-review-bundle.sha256` footer (the manifest is the canonical artifact the archive wraps; no self-referential hash is embedded here) |
 | Manifest | `w1-r11-review-bundle.sha256` — 32 file entries (modules, specs, perf harness, all R11A/B/C docs + evidence, consolidated report) |
 | Verification | `sha256sum -c` → 32 OK / 0 FAIL (recorded in manifest footer) |
 

@@ -39,10 +39,10 @@ d39023cc54aaf2361afeed7f20f803d51411aedd03faa8000d71c913aa59fd3d  docs/architect
 9dd06e230931d98820b69f882ca9e42703e56d31786bec678bdc3a2c0f2f6ec3  docs/architecture/recovery/w1-r11c/evidence/02-method-inventory.txt
 b549e319ab238f7dc14de9bf92de0a7c61cf403fe726bad43f3b5a13702f29e8  docs/architecture/recovery/w1-r11c/evidence/03-responsibility-budget.md
 # Consolidated report:
-b77733f82e7747d3603885dfe567b45197ed5ecc1be76db5cdd94d55814fdd28  docs/architecture/recovery/w1-r11-consolidated-report.md
+b112a9b055073212521af719cb33e454da752c0340c6d760c668ddc94423542a  docs/architecture/recovery/w1-r11-consolidated-report.md
 #
 # Verification: sha256sum -c over the 32 file entries above => 32 OK / 0 FAIL.
 # Physical archive: /tmp/smilodon-w1r11-review-bundle.tar.gz
-# Archive size: 34458 bytes (38 members)
-# Archive SHA-256: 45f9334d1c8f8c5c92a8930cef9e51104185e7a2b9008495553767c12c21f8e1
+# Archive size: 34654 bytes (38 members)
+# Archive SHA-256: a63cb3f108c612df7e576ac24fdb0ef6e4b66063bab11668e5e359f36ed657ea
 # Archive HEAD: 74cd450 (chain b00350b -> ce04d00 -> 452a280 -> ad28cdb -> 74cd450)
