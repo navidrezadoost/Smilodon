@@ -1,0 +1,24 @@
+W1-R11B HEAD (452a280) enhanced-select.ts method inventory
+==========================================================
+Total method definitions: 217  (26 public API + 191 private)
+Component size: 5,845 lines (was 6,377 at W1-R10 start; -532 across R10/R11A/R11B)
+
+PUBLIC API (26):
+  constructor, connectedCallback, attributeChangedCallback, disconnectedCallback,
+  getKnownLimitations, setLimitationPolicies, getTrackingSnapshot, clearTracking,
+  getCapabilities, getEmptyStateContext, setItems, setGroupedItems, getSelectedItems,
+  getSelectedValues, clear, clearSearch, open, close, updateConfig, startDataLoading,
+  getDataLoadingState, completeDataRequest, setError, clearError, setRequired, validate
+
+PRIVATE (191) — keyword distribution (name-based):
+  other 49, select 24, scroll 13, active 12, tooltip 11, virtual 11, item 10,
+  option 9, render 9, config 7, busy 5, data 5, arrow 4, search 4, presentation 4,
+  lifecycle 3, access 3, open 3, track 3, empty 3, connect 2, style 2, aria 2,
+  pointer 2, close 2, chip 2, registry 1, popup 1, keyboard 1
+
+EXTRACTED MODULES (14) total 3,620 lines:
+  component-structure 405, acknowledged-request-controller 867, guarded-virtualization 513,
+  selected-presentation 387, custom-option-realizer 262, open-selected-scroll 233,
+  popup-geometry 194, option-realizer 159, render-scheduler 136, selected-value-resolver 119,
+  navigation-executor 101, connection-lifecycle 86, configuration-lifecycle 85,
+  interactive-event-binding 73
