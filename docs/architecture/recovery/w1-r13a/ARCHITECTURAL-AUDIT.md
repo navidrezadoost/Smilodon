@@ -91,12 +91,29 @@ mutates DOM/resources; "lifetime" = who disposes.
 
 ## A4 — Module dependency graph
 
-See `evidence/04-dependency-graph.txt` (generator: `evidence/depgraph.mjs`).
+See `evidence/04-dependency-graph.txt` (generator: `evidence/depgraph.mjs`, TypeScript
+AST-based as of W1-R14C).
 
-- **67 source files, 135 import edges** (63 type-only, 72 runtime).
+- **67 source files, 165 per-statement import edges** (79 type-only, 86 runtime);
+  156 distinct from→to pairs; **0 unresolved relative imports**.
 - **Runtime cycles: 0.** (Checked over runtime edges only.)
-- **Group coupling:** components→engine 19, components→config 5, components→platform 4,
-  platform→engine 9, components→utils 6 — all acyclic and pointing inward.
+
+> **W1-R14C correction (F-R14B-03).** The figures originally reported here (135 edges,
+> 63 type-only, 72 runtime) came from a line-anchored regex in the R13A generator that
+> required `import`/`export` and `from '…'` on the **same line**. That regex silently
+> dropped every **multi-line** import/re-export (e.g. `import type { …` closed by
+> `} from '../x.js'` on a later line). The graph contains **30 multi-line statements**
+> (25 unique from→to pairs); adding them yields the corrected AST total (165
+> per-statement; 156 distinct pairs). The independent AST audit's **159** sits in this
+> corrected range under its own dedup convention. **This is not an architecture
+> regression**: the "extra" edges are references that already existed in source and
+> were merely uncounted; module count (67), the acyclic property, and the inward
+> coupling direction are all unchanged. The legacy 135 remains reproducible via
+> `DEPGRAPH_LEGACY=1 node evidence/depgraph.mjs`.
+- **Group coupling:** components→engine 19, components→data-loading 7, components→config 6,
+  components→utils 8, components→platform 4, platform→engine 9 — all acyclic and
+  pointing inward (these per-direction counts also rise under the AST rewrite because
+  multi-line imports into these groups are now counted; direction is unchanged).
 - **Type-only usage is idiomatic:** pure-type modules (`engine/contracts.ts`) are imported
   with `import type` throughout; `SelectEngineBridge` imports the engine with a mix of
   `import type` (state/effect/event shapes) and one runtime value import
