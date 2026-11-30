@@ -71,6 +71,7 @@ import {
   MIRRORED_STYLESHEET_CACHE_LIMIT,
   type MirroredStylesheetCacheEntry,
 } from './enhanced/global-style-mirroring.js';
+import { resolveKeyboardIntent } from './enhanced/keyboard-intents.js';
 import { arrayIncludesValue } from '../utils/value-equality.js';
 import {
   createVisualNavigationModel,
@@ -3586,119 +3587,88 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _handleKeydown(e: KeyboardEvent): void {
-    if (e.key === 'Escape' && !this._selectedLabelTooltip.hidden) {
-      e.preventDefault();
-      e.stopPropagation();
-      this._dismissSelectedLabelTooltip();
-      return;
-    }
-    if (!this._config.enabled) return;
+    const decision = resolveKeyboardIntent({
+      key: e.key,
+      modifiers: {
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+      },
+      enabled: this._config.enabled,
+      isOpen: this._state.isOpen,
+      searchable: this._config.searchable === true,
+      selectionMode: this._config.selection.mode,
+      targetIsInput: e.target === this._input,
+      tooltipVisible: !this._selectedLabelTooltip.hidden,
+    });
 
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        if (!this._state.isOpen) {
-          this._handleOpen();
-        } else {
-          this._moveActive(1, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
+    if (decision.stopPropagation) e.stopPropagation();
+    if (decision.preventDefault) e.preventDefault();
+
+    const intent = decision.intent;
+    if (!intent) return;
+
+    const toggleKey = e.ctrlKey || e.metaKey;
+    const shiftKey = e.shiftKey;
+
+    switch (intent.type) {
+      case 'dismiss-tooltip':
+        this._dismissSelectedLabelTooltip();
         break;
-      case 'ArrowUp':
-        e.preventDefault();
-        if (!this._state.isOpen) {
-          this._handleOpen();
-        } else {
-          this._moveActive(-1, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
+      case 'open':
+        this._handleOpen();
         break;
-      case 'Home':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          if (this._usesSelectedFirstVisualOrder()) {
-            this._moveToVisualBoundary('first', { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-            break;
-          }
-          const selectableIndices = this._getSelectableOptionIndices();
-          const firstIndex = selectableIndices[0];
-          if (firstIndex === undefined) break;
-          this._setActive(firstIndex);
-          if (this._config.selection.mode === 'multi' && e.shiftKey) {
-            const targetKey = this._itemRegistry.indexToKey.get(firstIndex);
-            if (targetKey !== undefined) this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !(e.ctrlKey || e.metaKey) });
-          }
-        }
+      case 'move':
+        this._moveActive(intent.delta, { shiftKey, toggleKey });
         break;
-      case 'End':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          if (this._usesSelectedFirstVisualOrder()) {
-            this._moveToVisualBoundary('last', { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-            break;
-          }
-          const selectableIndices = this._getSelectableOptionIndices();
-          const lastIndex = selectableIndices[selectableIndices.length - 1];
-          if (lastIndex === undefined) break;
-          this._setActive(lastIndex);
-          if (this._config.selection.mode === 'multi' && e.shiftKey) {
-            const targetKey = this._itemRegistry.indexToKey.get(lastIndex);
-            if (targetKey !== undefined) this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !(e.ctrlKey || e.metaKey) });
-          }
-        }
-        break;
-      case 'PageDown':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          this._moveActive(10, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
-        break;
-      case 'PageUp':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          this._moveActive(-10, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
-        break;
-      case 'Enter':
-      case ' ':
-        if (e.key === ' ' && this._config.searchable && e.target === this._input) {
-          // Preserve native editing but shield the composed Space keydown from
-          // ancestor shortcuts/triggers that could steal focus or close the popup.
-          // Do not preventDefault: the browser must insert Space and emit input.
-          e.stopPropagation();
+      case 'boundary':
+        if (this._usesSelectedFirstVisualOrder()) {
+          this._moveToVisualBoundary(intent.boundary, { shiftKey, toggleKey });
           break;
         }
-        e.preventDefault();
-        if (!this._state.isOpen) {
-          this._handleOpen();
-        } else {
+        {
+          const selectableIndices = this._getSelectableOptionIndices();
+          const targetIndex = intent.boundary === 'first'
+            ? selectableIndices[0]
+            : selectableIndices[selectableIndices.length - 1];
+          if (targetIndex === undefined) break;
+          this._setActive(targetIndex);
+          if (this._config.selection.mode === 'multi' && shiftKey) {
+            const targetKey = this._itemRegistry.indexToKey.get(targetIndex);
+            if (targetKey !== undefined) {
+              this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !toggleKey });
+            }
+          }
+        }
+        break;
+      case 'activate':
+        {
           const activeKey = this._engine.state.activeKey;
           const currentIndex = activeKey === null ? -1 : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
           if (currentIndex >= 0) {
-            this._selectOption(currentIndex, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey, reason: 'keyboard' });
+            this._selectOption(currentIndex, { shiftKey, toggleKey, reason: 'keyboard' });
           }
         }
         break;
-      case 'Escape':
-        e.preventDefault();
+      case 'select-all':
+        this._selectAll();
+        break;
+      case 'close-escape':
         this._handleClose('escape');
         break;
-      case 'Tab':
-        if (this._state.isOpen) {
-          this._handleClose();
-        }
+      case 'close-tab':
+        this._handleClose();
         break;
-      case 'a':
-      case 'A':
-        if ((e.ctrlKey || e.metaKey) && !e.altKey
-          && this._config.selection.mode === 'multi' && !this._config.searchable) {
-          e.preventDefault();
-          this._selectAll();
-        }
+      case 'type-ahead':
+        this._handleTypeAhead(intent.char);
         break;
+      case 'native-space':
+        // Native Space insertion proceeds; the keydown was already shielded from
+        // ancestors by the decision's stopPropagation above.
+        break;
+      case 'none':
       default:
-        // Type-ahead search
-        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          this._handleTypeAhead(e.key);
-        }
         break;
     }
   }

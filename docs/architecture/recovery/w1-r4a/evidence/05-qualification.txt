@@ -1,0 +1,34 @@
+# W1-R4A Step 9 — Full relevant qualification (vs baseline 8b24e5e)
+
+Toolchain: node v24.13.1 / npm 11.8.0 / vitest 4.1.12
+
+| Gate | Result | Baseline comparison |
+|------|--------|--------------------|
+| npm run ws:build:core | PASS (exit 0) | pass |
+| npm run build (full workspace) | PASS (exit 0) | pass (needed for adapter contracts) |
+| npm run test:unit:discovery | PASS (fail 0) | pass |
+| core vitest (test:unit main) | 80 files / 1201 passed / 1 skipped | was 78 files / 1160 passed / 1 skipped (+27 intent, +14 contract, +2 files) |
+| npm run test:unit:data-loading | 48 passed | 48 |
+| npm run test:contracts | 73 passed / 6 skipped | 73 / 6 |
+| npm run lint | 0 errors / 6 warnings | 0 / 6 |
+| npx tsc -p tsconfig.json --noEmit | 31 errors (all pre-existing, in contract/e2e specs) | 31 (identical) |
+|   - errors in changed files (keyboard-intents.ts / enhanced-select.ts) | NONE | — |
+
+Notes:
+- tsc: the 31 pre-existing diagnostics are unchanged; presence verified identical
+  in /tmp/smilodon-w1r3b (W1-R3B baseline) = 31, none touching changed files.
+- Contracts initially failed to resolve @smilodon/react because adapter dists were
+  not yet built in this fresh worktree; after `npm run build` they pass at parity.
+  This is an environment prerequisite, not a change-related regression.
+- No new unexplained failures. No increased skips (1 skipped is pre-existing).
+- No weakened/suppressed tests.
+
+## Classic regressions after fix
+One transient issue surfaced during build: `this._config.searchable` is
+`boolean | undefined`; the new KeyboardContext requires boolean. Fixed with
+`searchable: this._config.searchable === true` (behaviorally identical to the
+baseline truthy check). Build then passed.
+
+## Browser & SSR (post-build)
+- W1-R3A real-Chromium selection-projection spec (against W1-R4A UMD): 9 passed
+- SSR (packages/core/vitest.ssr.config.ts): 2 files / 10 passed

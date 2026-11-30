@@ -1,0 +1,30 @@
+W1-R4A Baseline Evidence (Step 1)
+=================================
+Parent (required): 8b24e5ee2ff6fa6e0936aaa20d6185709abd1278  (W1-R3B)
+Branch: codex/w1-r4a-keyboard-intent-boundary
+Worktree: /tmp/smilodon-w1r4a (node_modules symlinked -> /tmp/smilodon-w1r2/node_modules)
+
+Commit chain verified (direct parents):
+  8b24e5e^ = 86da22c1a420373a88bc408089fbb3df1e9450fc   (W1-R3A)
+  86da22c^ = 32185ad53864b15a03f1fecc9cda51e98f9c0df2   (W1-R2)
+  32185ad^ = c3509b739128ed0b0a3b258932586609090d5ffb   (W1-R1)
+  c3509b7^ = bf1738746d1822897438a88ecd91fd3d67e1d222   (origin/main, Core 1.23.3)
+  bf17387 is ancestor of 8b24e5e: YES
+
+Baseline blob identities @ 8b24e5e:
+  packages/core/src/components/enhanced-select.ts                = d70c100cb68a69b542b6bc960b637fc548002b60
+  packages/core/src/components/enhanced/selection-compatibility.ts = a187e07d5fd8a599892a24e1ec7285fc6dc697d3
+  enhanced-select.ts lines = 7709
+
+Toolchain:
+  node v24.13.1  npm 11.8.0  vitest 4.1.12
+  @smilodon/core 1.23.3
+
+Baseline focused keyboard/accessibility suite (core vitest config, jsdom):
+  web-accessibility-effects.spec.ts                       16 passed
+  keyboard-page-boundary.spec.ts                           3 passed
+  enhanced-select-accessibility-integration.spec.ts       33 passed
+  w1-p1-3-t1-keyboard-navigation.spec.ts                  45 passed
+  interaction.spec.ts                                     11 passed
+  ----------------------------------------------------------------
+  Total: 5 files / 108 passed / 0 failed / 0 skipped
