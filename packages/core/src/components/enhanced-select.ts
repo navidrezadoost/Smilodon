@@ -82,8 +82,13 @@ import {
   type VisualNavigationModel,
 } from '../utils/visual-navigation.js';
 import { Virtualizer, type VirtualizerScrollResult } from '../utils/virtualizer.js';
-import { projectSelectedOptionGroups, projectSelectedOptionKeys } from '../utils/selected-options-projection.js';
 import { resolveSelectedTargetKey } from '../utils/selected-target-resolver.js';
+import {
+  buildGroupedSource,
+  buildLegacyRenderPlan,
+  buildVirtualRenderPlan,
+  type RenderPlan,
+} from './enhanced/render-planning.js';
 import {
   DataRequestCoordinator,
   type DataCoordinatorAction,
@@ -147,22 +152,9 @@ type SelectedLabelTooltipContent = {
   text: string;
 };
 
-interface EnhancedSelectRenderPlan {
-  mode: 'legacy-full' | 'virtual-window';
-  /** Source indices in displayed order; values remain source identities. */
-  filteredIndices: number[];
-  /** Stable keys in the order presented to rendering and virtualization. */
-  filteredKeys: SelectKey[];
-  intendedRenderKeys: SelectKey[];
-  /** Position in filteredKeys, independent from the registry source index. */
-  displayIndexByKey: ReadonlyMap<SelectKey, number>;
-  /** Original registry index for each stable key. */
-  sourceIndexByKey: ReadonlyMap<SelectKey, number>;
-  /** @deprecated Internal compatibility alias for displayIndexByKey. */
-  filteredIndexByKey: ReadonlyMap<SelectKey, number>;
-  /** Group headers stay structural; each entry carries its own ordered option keys. */
-  groupedPresentation: Array<{ group: GroupedItem; groupIndex: number; orderedKeys: readonly SelectKey[] }>;
-}
+// W1-R5A: the render plan is owned by the deterministic render-planning module;
+// the component keeps this alias so existing internal references are unchanged.
+type EnhancedSelectRenderPlan = RenderPlan;
 
 interface OptionsViewportAnchor {
   key: SelectKey | null;
@@ -5853,61 +5845,19 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     filteredIndices: readonly number[],
     groupedPresentation: EnhancedSelectRenderPlan['groupedPresentation'] = [],
   ): EnhancedSelectRenderPlan {
-    const sourceIndices = [...filteredIndices];
-    const sourceOrderedKeys = groupedPresentation.length > 0
-      ? groupedPresentation.flatMap((group) => group.orderedKeys)
-      : sourceIndices
-        .map((index) => this._itemRegistry.indexToKey.get(index))
-        .filter((key): key is SelectKey => key !== undefined);
-    const shouldProjectSelectedFirst = this._usesSelectedFirstVisualOrder()
-      && groupedPresentation.length === 0;
-    const selectedKeys = this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys;
-    const filteredKeys = shouldProjectSelectedFirst
-      ? projectSelectedOptionKeys(sourceOrderedKeys, selectedKeys, 'selected-first')
-      : sourceOrderedKeys;
-    const indices = filteredKeys
-      .map((key) => this._itemRegistry.keyToIndex.get(key))
-      .filter((index): index is number => index !== undefined);
-    const displayIndexByKey = new Map<SelectKey, number>();
-    const sourceIndexByKey = new Map<SelectKey, number>();
-    filteredKeys.forEach((key, displayIndex) => {
-      displayIndexByKey.set(key, displayIndex);
-      const sourceIndex = this._itemRegistry.keyToIndex.get(key);
-      if (sourceIndex !== undefined) sourceIndexByKey.set(key, sourceIndex);
-    });
-
-    return {
-      mode: 'legacy-full',
-      filteredIndices: indices,
-      filteredKeys,
-      intendedRenderKeys: filteredKeys.slice(),
-      displayIndexByKey,
-      sourceIndexByKey,
-      filteredIndexByKey: displayIndexByKey,
+    return buildLegacyRenderPlan({
+      filteredIndices,
       groupedPresentation,
-    };
+      indexToKey: this._itemRegistry.indexToKey,
+      keyToIndex: this._itemRegistry.keyToIndex,
+      selectedKeys: this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys,
+      projectSelectedFirst: this._usesSelectedFirstVisualOrder(),
+    });
   }
 
   private _createVirtualRenderPlan(startIndex: number, endIndex: number): EnhancedSelectRenderPlan {
-    const filteredKeys = this._renderPlan.filteredKeys.slice();
-    const intendedRenderKeys = computeWindowKeys(filteredKeys, startIndex, endIndex);
-    const filteredIndices = intendedRenderKeys
-      .map((key) => this._itemRegistry.keyToIndex.get(key))
-      .filter((index): index is number => index !== undefined);
-    const displayIndexByKey = new Map(this._renderPlan.displayIndexByKey);
-
-    return {
-      mode: 'virtual-window',
-      filteredIndices,
-      filteredKeys,
-      intendedRenderKeys,
-      displayIndexByKey,
-      sourceIndexByKey: new Map(this._renderPlan.sourceIndexByKey),
-      filteredIndexByKey: displayIndexByKey,
-      groupedPresentation: this._renderPlan.groupedPresentation,
-    };
+    return buildVirtualRenderPlan(this._renderPlan, startIndex, endIndex, this._itemRegistry.keyToIndex);
   }
-
   private _ensureGuardedVirtualizer(filteredKeys: readonly SelectKey[]): Virtualizer {
     const keysChanged = this._guardedVirtualizer !== null && (
       filteredKeys.length !== this._guardedVirtualizerKeys.length
@@ -6985,26 +6935,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // Handle Grouped Items Rendering (when no search query)
     if (this._state.groupedItems.length > 0 && !query) {
       this._destroyGuardedVirtualizer();
-      const groupedSource = this._state.groupedItems.map((group, groupIndex) => ({
-        group,
-        groupIndex,
-        orderedKeys: group.options
-          .map((item) => this._state.loadedItems.indexOf(item))
-          .filter((index) => index >= 0)
-          .map((index) => this._itemRegistry.indexToKey.get(index))
-          .filter((key): key is SelectKey => key !== undefined),
-      }));
-      const groupedOrder = this._usesSelectedFirstVisualOrder()
-        ? projectSelectedOptionGroups(
-          groupedSource.map(({ groupIndex, orderedKeys }) => ({ groupIdentity: groupIndex, orderedKeys })),
-          this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys,
-        )
-        : groupedSource.map(({ groupIndex, orderedKeys }) => ({ groupIdentity: groupIndex, orderedKeys }));
-      const groupedPresentation = groupedOrder.map(({ groupIdentity, orderedKeys }) => ({
-        group: this._state.groupedItems[groupIdentity],
-        groupIndex: groupIdentity,
-        orderedKeys,
-      }));
+      const groupedPresentation = buildGroupedSource(
+        this._state.groupedItems,
+        this._state.loadedItems,
+        this._itemRegistry.indexToKey,
+        this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys,
+        this._usesSelectedFirstVisualOrder(),
+      );
       const groupedIndices = groupedPresentation.flatMap(({ orderedKeys }) => orderedKeys
         .map((key) => this._itemRegistry.keyToIndex.get(key))
         .filter((index): index is number => index !== undefined));
