@@ -113,6 +113,11 @@ import { OptionRealizer } from './enhanced/option-realizer.js';
 import { ConnectionLifecycleCoordinator } from './enhanced/connection-lifecycle.js';
 import { InteractiveEventBinding, type EventBinding } from './enhanced/interactive-event-binding.js';
 import { ConfigurationLifecycleCoordinator } from './enhanced/configuration-lifecycle.js';
+import {
+  buildStructure,
+  assembleStructure,
+  type StructuralRefs,
+} from './enhanced/component-structure.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -283,6 +288,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _hasLastInvalidDataLoadingCandidate = false;
   private _lastInvalidDataLoadingCandidate?: InvalidDataLoadingCandidateSignature;
   private _shadow: ShadowRoot;
+  // W1-R10A: the typed structural reference contract (single authoritative set
+  // of structural element refs; populated from the structure builder).
+  private _structure!: StructuralRefs;
   private _container: HTMLElement;
   private _inputContainer: HTMLElement;
   private _inputContent: HTMLElement;
@@ -735,21 +743,48 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       isExpanded: false,
     };
     
-    // Create DOM structure
-    this._container = this._createContainer();
-    this._inputContainer = this._createInputContainer();
-    this._inputContent = this._createInputContent();
-    this._input = this._createInput();
-    this._selectedLabelTooltip = this._createSelectedLabelTooltip();
-    this._selectedLabelTooltipTextMeasure = this._createSelectedLabelTooltipTextMeasure();
-    this._arrowContainer = this._createArrowContainer();
-    this._clearControl = this._createClearControl();
-    this._dropdown = this._createDropdown();
+    // Create DOM structure (W1-R10A: static structure built by the structure
+    // owner; the component keeps a single authoritative reference to each part).
+    const structure = buildStructure(
+      {
+        uniqueId: this._uniqueId,
+        placeholder: this._config.placeholder,
+        enabled: this._config.enabled,
+        searchable: this._config.searchable,
+        styles: this._config.styles,
+        clearControl: {
+          icon: this._config.clearControl.icon,
+          ariaLabel: this._config.clearControl.ariaLabel,
+        },
+      },
+      (hasCustomArrow) => {
+        // Host-level marker reflecting custom-arrow presence (never flattens the
+        // built-in fallback SVG).
+        if (hasCustomArrow) {
+          this.setAttribute('data-custom-arrow', 'true');
+        } else {
+          this.removeAttribute('data-custom-arrow');
+        }
+      },
+      EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS,
+    );
+    this._structure = structure;
+    this._container = structure.container;
+    this._inputContainer = structure.inputContainer;
+    this._inputContent = structure.inputContent;
+    this._input = structure.input;
+    this._selectedLabelTooltip = structure.selectedLabelTooltip;
+    this._selectedLabelTooltipTextMeasure =
+      structure.selectedLabelTooltipTextMeasure;
+    this._arrowContainer = structure.arrowContainer;
+    this._clearControl = structure.clearControl;
+    this._clearControlIcon = structure.clearControlIcon;
+    this._dropdown = structure.dropdown;
     this._syncDropdownConfigInlineStyles();
-    this._optionsContainer = this._createOptionsContainer();
-    this._liveRegion = this._createLiveRegion();
-    this._errorDescription = this._createErrorDescription();
-    
+    this._optionsContainer = structure.optionsContainer;
+    this._liveRegion = structure.liveRegion;
+    this._errorDescription = structure.errorDescription;
+
     // Initialize styles BEFORE assembling DOM (order matters in shadow DOM)
     this._initializeStyles();
     this._syncStyleConfigVariables();
@@ -975,59 +1010,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._lifecycleRafs.clear();
   }
 
-  private _createContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'select-container';
-    
-    if (this._config.styles.classNames?.container) {
-      container.className += ' ' + this._config.styles.classNames.container;
-    }
-    
-    if (this._config.styles.container) {
-      Object.assign(container.style, this._config.styles.container);
-    }
-    
-    return container;
-  }
 
-  private _createInputContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'input-container';
-    container.setAttribute('part', 'button');
 
-    const inputStyles = this._config.styles.input;
-    if (inputStyles && !this._config.styles.container) {
-      const shellStyleKeys = [
-        'background',
-        'backgroundColor',
-        'border',
-        'borderColor',
-        'borderStyle',
-        'borderWidth',
-        'borderRadius',
-        'boxShadow',
-        'padding',
-        'height',
-        'minHeight',
-        'maxHeight',
-      ] as const;
-
-      for (const key of shellStyleKeys) {
-        const value = (inputStyles as any)[key];
-        if (value != null && value !== '') {
-          (container.style as any)[key] = value;
-        }
-      }
-    }
-
-    return container;
-  }
-
-  private _createInputContent(): HTMLElement {
-    const content = document.createElement('div');
-    content.className = 'input-content';
-    return content;
-  }
 
   private _setCssVariable(name: string, value: unknown): void {
     if (value == null || value === '') {
@@ -1733,126 +1717,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._inputContainer.classList.remove('is-dragging-scroll');
   }
 
-  private _createInput(): HTMLInputElement {
-    const input = document.createElement('input');
-    input.setAttribute('part', 'input');
-    input.type = 'text';
-    input.className = 'select-input';
-    input.id = `${this._uniqueId}-input`;
-    input.placeholder = this._config.placeholder || 'Select an option...';
-    input.disabled = !this._config.enabled;
-    input.readOnly = !this._config.searchable;
 
-    // Apply a direct inline reset so the input is only the writable text layer,
-    // while the `.input-container` remains the sole visible control shell.
-    input.style.all = 'unset';
-    input.style.display = 'block';
-    input.style.flex = '1 1 auto';
-    input.style.width = '100%';
-    input.style.maxWidth = '100%';
-    input.style.minWidth = '0';
-    input.style.minInlineSize = '0';
-    input.style.minHeight = '0';
-    input.style.padding = '0';
-    input.style.margin = '0';
-    input.style.border = '0';
-    input.style.background = 'transparent';
-    input.style.boxSizing = 'border-box';
-    input.style.outline = 'none';
-    input.style.font = 'inherit';
-    input.style.fontFamily = 'inherit';
-    input.style.lineHeight = 'inherit';
-    input.style.color = 'inherit';
-    input.style.alignSelf = 'center';
-    input.style.appearance = 'none';
-    input.style.webkitAppearance = 'none';
-    input.style.boxShadow = 'none';
-    input.style.borderRadius = '0';
-    input.style.overflow = 'hidden';
-    input.style.textOverflow = 'ellipsis';
-    input.style.whiteSpace = 'nowrap';
-    input.style.cursor = this._config.searchable ? 'text' : 'default';
-    
-    // Update readonly when input is focused if searchable
-    input.addEventListener('focus', () => {
-      if (this._config.searchable) {
-        input.readOnly = false;
-      }
-    });
-    
-    if (this._config.styles.classNames?.input) {
-      input.className += ' ' + this._config.styles.classNames.input;
-    }
-    
-    if (this._config.styles.input) {
-      const inputStyles = { ...this._config.styles.input } as Partial<CSSStyleDeclaration> & Record<string, unknown>;
 
-      // Route shell-like styling to .input-container so the control appears as
-      // a single styled input instead of two visually separate layers.
-      delete inputStyles.background;
-      delete inputStyles.backgroundColor;
-      delete inputStyles.border;
-      delete inputStyles.borderColor;
-      delete inputStyles.borderStyle;
-      delete inputStyles.borderWidth;
-      delete inputStyles.borderRadius;
-      delete inputStyles.boxShadow;
-      delete inputStyles.padding;
-      delete inputStyles.height;
-      delete inputStyles.minHeight;
-      delete inputStyles.maxHeight;
 
-      Object.assign(input.style, inputStyles);
-    }
-    
-    input.setAttribute('aria-haspopup', 'listbox');
-    
-    return input;
-  }
-
-  private _createSelectedLabelTooltip(): HTMLDivElement {
-    const tooltip = document.createElement('div');
-    tooltip.id = `${this._uniqueId}-selected-label-tooltip`;
-    tooltip.className = 'selected-label-tooltip';
-    tooltip.setAttribute('role', 'tooltip');
-    tooltip.hidden = true;
-    return tooltip;
-  }
-
-  private _createSelectedLabelTooltipTextMeasure(): HTMLSpanElement {
-    const measure = document.createElement('span');
-    measure.setAttribute('aria-hidden', 'true');
-    measure.dataset.selectInternal = 'tooltip-measure';
-    measure.style.cssText = [
-      'all: initial',
-      'position: fixed',
-      'left: -100000px',
-      'top: 0',
-      'display: inline-block',
-      'width: max-content',
-      'height: auto',
-      'padding: 0',
-      'margin: 0',
-      'border: 0',
-      'white-space: pre',
-      'visibility: hidden',
-      'pointer-events: none',
-    ].join(';');
-    return measure;
-  }
-
-  private _createDropdown(): HTMLElement {
-    const dropdown = document.createElement('div');
-    dropdown.className = 'select-dropdown';
-    dropdown.setAttribute('part', 'listbox');
-    dropdown.style.display = 'none';
-    
-    if (this._config.styles.classNames?.dropdown) {
-      dropdown.className += ' ' + this._config.styles.classNames.dropdown;
-    }
-    
-    return dropdown;
-  }
 
   private _syncDropdownConfigInlineStyles(): void {
     if (!this._dropdown) return;
@@ -1986,50 +1853,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
   }
 
-  private _createOptionsContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = `options-container ${EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS}`;
-    return container;
-  }
 
-  private _createLiveRegion(): HTMLElement {
-    const liveRegion = document.createElement('div');
-    liveRegion.setAttribute('role', 'status');
-    liveRegion.setAttribute('aria-live', 'polite');
-    liveRegion.setAttribute('aria-atomic', 'true');
-    liveRegion.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0;';
-    return liveRegion;
-  }
 
-  private _createErrorDescription(): HTMLElement {
-    const description = document.createElement('div');
-    description.id = `${this._uniqueId}-error`;
-    description.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0;';
-    return description;
-  }
 
-  private _createArrowContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'dropdown-arrow-container';
-    container.innerHTML = `
-      <slot name="arrow">
-        <svg class="dropdown-arrow" part="arrow" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </slot>
-    `;
-    const slot = container.querySelector<HTMLSlotElement>('slot[name="arrow"]');
-    slot?.addEventListener('slotchange', () => {
-      // Do not flatten: flattening can expose the built-in SVG fallback
-      // as an assigned element after the last custom arrow is removed.
-      if (slot.assignedElements().length > 0) {
-        this.setAttribute('data-custom-arrow', 'true');
-      } else {
-        this.removeAttribute('data-custom-arrow');
-      }
-    });
-    return container;
-  }
 
   private _syncArrowContainerFlowState(): void {
     if (!this._arrowContainer) return;
@@ -2067,64 +1893,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._arrowPositionAncestorObserver = observer;
   }
 
-  private _createClearControl(): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'clear-control-button';
-    button.setAttribute('part', 'clear-button');
-
-    const icon = document.createElement('span');
-    icon.className = 'clear-control-icon';
-    icon.setAttribute('part', 'clear-icon');
-    
-    // Use config icon if provided, otherwise default SVG
-    if (this._config.clearControl.icon) {
-      icon.textContent = this._config.clearControl.icon;
-    } else {
-      icon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4L4 12M4 4L12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    }
-
-    button.setAttribute('aria-label', this._config.clearControl.ariaLabel || 'Clear selection and search');
-    button.appendChild(icon);
-
-    this._clearControlIcon = icon;
-    return button;
-  }
 
   private _assembleDOM(): void {
-    this._inputContent.appendChild(this._input);
-    this._inputContainer.appendChild(this._inputContent);
-
-    if (this._clearControl) {
-      this._inputContainer.appendChild(this._clearControl);
-    }
-    
-    if (this._arrowContainer) {
-      this._inputContainer.appendChild(this._arrowContainer);
-    }
-    
-    this._container.appendChild(this._inputContainer);
-    
-    this._dropdown.appendChild(this._optionsContainer);
-    
-    this._container.appendChild(this._dropdown);
-    
-    this._shadow.appendChild(this._container);
-    
-    if (this._liveRegion) {
-      this._shadow.appendChild(this._liveRegion);
-    }
-    if (this._errorDescription) {
-      this._shadow.appendChild(this._errorDescription);
-    }
-    this._shadow.appendChild(this._selectedLabelTooltip);
-    this._shadow.appendChild(this._selectedLabelTooltipTextMeasure);
-    
-    
-    // Set ARIA relationships
-    const listboxId = `${this._uniqueId}-listbox`;
-    this._dropdown.id = listboxId;
-    this._input.setAttribute('aria-owns', listboxId);
+    // W1-R10A: fixed assembly order + listbox/aria-owns wiring is owned by the
+    // structure module; the behavioural post-assembly sync stays here.
+    assembleStructure(this._shadow, this._structure, this._uniqueId);
 
     this._syncInputContainerMode();
     this._syncClearControlState();
