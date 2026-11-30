@@ -1,0 +1,16 @@
+# W1-R12B gate results (NOT APPLICABLE; test-only addition)
+# Parent 933c633 (R12A). Branch codex/w1-r12b-pointer-interaction.
+# NOTE: contracts/adapter tests require all six packages built in-worktree.
+
+core unit      : 101 files / 1465 passed / 1 skipped  (baseline 100/1450; +1 file/+15 tests)
+data-loading   : 48 passed
+SSR            : 10 passed
+contracts      : 73 passed / 6 skipped
+root tsc       : 31 errors, identities IDENTICAL to R12A baseline
+core tsc       : 53 errors, identities IDENTICAL to R12A baseline
+lint           : 0 errors / 6 warnings
+build (6 pkgs) : core react solid vue svelte vanilla — all OK
+
+No source change -> runtime/perf identical to R12A by construction.
+
+New: packages/core/tests/w1-r12b-pointer-interaction.spec.ts (15 characterization tests, all pass).
