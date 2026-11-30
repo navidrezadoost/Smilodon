@@ -1,0 +1,17 @@
+# W1-R3B — Baseline (Step 1)
+
+Worktree: /tmp/smilodon-w1r3b (isolated; primary checkout untouched)
+Branch: codex/w1-r3b-selection-reconciliation
+
+HEAD:         86da22c1a420373a88bc408089fbb3df1e9450fc
+Parent:       32185ad53864b15a03f1fecc9cda51e98f9c0df2
+Core version: 1.23.3
+Working tree: clean (only untracked node_modules symlink -> /tmp/smilodon-w1r2/node_modules)
+
+Node: v24.13.1 / npm: 11.8.0
+
+## W1-R3A source/test blob identities (parent 86da22c)
+selection-compatibility.ts                   a187e07d5fd8a599892a24e1ec7285fc6dc697d3
+enhanced-select.ts                           67d9a52d2073b2ac22efdba6938dd97a2f8bb849
+enhanced-select-selection-compatibility.spec.ts  216f713cae7dcd9a6a0e7e168627fec27eaeda42
+w1-r3a-selection-projection.spec.ts          bda3311838e83d689161e9a54f4172de990a01d2

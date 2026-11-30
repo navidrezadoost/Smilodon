@@ -1084,9 +1084,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     } else {
       this._syncLegacyActiveFromEngine();
     }
-    this._syncLegacySelectionFromEngine();
+    // Selection projection + consistency assertion for the post-registration
+    // snapshot are published exactly once, by _syncEngineSelectionConfig (which
+    // always re-projects and asserts once _state exists — true for every real
+    // _rebuildItemRegistry call; the constructor's pre-_state call is a no-op).
     this._syncEngineSelectionConfig();
-    this._assertSelectionProjection('items registered');
   }
 
   private _ensureRegistryCurrent(): void {

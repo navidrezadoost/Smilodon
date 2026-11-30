@@ -1,0 +1,45 @@
+# W1-R3B — Step 9: Architecture & performance verification
+
+## Architecture invariants
+- Module `selection-compatibility.ts` is DOM-free (no document/window/HTMLElement/shadowRoot/
+  customElements/addEventListener references).
+- Module imports only `type` symbols from `engine/` (SelectKey, ItemRecord, ItemRegistry).
+  No framework adapters (react/vue/solid/angular/svelte). No import of the component.
+- No circular dependency: engine does not import components; module does not import component.
+- Module not exported from any public barrel (`index.ts`); no new public API.
+- No second selection authority: only `enhanced-select.ts` changed (4 insertions / 2 deletions
+  inside `_rebuildItemRegistry`); no new modules, no new stateful object, no context object.
+- No retained component instances: the change only removes two calls that re-read engine state
+  via the existing single `SelectedRecordCache` instance; no escaping references added.
+- No CSS/rendering/data-loading behavior introduced.
+
+## Performance methodology
+Harness: `tests/performance/w1-r3b-reconciliation-bench.spec.ts` (+ `w1-r3b-perf.config.ts`),
+real Chromium. Baseline = W1-R3A UMD (86da22c), after = W1-R3B UMD. 5 independent runs/variant.
+Per-workload INNER reps/sample (n100:30, n1000:10, n10000:3, detachReappear:1), 7 samples/run.
+Reported value = median of per-run medians; p95 recorded. Workloads: setItems (registry
+replacement), reorder (reverse), detach+reappear (n<=1k); small (2) and large (50%) selected sets.
+
+## Results (p50, ms; ratio = after/base)
+| case | base p50 | after p50 | ratio |
+|---|---|---|---|
+| n100/setItems_small | 1.90 | 1.87 | 0.98 |
+| n100/setItems_large | 2.91 | 2.92 | 1.00 |
+| n100/reorder_large | 3.01 | 2.91 | 0.97 |
+| n1000/setItems_large | 11.43 | 11.83 | 1.03 |
+| n1000/reorder_large | 11.27 | 11.82 | 1.05 |
+| n1000/detachReappear | 22.60 | 22.00 | 0.97 |
+| n10000/setItems_small | 5.47 | 5.47 | 1.00 |
+| n10000/reorder_small | 4.93 | 5.40 | 1.09 |
+| n10000/setItems_large | 117.17 | 119.03 | 1.02 |
+| n10000/reorder_large | 116.67 | 115.77 | 0.99 |
+
+(Full set incl. small cases + p95 in 06-performance.json.)
+
+## Conclusion
+All workload ratios fall in 0.97–1.09x — within run-to-run noise at these ms scales;
+p95 ranges overlap throughout. There is NO reproducible material regression (G10 satisfied).
+The change removes redundant work (one projection + one assert per registry rebuild), so the
+expected direction is same-or-better; observed deltas are jitter, not a real effect. UMD shrank
+364186 -> 364096 bytes consistent with removed duplicate code. No claim is made that this is a
+measurable speedup — it is a correctness/clarity consolidation with neutral cost.
