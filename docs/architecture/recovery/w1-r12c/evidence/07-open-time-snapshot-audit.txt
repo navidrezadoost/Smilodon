@@ -1,0 +1,33 @@
+W1-R12C (C5) open-time snapshot ownership audit — AUDIT ONLY, no extraction.
+
+Snapshot fields (enhanced-select.ts):
+  _selectedOptionsSelectionAtOpen   ReadonlySet<SelectKey> | null   (line 376)
+  _selectedOptionsConfigAtOpen      SelectedOptionsConfig           (line 377)
+  _scrollToSelectedConfigAtOpen     ScrollToSelectedConfig          (line 381)
+  (+ _openOptionsViewportAnchor / _closedOptionsViewportAnchor for viewport anchoring)
+
+Lifecycle (all in _handleOpen / _handleClose):
+  capture (open):   `_handleOpen` after POPUP_OPENED: snapshots scrollToSelected
+                    config, selectedOptions config, and (only when placement is
+                    'selected-first') a frozen copy of engine selectedKeys.
+  read (render):    _renderOptions reads _selectedOptionsSelectionAtOpen ?? engine
+                    selectedKeys (lines 4853, 5230) and _scrollToSelectedConfigAtOpen
+                    (lines 5332-5338); isSelectedFirstPlacement (3131) reads config.
+  clear (close):    _handleClose nulls only _selectedOptionsSelectionAtOpen; the
+                    config snapshots are overwritten on the next open.
+
+Assessment: this is an OPEN-SESSION-SCOPED READ MIRROR, not an independent
+authority. It derives from engine selected keys + config at a single open edge,
+lives for exactly one open session, and is consumed only by the render plan to
+freeze ordering/placement so live selection/config changes cannot reorder an
+active list. Clearing at close and re-capturing on open means there is no
+lifetime that outlives the open session, and no request/selection write path
+consults it. Ownership correctly remains ambient in EnhancedSelect.
+
+Extraction verdict: NOT warranted. A snapshot controller would (a) own state
+with an exactly-one-session lifetime, (b) require injecting the engine state
+read and config reads to reconstruct the same values, and (c) add indirection
+over 3 plain fields with no shared suppression/generation logic. This matches
+the directive's "spurious boundary" guidance; consolidating it into an owner
+would manufacture an abstraction without reducing coupling. Documented as
+retained ambient state.

@@ -129,6 +129,7 @@ import { ChipPresenter } from './enhanced/selected-presentation.js';
 // and mutates only data-placement + lifted ancestors' inline styles.
 import { PopupGeometryCoordinator } from './enhanced/popup-geometry.js';
 import { OpenSelectedScrollController } from './enhanced/open-selected-scroll.js';
+import { BusyPresentationOwner } from './enhanced/busy-presentation.js';
 import { NavigationExecutor } from './enhanced/navigation-executor.js';
 
 type InlineStyleSnapshot = {
@@ -323,10 +324,30 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _busyBucket?: HTMLElement;
   private _managedLoaderClasses = new Set<string>();
   private _busyBucketContentObserver?: MutationObserver;
-  private _busyPresentationVisible = false;
-  private _busyPresentationStartedAt: number | null = null;
-  private _busyPresentationGeneration = 0;
-  private _busyPresentationHideTimer: number | null = null;
+  // W1-R12C: the deferred min-display-time visible busy presentation state
+  // machine is owned by the instance below (derived effect of logical busy +
+  // config). Render-owned buckets/observers stay in the component.
+  private readonly _busyPresentation = new BusyPresentationOwner({
+    isBusy: () => this._state.isBusy,
+    isEnabled: () => this._config.busyBucket.enabled,
+    minimumDisplayTime: () => Number(this._config.busyBucket.minDisplayTime ?? 0),
+    now: () => Date.now(),
+    scheduleTimeout: (cb, delay) => this._setLifecycleTimeout(cb, delay),
+    clearTimeout: (id) => {
+      window.clearTimeout(id);
+      this._lifecycleTimers.delete(id);
+    },
+    requestRender: () => this._renderOptions(),
+    onHideCompleted: () => {
+      this._busyBucket = undefined;
+      this._clearBusyBucketContentObserver();
+    },
+    onCancel: () => {
+      this._clearBusyBucketContentObserver();
+      this._busyBucket = undefined;
+      this._optionsContainer?.querySelector('.busy-bucket')?.remove();
+    },
+  });
   private _liveRegion?: HTMLElement;
   private _errorDescription?: HTMLElement;
   private _state: SelectState;
@@ -435,7 +456,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     currentRenderCycle: () => this._renderScheduler.current,
     renderPlanFilteredKeys: () => this._renderPlan.filteredKeys,
     getScrollTop: () => this._optionsContainer.scrollTop,
-    busyPresentationVisible: () => this._busyPresentationVisible,
+    busyPresentationVisible: () => this._busyPresentation.visible,
     dataRequestCancelCallback: () => this._dataRequestCancelCallback,
     dataProjectionCallback: () => this._dataProjectionCallback,
     dataLoadingConfigErrorCallback: () => this._dataLoadingConfigErrorCallback,
@@ -452,9 +473,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     syncListboxAccessibility: () => this._syncListboxAccessibility(),
     syncRenderedOptionAccessibility: () => this._syncRenderedOptionAccessibility(),
     syncLegacyActiveAria: () => this._syncLegacyActiveAria(),
-    syncBusyPresentation: () => this._syncBusyPresentation(),
-    beginBusyPresentation: () => this._beginBusyPresentation(),
-    cancelBusyPresentation: () => this._cancelBusyPresentation(),
+    syncBusyPresentation: () => this._busyPresentation.sync(),
+    beginBusyPresentation: () => this._busyPresentation.begin(),
+    cancelBusyPresentation: () => this._busyPresentation.cancel(),
     shouldRenderLoadMoreTrigger: () => this._shouldRenderLoadMoreTrigger(),
     addLoadMoreTrigger: () => this._addLoadMoreTrigger(),
     removeBusyBucket: () => { this._optionsContainer.querySelector('.busy-bucket')?.remove(); },
@@ -974,7 +995,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._cancelOpenSelectedScroll();
     this._cancelLatestChipScroll();
     this._clearChipPresentation();
-    this._cancelBusyPresentation();
+    this._busyPresentation.cancel();
     this._acknowledged.disconnect();
 
     // A disconnected popup must not retain a visual exit or a live timer.
@@ -3986,7 +4007,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _setBusy(busy: boolean): void {
-    if (busy) this._beginBusyPresentation();
+    if (busy) this._busyPresentation.begin();
     this._state.isBusy = busy;
     this._syncListboxAccessibility();
     
@@ -5003,72 +5024,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._virtualizationScope = this._deriveVirtualizationScope(filteredIndices);
   }
 
-  private _clearBusyPresentationHideTimer(): void {
-    if (this._busyPresentationHideTimer === null) return;
-    window.clearTimeout(this._busyPresentationHideTimer);
-    this._lifecycleTimers.delete(this._busyPresentationHideTimer);
-    this._busyPresentationHideTimer = null;
-  }
-
-  private _beginBusyPresentation(): void {
-    this._busyPresentationGeneration += 1;
-    this._clearBusyPresentationHideTimer();
-    this._busyPresentationVisible = this._config.busyBucket.enabled;
-    this._busyPresentationStartedAt = Date.now();
-  }
-
-  private _syncBusyPresentation(): void {
-    if (!this._config.busyBucket.enabled) {
-      this._cancelBusyPresentation();
-      return;
-    }
-
-    if (this._state.isBusy) {
-      if (!this._busyPresentationVisible || this._busyPresentationHideTimer !== null) {
-        this._beginBusyPresentation();
-      }
-      return;
-    }
-
-    if (!this._busyPresentationVisible || this._busyPresentationHideTimer !== null) return;
-
-    const configuredMinimum = Number(this._config.busyBucket.minDisplayTime ?? 0);
-    const minimum = Number.isFinite(configuredMinimum) ? Math.max(0, configuredMinimum) : 0;
-    if (this._busyPresentationStartedAt === null) this._busyPresentationStartedAt = Date.now();
-    const shownAt = this._busyPresentationStartedAt;
-    const remaining = minimum - Math.max(0, Date.now() - shownAt);
-    if (remaining <= 0) {
-      this._busyPresentationGeneration += 1;
-      this._busyPresentationVisible = false;
-      this._busyPresentationStartedAt = null;
-      return;
-    }
-
-    const generation = this._busyPresentationGeneration;
-    this._busyPresentationHideTimer = this._setLifecycleTimeout(() => {
-      if (generation !== this._busyPresentationGeneration || this._state.isBusy) return;
-      this._busyPresentationHideTimer = null;
-      this._busyPresentationVisible = false;
-      this._busyPresentationStartedAt = null;
-      this._busyBucket = undefined;
-      this._clearBusyBucketContentObserver();
-      this._renderOptions();
-    }, remaining);
-  }
-
   private _clearBusyBucketContentObserver(): void {
     this._busyBucketContentObserver?.disconnect();
     this._busyBucketContentObserver = undefined;
-  }
-
-  private _cancelBusyPresentation(): void {
-    this._busyPresentationGeneration += 1;
-    this._clearBusyPresentationHideTimer();
-    this._busyPresentationVisible = false;
-    this._busyPresentationStartedAt = null;
-    this._clearBusyBucketContentObserver();
-    this._busyBucket = undefined;
-    this._optionsContainer?.querySelector('.busy-bucket')?.remove();
   }
 
   private _hasAccessibleBusyContent(nodes: readonly Node[]): boolean {
@@ -5174,7 +5132,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _appendBusyBucket(): HTMLElement {
     const bucket = this._createBusyBucket();
     this._optionsContainer.appendChild(bucket);
-    if (this._busyPresentationStartedAt === null) this._busyPresentationStartedAt = Date.now();
     this._syncBusyBucketContent(bucket);
     return bucket;
   }
@@ -5203,7 +5160,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _renderOptions(): void {
-    this._syncBusyPresentation();
+    this._busyPresentation.sync();
     this._clearBusyBucketContentObserver();
     this._busyBucket = undefined;
     this._ensureRegistryCurrent();
@@ -5412,7 +5369,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
             if (cursor < filteredIndices.length) {
               if (
-                this._busyPresentationVisible
+                this._busyPresentation.visible
                 && this._config.busyBucket.enabled
                 && !this._optionsContainer.querySelector('.busy-bucket')
               ) {
@@ -5448,7 +5405,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     
     this._refreshMountedVirtualizationScope();
-    if (this._busyPresentationVisible && this._config.busyBucket.enabled) {
+    if (this._busyPresentation.visible && this._config.busyBucket.enabled) {
       this._appendBusyBucket();
     }
     // The load-more trigger follows logical busy state, not any optional
