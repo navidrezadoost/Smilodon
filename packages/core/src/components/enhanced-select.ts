@@ -101,6 +101,10 @@ import {
   AcknowledgedRequestController,
   type AcknowledgedRequestDeps,
 } from './enhanced/acknowledged-request-controller.js';
+import {
+  SelectedValueResolver,
+  type ResolveEffects,
+} from './enhanced/selected-value-resolver.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -455,6 +459,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _acknowledgedStateView(): import('./enhanced/acknowledged-request-controller.js').AcknowledgedCoordinationState {
     return this._state;
   }
+  // W1-R6C: asynchronous selected-value resolution lives in a dedicated
+  // resolver. It sequences lookup/stale/error/disconnect/retention ordering;
+  // the component remains the selection authority (engine + SelectedRecordCache)
+  // and owns the shared `_asyncGeneration` counter, exposed here as accessors.
+  private readonly _selectedResolver = new SelectedValueResolver({
+    nextGeneration: () => ++this._asyncGeneration,
+    currentGeneration: () => this._asyncGeneration,
+    isConnected: () => this.isConnected,
+    fetchSelectedItems: (values) => this._config.serverSide.fetchSelectedItems!(values as unknown[]),
+    buildRegistryAndReplace: (items, context) => this._buildSelectedRegistryAndReplace(items, context),
+    setBusy: (busy) => this._setBusy(busy),
+    renderOptions: () => this._renderOptions(),
+    updateInputDisplay: () => this._updateInputDisplay(),
+    emitChange: () => this._emitChange(),
+    scrollToSelected: () => this._scrollToSelected(),
+    handleError: (error) => this._handleError(error),
+  });
   private _resizeObserver?: ResizeObserver;
   private _intersectionObserver?: IntersectionObserver;
   private _busyTimeout?: number;
@@ -2460,30 +2481,28 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (!this._config.serverSide.fetchSelectedItems || !this._config.serverSide.initialSelectedValues) {
       return;
     }
-    
-    this._setBusy(true);
-    const generation = ++this._asyncGeneration;
-    
-    try {
-      const items = await this._config.serverSide.fetchSelectedItems(
-        this._config.serverSide.initialSelectedValues
-      );
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
+    // Display-only resolution: no render/emit/scroll (the connect path renders
+    // after all initial loads settle).
+    await this._selectedResolver.resolve(this._config.serverSide.initialSelectedValues, {
+      context: 'initial selected items',
+      render: false,
+      updateInputDisplay: true,
+      emitChange: false,
+      scrollToSelected: false,
+    });
+  }
 
-      const fetchedRegistry = createItemRegistry(items, this._itemAdapter, {
-        duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
-      });
-      this._requestSelectionReplacement(fetchedRegistry.records, 'external-value-sync', 'initial selected items');
-      
-      this._updateInputDisplay();
-    } catch (error) {
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
-      this._handleError(error as Error);
-    } finally {
-      if (generation === this._asyncGeneration && this.isConnected) {
-        this._setBusy(false);
-      }
-    }
+  /**
+   * Materialize fetched selected items into the registry and request selection
+   * replacement (which performs the SelectedRecordCache retention ordering).
+   * Called by the resolver so this collaborator doesn't depend on registry
+   * internals; the resolver only sequences the lifecycle around it.
+   */
+  private _buildSelectedRegistryAndReplace(items: unknown[], context: string): void {
+    const fetchedRegistry = createItemRegistry(items, this._itemAdapter, {
+      duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
+    });
+    this._requestSelectionReplacement(fetchedRegistry.records, 'external-value-sync', context);
   }
 
   private _runEngineEffects(effects: ReturnType<SelectEngineBridge['dispatch']>): void {
@@ -5121,35 +5140,14 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
    */
   private async _loadSelectedItemsByValues(values: unknown[]): Promise<void> {
     if (!this._config.serverSide.fetchSelectedItems) return;
-    
-    this._setBusy(true);
-    const generation = ++this._asyncGeneration;
-    
-    try {
-      const items = await this._config.serverSide.fetchSelectedItems(values);
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
-
-      const fetchedRegistry = createItemRegistry(items, this._itemAdapter, {
-        duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
-      });
-      this._requestSelectionReplacement(fetchedRegistry.records, 'external-value-sync', 'fetched selected items');
-      
-      this._renderOptions();
-      this._updateInputDisplay();
-      this._emitChange();
-      
-      // Scroll to selected if configured
-      if (this._config.scrollToSelected.enabled) {
-        this._scrollToSelected();
-      }
-    } catch (error) {
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
-      this._handleError(error as Error);
-    } finally {
-      if (generation === this._asyncGeneration && this.isConnected) {
-        this._setBusy(false);
-      }
-    }
+    // Full resolution: render + input display + emit, and scroll when configured.
+    await this._selectedResolver.resolve(values, {
+      context: 'fetched selected items',
+      render: true,
+      updateInputDisplay: true,
+      emitChange: true,
+      scrollToSelected: this._config.scrollToSelected.enabled,
+    });
   }
 
   /**
