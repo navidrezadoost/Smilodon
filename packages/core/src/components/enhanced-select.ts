@@ -110,6 +110,7 @@ import {
   type CustomOptionMeta,
 } from './enhanced/custom-option-realizer.js';
 import { OptionRealizer } from './enhanced/option-realizer.js';
+import { ConnectionLifecycleCoordinator } from './enhanced/connection-lifecycle.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -543,7 +544,19 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
   private _globalStyleMirroring!: GlobalStyleMirroring;
-  private _connectionController?: AbortController;
+  // W1-R9A: connection-scoped listener acquisition/release (the abort signal and
+  // the document/window/input-content listeners) lives in a dedicated
+  // coordinator. It coordinates ONLY the connection lifecycle; each extracted
+  // controller keeps ownership of its own internal resources.
+  private readonly _connectionLifecycle = new ConnectionLifecycleCoordinator({
+    targets: () => ({
+      document,
+      window,
+      inputContent: this._inputContent,
+    }),
+    onDocumentPointerDown: (event) => this._onDocumentPointerDown(event),
+    onMeasure: () => this._scheduleSelectedLabelTooltipMeasure(),
+  });
   private _asyncGeneration = 0;
   private _lifecycleTimers = new Set<number>();
   private _lifecycleRafs = new Set<number>();
@@ -750,22 +763,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     EnhancedSelect._instances.add(this);
     this._runEngineEffects(this._engine.dispatch({ type: 'CONNECT' }));
     this._runEngineEffects(this._engine.dispatch({ type: 'DISABLED_CHANGED', disabled: !this._config.enabled }));
-    this._connectionController?.abort();
-    this._connectionController = new AbortController();
     this._observeSelectedLabelTooltipTargets();
-    this._inputContent.addEventListener('scroll', this._scheduleSelectedLabelTooltipMeasure, { passive: true });
-    document.addEventListener('pointerdown', this._onDocumentPointerDown, {
-      signal: this._connectionController.signal,
-    });
-    window.addEventListener('resize', this._scheduleSelectedLabelTooltipMeasure, {
-      signal: this._connectionController.signal,
-      passive: true,
-    });
-    window.addEventListener('scroll', this._scheduleSelectedLabelTooltipMeasure, {
-      signal: this._connectionController.signal,
-      passive: true,
-      capture: true,
-    });
+    this._connectionLifecycle.attach();
 
     // WORKAROUND: Force display style on host element for Angular compatibility
     // Angular's rendering seems to not apply :host styles correctly in some cases
@@ -844,9 +843,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._handleClose('disconnect');
     }
     this._runEngineEffects(this._engine.dispatch({ type: 'DISCONNECT' }));
-    this._inputContent.removeEventListener('scroll', this._scheduleSelectedLabelTooltipMeasure);
-    this._connectionController?.abort();
-    this._connectionController = undefined;
+    this._connectionLifecycle.detach();
     this._hideSelectedLabelTooltip(true);
     this._selectedLabelTooltipResizeObserver?.disconnect();
     this._selectedLabelTooltipResizeObserver = null;
