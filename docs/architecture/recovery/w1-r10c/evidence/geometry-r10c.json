@@ -1,0 +1,54 @@
+{
+  "bottom-plain": {
+    "placement": "bottom",
+    "wrapMarker": true,
+    "wrapZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerMarker": true,
+    "innerZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerPos": "relative",
+    "afterClose": {
+      "wrapMarker": false,
+      "innerZ": "7",
+      "innerPos": "relative"
+    }
+  },
+  "top-plain": {
+    "placement": "top",
+    "wrapMarker": true,
+    "wrapZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerMarker": true,
+    "innerZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerPos": "relative",
+    "afterClose": {
+      "wrapMarker": false,
+      "innerZ": "7",
+      "innerPos": "relative"
+    }
+  },
+  "auto-nested": {
+    "placement": "bottom",
+    "wrapMarker": true,
+    "wrapZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerMarker": true,
+    "innerZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerPos": "relative",
+    "afterClose": {
+      "wrapMarker": false,
+      "innerZ": "7",
+      "innerPos": "relative"
+    }
+  },
+  "default-nested": {
+    "placement": "bottom",
+    "wrapMarker": true,
+    "wrapZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerMarker": true,
+    "innerZ": "var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))",
+    "innerPos": "relative",
+    "afterClose": {
+      "wrapMarker": false,
+      "innerZ": "7",
+      "innerPos": "relative"
+    }
+  }
+}

@@ -123,6 +123,11 @@ import {
 // identity or state authority; the projected entries and every cross-cutting
 // effect (label/class/remove/icon/label-key registration) are injected.
 import { ChipPresenter } from './enhanced/selected-presentation.js';
+// W1-R10C: popup geometry coordination (dropdown bottom/top placement resolution
+// + stacking-context ancestor lift/restore) lives in a dedicated coordinator.
+// It owns no popup state authority (engine/state, R4B display, virtualization)
+// and mutates only data-placement + lifted ancestors' inline styles.
+import { PopupGeometryCoordinator } from './enhanced/popup-geometry.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -582,6 +587,15 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     },
     onAfterRender: () => this._syncMultiSelectPlaceholderVisibility(),
   });
+  // W1-R10C: popup geometry coordination. Owns dropdown bottom/top placement
+  // resolution and stacking-context ancestor lift/restore. Reads host/dropdown/
+  // container geometry only; owns no popup state authority.
+  private readonly _popupGeometry = new PopupGeometryCoordinator({
+    host: () => this,
+    dropdown: () => this._dropdown,
+    container: () => this._container,
+    placementMode: () => this._config.dropdownPlacement?.mode,
+  });
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
   private _globalStyleMirroring!: GlobalStyleMirroring;
@@ -642,7 +656,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   // owned by RenderScheduler. The component reads `current` for guards.
   private _renderScheduler = new RenderScheduler();
   private _suppressNextOpenClick = false;
-  private _resolvedDropdownPlacement: 'bottom' | 'top' = 'bottom';
+  // R10C: dropdown placement state is owned by the PopupGeometryCoordinator.
   // W1-R4B: popup DOM presentation + visual exit lifecycle (inert/aria-hidden,
   // display, data-motion, exit timer/listener, cancellation, cleanup) is owned by
   // the subsystem instance below. The engine remains the popup authority; the
@@ -655,12 +669,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     startX: 0,
     startScrollLeft: 0,
   };
-  private _liftedAncestors: Array<{
-    element: HTMLElement;
-    position: string;
-    zIndex: string;
-    hadMarker: boolean;
-  }> = [];
+  // R10C: lifted-ancestor stacking promotion state is owned by PopupGeometryCoordinator.
 
   private _onDocumentPointerDown = (e: PointerEvent): void => {
     const path = (e.composedPath && e.composedPath()) || [];
@@ -1535,28 +1544,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._managedLoaderClasses = classNames;
   }
 
-  private _resolveDropdownPlacement(): 'bottom' | 'top' {
-    const placementMode = this._config.dropdownPlacement?.mode ?? 'bottom';
-    if (placementMode === 'bottom' || placementMode === 'top') {
-      return placementMode;
-    }
-
-    const hostRect = this._container.getBoundingClientRect();
-    const availableBelow = window.innerHeight - hostRect.bottom;
-    const computedDropdown = window.getComputedStyle(this._dropdown);
-    const maxHeight = Number.parseFloat(computedDropdown.maxHeight || '0');
-    const desiredHeight = Number.isFinite(maxHeight) && maxHeight > 0
-      ? Math.min(this._dropdown.scrollHeight, maxHeight)
-      : this._dropdown.scrollHeight;
-
-    return availableBelow >= desiredHeight ? 'bottom' : 'top';
-  }
-
   private _syncDropdownPlacement(): void {
-    if (!this._dropdown) return;
-
-    this._resolvedDropdownPlacement = this._resolveDropdownPlacement();
-    this._dropdown.setAttribute('data-placement', this._resolvedDropdownPlacement);
+    // R10C: placement resolution + data-placement reflection owned by the
+    // PopupGeometryCoordinator.
+    this._popupGeometry.syncPlacement();
   }
 
   private _syncDirectionConfig(): void {
@@ -2828,7 +2819,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
     this.removeAttribute('data-open');
     this._restoreLiftedAncestors();
-    this._dropdown.setAttribute('data-placement', this._resolvedDropdownPlacement);
+    this._popupGeometry.applyPlacementAttribute();
     this._updateArrowRotation();
     // Engine + ARIA close immediately. Only the visual panel waits for exit.
     this._runEngineEffects(effects);
@@ -3120,60 +3111,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _liftStackingAncestors(): void {
-    this._restoreLiftedAncestors();
-
-    let ancestor = this.parentElement;
-    while (ancestor && ancestor !== document.body) {
-      if (this._createsStackingContext(ancestor)) {
-        const hadMarker = ancestor.hasAttribute('data-smilodon-open-ancestor');
-        this._liftedAncestors.push({
-          element: ancestor,
-          position: ancestor.style.position,
-          zIndex: ancestor.style.zIndex,
-          hadMarker,
-        });
-
-        if (getComputedStyle(ancestor).position === 'static') {
-          ancestor.style.position = 'relative';
-        }
-
-        ancestor.style.zIndex = 'var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))';
-        ancestor.setAttribute('data-smilodon-open-ancestor', 'true');
-      }
-
-      ancestor = ancestor.parentElement;
-    }
+    // R10C: stacking-context ancestor promotion owned by PopupGeometryCoordinator.
+    this._popupGeometry.liftStackingAncestors();
   }
 
   private _restoreLiftedAncestors(): void {
-    for (const lifted of this._liftedAncestors) {
-      lifted.element.style.position = lifted.position;
-      lifted.element.style.zIndex = lifted.zIndex;
-
-      if (!lifted.hadMarker) {
-        lifted.element.removeAttribute('data-smilodon-open-ancestor');
-      }
-    }
-
-    this._liftedAncestors = [];
-  }
-
-  private _createsStackingContext(element: HTMLElement): boolean {
-    const style = getComputedStyle(element);
-
-    if (style.position === 'fixed' || style.position === 'sticky') return true;
-    if (style.zIndex !== 'auto' && style.position !== 'static') return true;
-    if (style.opacity !== '1') return true;
-    if (style.transform !== 'none') return true;
-    if (style.filter !== 'none') return true;
-    if ((style as CSSStyleDeclaration & { backdropFilter?: string }).backdropFilter && (style as CSSStyleDeclaration & { backdropFilter?: string }).backdropFilter !== 'none') return true;
-    if (style.perspective !== 'none') return true;
-    if (style.mixBlendMode !== 'normal') return true;
-    if (style.isolation === 'isolate') return true;
-    if (style.contain.includes('paint') || style.contain.includes('layout')) return true;
-    if (style.willChange.includes('transform') || style.willChange.includes('opacity') || style.willChange.includes('filter')) return true;
-
-    return false;
+    this._popupGeometry.restore();
   }
 
   private _updateArrowRotation(): void {
