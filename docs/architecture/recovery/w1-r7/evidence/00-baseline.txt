@@ -1,0 +1,9 @@
+# W1-R7 baseline (parent c9b2fce / W1-R6C)
+parent_full_sha: c9b2fce76e92738d5bddaf00ec41b7b7901ac2e4
+core_version: 1.23.3
+enhanced-select.ts lines: 6588
+_targets:
+  _normalizeCustomOptionElement lines: 134
+  _normalizeCustomOptionAccessibility lines: ~46
+  _syncCustomOptionActiveClasses lines: ~18
+  fields _customOptionBoundElements/_customOptionNormalizedIds/_customOptionNormalizedLabels/_customOptionManagedActiveClasses

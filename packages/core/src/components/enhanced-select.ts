@@ -105,6 +105,10 @@ import {
   SelectedValueResolver,
   type ResolveEffects,
 } from './enhanced/selected-value-resolver.js';
+import {
+  CustomOptionRealizer,
+  type CustomOptionMeta,
+} from './enhanced/custom-option-realizer.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -508,10 +512,14 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _groupHeaderRenderer?: import('../types.js').GroupHeaderRenderer;
   private _classMap?: ClassMap;
   private _rendererHelpers: RendererHelpers;
-  private _customOptionBoundElements = new WeakSet<HTMLElement>();
-  private _customOptionManagedActiveClasses = new WeakMap<HTMLElement, string[]>();
-  private _customOptionNormalizedIds = new WeakMap<HTMLElement, string>();
-  private _customOptionNormalizedLabels = new WeakMap<HTMLElement, string>();
+  // W1-R7: custom option DOM normalization (part/class/data/id/aria + active
+  // class sync) lives in a dedicated realizer. It owns the per-element WeakMap
+  // bookkeeping only; identity/selection/active authority stays with the engine
+  // and render scheduler. Reads classMap/classNames via injected accessors.
+  private readonly _customOptions = new CustomOptionRealizer({
+    classMap: () => this._classMap,
+    classNames: () => this._config.styles.classNames,
+  });
   // W1-R2: mirroring lifecycle (observers, container, sync generation,
   // stylesheet resolution) is owned by the subsystem instance below.
   private _globalStyleMirroring!: GlobalStyleMirroring;
@@ -921,54 +929,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       cancelAnimationFrame(id);
     }
     this._lifecycleRafs.clear();
-  }
-
-  private _normalizeCustomOptionAccessibility(optionEl: HTMLElement, meta: {
-    label: string;
-    disabled: boolean;
-  }): void {
-    const previousNormalizedLabel = this._customOptionNormalizedLabels.get(optionEl);
-    const currentAriaLabel = optionEl.getAttribute('aria-label');
-    const canRefreshNormalizedLabel = previousNormalizedLabel !== undefined
-      && currentAriaLabel === previousNormalizedLabel;
-    if (!optionEl.hasAttribute('aria-labelledby') && (!currentAriaLabel || canRefreshNormalizedLabel)) {
-      optionEl.setAttribute('aria-label', meta.label);
-      this._customOptionNormalizedLabels.set(optionEl, meta.label);
-    } else {
-      this._customOptionNormalizedLabels.delete(optionEl);
-    }
-
-    const nestedFocusableSelectors = [
-      'a[href]',
-      'button',
-      'input',
-      'select',
-      'textarea',
-      'summary',
-      '[tabindex]',
-      '[contenteditable=""]',
-      '[contenteditable="true"]',
-      '[role="button"]',
-      '[role="link"]',
-      '[role="checkbox"]',
-      '[role="switch"]',
-      '[role="radio"]',
-      '[role="textbox"]',
-    ].join(', ');
-
-    optionEl.querySelectorAll<HTMLElement>(nestedFocusableSelectors).forEach((child) => {
-      if (child === optionEl) return;
-
-      child.tabIndex = -1;
-
-      if (!child.hasAttribute('data-smilodon-keep-role')) {
-        child.setAttribute('role', 'presentation');
-      }
-
-      if ((meta.disabled || child.matches('button, input, select, textarea, summary, a[href]')) && !child.hasAttribute('data-smilodon-keep-aria')) {
-        child.setAttribute('aria-hidden', 'true');
-      }
-    });
   }
 
   private _createContainer(): HTMLElement {
@@ -6336,153 +6296,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   /** Keep custom option active classes aligned with the engine, including previous class maps. */
   private _syncCustomOptionActiveClasses(option: HTMLElement, active: boolean): void {
-    const mapped = (this.classMap?.active ?? 'active sm-active').split(/\s+/).filter(Boolean);
-    const styled = (this._config.styles.classNames?.activeOption ?? '').split(/\s+/).filter(Boolean);
-    const current = [...new Set([...mapped, ...styled, 'smilodon-option--active'])];
-    const previous = this._customOptionManagedActiveClasses.get(option) ?? [];
-    option.classList.remove(...new Set([...previous, ...current, 'active', 'sm-active', 'smilodon-option--active']));
-    if (active) option.classList.add(...current);
-    this._customOptionManagedActiveClasses.set(option, current);
-
-    const states = new Set((option.dataset.smState ?? '').split(/\s+/).filter(Boolean));
-    if (active) states.add('active');
-    else states.delete('active');
-    if (states.size) option.dataset.smState = [...states].join(' ');
-    else delete option.dataset.smState;
+    this._customOptions.syncActiveClasses(option, active);
   }
 
-  private _normalizeCustomOptionElement(element: HTMLElement | null | undefined, meta: {
-    index: number;
-    value: unknown;
-    label: string;
-    selected: boolean;
-    active: boolean;
-    disabled: boolean;
-    disabledBehavior: {
-      selectable: boolean;
-      hoverable: boolean;
-      focusable: boolean;
-    };
-    id: string;
-  }): HTMLElement {
-    const optionEl = element instanceof HTMLElement ? element : document.createElement('div');
-
-    // Add part attribute for styling
-    if (!optionEl.hasAttribute('part')) {
-      optionEl.setAttribute('part', 'option');
-    }
-
-    // Add both semantic namespaced classes and the legacy internal classes that CSS uses
-    optionEl.classList.add('smilodon-option', 'option');
-    if (this._config.styles.classNames?.option) {
-      optionEl.classList.add(...this._config.styles.classNames.option.split(' ').filter(Boolean));
-    }
-    
-    // Toggle state classes using classMap if available
-    const isSelected = meta.selected;
-    const isActive = meta.active;
-    const isDisabled = meta.disabled;
-    const isDisabledSelectable = isDisabled && meta.disabledBehavior.selectable;
-    const isDisabledHoverable = isDisabled && meta.disabledBehavior.hoverable;
-    const isDisabledFocusable = isDisabled && meta.disabledBehavior.focusable;
-    const isDisabledInteractive = isDisabled && (isDisabledSelectable || isDisabledHoverable);
-
-    // Resolve classes from classMap or defaults
-    const selectedClasses = (this.classMap?.selected ?? 'selected sm-selected').split(' ').filter(Boolean);
-    const disabledClasses = (this.classMap?.disabled ?? 'disabled sm-disabled').split(' ').filter(Boolean);
-
-    if (isSelected) {
-      optionEl.classList.add(...selectedClasses);
-      optionEl.classList.add('smilodon-option--selected');
-      if (this._config.styles.classNames?.selectedOption) {
-        optionEl.classList.add(...this._config.styles.classNames.selectedOption.split(' ').filter(Boolean));
-      }
-    } else {
-      optionEl.classList.remove(...selectedClasses);
-      optionEl.classList.remove('smilodon-option--selected');
-      if (this._config.styles.classNames?.selectedOption) {
-        optionEl.classList.remove(...this._config.styles.classNames.selectedOption.split(' ').filter(Boolean));
-      }
-    }
-
-    this._syncCustomOptionActiveClasses(optionEl, isActive);
-
-    if (isDisabled) {
-      optionEl.classList.add(...disabledClasses);
-      optionEl.classList.add('smilodon-option--disabled');
-      if (this._config.styles.classNames?.disabledOption) {
-        optionEl.classList.add(...this._config.styles.classNames.disabledOption.split(' ').filter(Boolean));
-      }
-    } else {
-      optionEl.classList.remove(...disabledClasses);
-      optionEl.classList.remove('smilodon-option--disabled');
-      if (this._config.styles.classNames?.disabledOption) {
-        optionEl.classList.remove(...this._config.styles.classNames.disabledOption.split(' ').filter(Boolean));
-      }
-    }
-
-    optionEl.classList.toggle('smilodon-option--disabled-interactive', isDisabledInteractive);
-    optionEl.classList.toggle('smilodon-option--disabled-hoverable', isDisabledHoverable);
-    optionEl.classList.toggle('smilodon-option--disabled-focusable', isDisabledFocusable);
-    optionEl.classList.toggle('smilodon-option--disabled-selectable', isDisabledSelectable);
-
-    // Data Attributes Contract
-    const state = [];
-    if (isSelected) state.push('selected');
-    if (isActive) state.push('active');
-    if (state.length) {
-      optionEl.dataset.smState = state.join(' ');
-    } else {
-      delete optionEl.dataset.smState;
-    }
-
-    // Legacy data attribute support
-    if (!optionEl.hasAttribute('data-selectable')) {
-      optionEl.setAttribute('data-selectable', '');
-    }
-    // New delegation attribute
-    if (!optionEl.hasAttribute('data-sm-selectable')) {
-        optionEl.setAttribute('data-sm-selectable', '');
-    }
-
-    optionEl.dataset.index = String(meta.index);
-    optionEl.dataset.value = String(meta.value);
-    // New standard attributes
-    optionEl.dataset.smIndex = String(meta.index);
-    if (meta.value != null) {
-        optionEl.dataset.smValue = String(meta.value);
-    } else {
-        delete optionEl.dataset.smValue;
-    }
-    
-    // Refresh component-generated IDs when a renderer reuses an option node,
-    // while preserving an ID that the renderer supplied itself.
-    const previousNormalizedId = this._customOptionNormalizedIds.get(optionEl);
-    if (!optionEl.id || (previousNormalizedId !== undefined && optionEl.id === previousNormalizedId)) {
-      optionEl.id = meta.id;
-      this._customOptionNormalizedIds.set(optionEl, meta.id);
-    } else {
-      this._customOptionNormalizedIds.delete(optionEl);
-    }
-
-    if (!optionEl.hasAttribute('tabindex')) {
-      optionEl.tabIndex = -1;
-    }
-
-    if (!this._customOptionBoundElements.has(optionEl)) {
-      // Intentionally NOT binding native option click listeners for custom options! 
-      // All option interactions are globally handled by _optionsContainer.addEventListener('click', handleOptionEvent);
-      // Re-attaching here causes the double-click toggle bug if a child component fails to stopPropagation.
-      
-      this._customOptionBoundElements.add(optionEl);
-    }
-
-    this._normalizeCustomOptionAccessibility(optionEl, {
-      label: meta.label,
-      disabled: meta.disabled,
-    });
-
-    return optionEl;
+  private _normalizeCustomOptionElement(element: HTMLElement | null | undefined, meta: CustomOptionMeta): HTMLElement {
+    return this._customOptions.normalizeElement(element, meta);
   }
 
   private _addLoadMoreTrigger(): void {
