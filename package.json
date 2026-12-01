@@ -9,7 +9,8 @@
     "playground"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "node scripts/build-workspaces.mjs",
+    "build:check-order": "node --test scripts/tests/build-workspaces.test.mjs",
     "ws:build:core": "npm --workspace @smilodon/core run build",
     "build:react": "npm run build -w @smilodon/react",
     "build:react-native": "npm run build -w @smilodon/react-native",
