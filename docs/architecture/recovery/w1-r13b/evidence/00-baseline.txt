@@ -1,0 +1,37 @@
+W1-R13B — FRESH PARENT BASELINE
+================================
+Parent (R13A): 2a61a72f669c2d88ad1f8568a9abfcdba3e26db2
+Worktree:      /tmp/smilodon-w1r13b
+Branch:        codex/w1-r13b-regression-hardening
+Core:          1.23.3
+Node:          v24.13.1
+
+Deterministic suites (run against R13B worktree build, all six
+adapter packages built; @smilodon/react-native/src/generated/coreBundle.ts
+reverted to HEAD — not part of this work):
+
+  unit (packages/core/vitest.config.ts)        103 files / 1499 passed / 1 skipped
+                                               (102 / 1477 / 1 at R13A parent;
+                                                +22 = new w1-r13b-cross-subsystem.spec.ts)
+  data-loading (vitest.data-loading.config.ts)  3 files / 48 passed
+  contracts (tests/contracts/vitest.config.ts)  7 files / 73 passed / 6 skipped
+  SSR import-safety                             10 passed (covered in unit run)
+  lint (npm run lint, eslint .)                 0 errors / 6 warnings
+                                               (all 6 warnings pre-existing:
+                                                docs-site/js/navigation.js,
+                                                docs-site/js/playground.js,
+                                                scripts/benchmark.js)
+
+Inherited typecheck errors — IDENTITIES IDENTICAL TO R13A FROZEN BASELINE:
+
+  root  (tsc --noEmit -p tsconfig.json)                31 errors
+  core  (tsc --noEmit -p packages/core/tsconfig.json)  53 errors
+
+  Verified with a positional-stripped diff against
+  docs/architecture/recovery/w1-r13a/evidence/00-{root,core}-tsc-ids.txt:
+  ROOT IDENTICAL / CORE IDENTICAL. These are inherited, not introduced by
+  R13B (R13B adds one non-staged-at-build test spec; no production source
+  changes).
+
+Build: all six packages build clean (core, react, solid, vue, svelte,
+vanilla). No public-surface or attribute/method drift (see R13A A5).

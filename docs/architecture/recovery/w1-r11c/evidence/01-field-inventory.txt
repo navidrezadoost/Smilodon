@@ -1,0 +1,46 @@
+W1-R11B HEAD (452a280) enhanced-select.ts field inventory — 80 instance fields
+================================================================================
+SUBSYSTEM OWNERS (14 extracted modules + engine/effect infra):
+  _engine                    SelectEngineBridge (state authority)
+  _effectRunner              DefaultSelectEffectRunner
+  _selectedRecordCache       SelectedRecordCache
+  _guarded                   GuardedVirtualizationController
+  _acknowledged              AcknowledgedRequestController
+  _selectedResolver          SelectedValueResolver
+  _customOptions             CustomOptionRealizer
+  _optionRealizer            OptionRealizer
+  _chipPresenter             ChipPresenter
+  _popupGeometry             PopupGeometryCoordinator
+  _openSelectedScroll        OpenSelectedScrollController      (R11A)
+  _navigationExecutor        NavigationExecutor                (R11B)
+  _connectionLifecycle       ConnectionLifecycleCoordinator
+  _interactiveEvents         InteractiveEventBinding
+  _configurationLifecycle    ConfigurationLifecycleCoordinator
+  _renderScheduler           RenderScheduler
+
+COLLECTIONS / AUX:
+  _itemAdapter, _itemRegistry, _registryItemsRef, _pageCache   (data/registry)
+  _selectedLabelKeys (WeakMap), _dropdownConfigInlineStyles (Map),
+  _managedLoaderClasses (Set), _lifecycleTimers (Set), _lifecycleRafs (Set)
+  _rendererHelpers, _tracking
+CALLBACKS: 3 (event handlers)
+
+PLAIN STATE (56) by concern:
+  config/keyboard-gen (3)      _config, _dataLoadingConfig, _keyboardActiveChangeGeneration
+  DOM refs/structure (7)       _shadow,_container,_inputContainer,_inputContent,_input,_dropdown,_optionsContainer
+  selected-label tooltip (10)  _selectedLabelTooltip, ...TextMeasure, ...Trigger, ...PointerTrigger,
+                               ...FocusTrigger, ...PointerInside, ...DismissedTrigger, ...HideTimer,
+                               ...ResizeObserver, ...MeasureFrame
+  busy presentation (4)        _busyPresentationVisible/_StartedAt/_Generation/_HideTimer
+  engine-mirrored state (1)    _state
+  render/virtualization view(2) _virtualizationScope, _renderPlan
+  open-time snapshot (2)       _closedOptionsViewportAnchor, _openOptionsViewportAnchor
+  empty state (1)              _emptyStateContext
+  arrow/identity (2)           _uniqueId, _arrowPositionAncestorObserver
+  interaction range anchor (1) _rangeAnchorKey
+  chip presentation (3)        _lastRenderedChipKeys, _latestChipScrollGeneration, _latestChipScrollFrame
+  interaction suppression/drag(3) _suppressBlurClose, _suppressNextOpenClick, _multiScrollDrag
+  other state (11)             _selectedOptionsSelectionAtOpen,_selectedOptionsConfigAtOpen,
+                               _scrollToSelectedConfigAtOpen,_hasEverConnected,_typeBuffer,_hasError,
+                               _errorMessage,_pendingFirstRenderMark,_pendingSearchRenderMark,
+                               _asyncGeneration,_hasLastInvalidDataLoadingCandidate

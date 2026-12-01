@@ -1,0 +1,72 @@
+{
+  "baselineCommit": "c3509b739128ed0b0a3b258932586609090d5ffb",
+  "afterCommit": "c3509b7 + W1-R2 (uncommitted)",
+  "runs": {
+    "baseline": 7,
+    "after": 7
+  },
+  "aggregation": "median across runs",
+  "metrics": {
+    "connectP50": {
+      "baselineMedian": 4.599999999627471,
+      "afterMedian": 4.599999999627471,
+      "delta": 0
+    },
+    "connectP95": {
+      "baselineMedian": 5,
+      "afterMedian": 4.900000000372529,
+      "delta": -0.09999999962747097
+    },
+    "multi20Ms": {
+      "baselineMedian": 46.59999999962747,
+      "afterMedian": 46.59999999962747,
+      "delta": 0
+    },
+    "mutation.p50": {
+      "baselineMedian": 0,
+      "afterMedian": 0,
+      "delta": 0
+    },
+    "mutation.p95": {
+      "baselineMedian": 0.09999999962747097,
+      "afterMedian": 0.09999999962747097,
+      "delta": 0
+    },
+    "theme.p50": {
+      "baselineMedian": 0.09999999962747097,
+      "afterMedian": 0.09999999962747097,
+      "delta": 0
+    },
+    "theme.p95": {
+      "baselineMedian": 0.2000000011175871,
+      "afterMedian": 0.2000000011175871,
+      "delta": 0
+    },
+    "enable.p50": {
+      "baselineMedian": 0.19999999925494194,
+      "afterMedian": 0.19999999925494194,
+      "delta": 0
+    },
+    "enable.p95": {
+      "baselineMedian": 0.6000000014901161,
+      "afterMedian": 0.599999999627471,
+      "delta": -1.862645149230957e-9
+    },
+    "cycle.p50": {
+      "baselineMedian": 0.40000000037252903,
+      "afterMedian": 0.40000000037252903,
+      "delta": 0
+    },
+    "cycle.p95": {
+      "baselineMedian": 0.900000000372529,
+      "afterMedian": 0.7000000011175871,
+      "delta": -0.19999999925494194
+    },
+    "fetchCount": {
+      "baselineMedian": 0,
+      "afterMedian": 0,
+      "delta": 0
+    }
+  },
+  "retainedNonZeroAllRuns": 0
+}

@@ -1,0 +1,21 @@
+W1-R11B — Navigation execution ownership evidence
+
+Base: ce04d00 (W1-R11A HEAD)
+Branch: codex/w1-r11b-navigation-execution
+
+GATES (parent ce04d00 -> R11B)
+Core unit        : 99 files / 1422 passed / 1 skipped  ->  100 files / 1448 passed / 1 skipped  (+1 file, +26 tests)
+Data-loading     : 48 -> 48
+SSR              : 10 -> 10
+Contracts        : 73 passed / 6 skipped -> 73 / 6
+Root tsc         : 31 errors -> 31 (identical error identities; see 00-root-tsc-ids-*.txt)
+Core tsc         : 53 errors -> 53 (identical error identities; see 00-core-tsc-ids-*.txt)
+Lint             : 0 errors / 6 warnings -> 0 / 6
+Build            : core/react/solid/vue/svelte/vanilla clean (coreBundle regenerated then reverted)
+Vanilla-chromium : 92 passed / 5 skipped / 0 failed -> 92 / 5 / 0
+
+PERF (real Chromium, tests/performance/w1-r11b-navigation-bench.spec.ts, 400 inner x 9 reps, median ms/key)
+move     : parent 0.06935  head 0.06755  (-2.6%)
+boundary : parent 0.07045  head 0.07020  (-0.4%)
+mixed    : parent 0.06752  head 0.06788  (+0.5%)
+=> parity (deltas within measurement noise; dispatch indirection dwarfed by DOM work).

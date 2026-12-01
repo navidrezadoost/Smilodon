@@ -1,0 +1,25 @@
+# W1-R3B — Step 8: Qualification
+
+Compared against W1-R3A parent (86da22c). Node v24.13.1 / npm 11.8.0.
+
+| Gate | Parent (86da22c) ref | W1-R3B | Delta | Result |
+|---|---|---|---|---|
+| ws:build:core | OK | OK | — | pass |
+| full workspace build | OK | OK | — | pass |
+| test:unit (discovery+core+data-loading) | 1149/1 + 48 | 1160/1 + 48 | +11 (r3b spec 11 tests) | pass |
+| test:unit:discovery | pass | pass | 0 | pass |
+| core unit (vitest) | 1149/1 (77 files) | 1160/1 (78 files) | +11 (78th file) | pass |
+| data-loading | 48 | 48 | 0 | pass |
+| contracts | 73/6 | 73/6 | 0 | pass |
+| lint | 0 err / 6 warn | 0 err / 6 warn | 0 | pass |
+| tsc -p tsconfig.json --noEmit | 31 errors | 31 errors (none in r3b files) | 0 | pass |
+| W1-R3A real-Chromium (r3b UMD) | 9/9 | 9/9 | 0 | pass |
+| W1-R3A spec vs baseline UMD (parity) | n/a | 9/9 | parity | pass |
+| W1-R2 style-mirroring | 3/3 | 3/3 | 0 | pass |
+| SSR import-safety | 10/10 | 10/10 | 0 | pass |
+
+UMD size: 364186 -> 364096 bytes (duplicate projection/assert removal).
+
+No new unexplained failures, diagnostics, disabled tests, or increased skips.
+Core build success: mandatory and met. Expected reference values all matched
+after establishing the executable baseline in this worktree.

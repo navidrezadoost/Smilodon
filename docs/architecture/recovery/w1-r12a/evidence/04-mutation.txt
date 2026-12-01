@@ -1,0 +1,25 @@
+# W1-R12A selected-label tooltip mutation probes
+
+Source: packages/core/src/components/enhanced/selected-presentation.ts (ChipPresenter)
+Backup restored sha256 (pre/post identical):
+  /tmp/sp.r12a.final.ts  7d6cbd1d785602840f490e1833d81f2dd44e925dd2afa5b57b3d8dd23ac0f2d7
+Drivers: packages/core/tests/selected-label-tooltip.spec.ts (unit) and
+         tests/e2e/scenarios/selected-label-tooltip.spec.ts (vanilla-chromium e2e).
+
+M1  show() drops dismissed-trigger guard          -> KILLED (unit: dismissed re-show suppressed)
+M2  show() truncation guard removed (always show)  -> KILLED (unit + e2e: fits -> must hide)
+M3  show() skips aria description sync            -> KILLED (unit: aria-describedby token)
+M4  hide() does not clear text-measure content     -> SURVIVED = EQUIVALENT
+      (measure element is an off-screen sizing probe; its text is always
+       overwritten immediately before it is read in
+       _isSelectedLabelTooltipContentTruncated, so stale content is unobservable)
+M5  refreshMeasurements skips chip-label tabIndex  -> KILLED (unit: truncated chip tabIndex=0)
+M6  beginExitLabel leaves pointer trigger bound    -> SURVIVED = EQUIVALENT
+      (pointerout fires and nulls the pointer trigger before a chip remove/exit;
+       the clear is defensive hygiene with no reachable behavioral difference)
+M7  show() skips position()                        -> KILLED (unit: no positioning; e2e: viewport)
+M8  show() ignores viewport-visibility guard       -> KILLED (unit: off-viewport trigger stays hidden)
+
+Summary: 6 decisive kills across 8 probes; the 2 survivors are proven
+behaviorally equivalent (not test gaps). The tooltip state machine is bound by
+tests driving the new ChipPresenter owner.

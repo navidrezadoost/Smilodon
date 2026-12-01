@@ -1,0 +1,13 @@
+W1-R5A Baseline
+===============
+Worktree: /tmp/smilodon-w1r5a
+Branch:   codex/w1-r5a-render-planning
+HEAD:     6dd3ec3c5f55f0499b41605364519a16f17ed13a (W1-R4B)
+Parent:   f759e1c4fccb99622034c06ed1a97bc73ac0efca (W1-R4A)
+Runtime:  node v24.13.1, npm 11.8.0, vitest 4.1.12
+
+Key blob identities:
+  packages/core/src/components/enhanced-select.ts          a1bcc8bed29e10a50cdf1f25e44e2dae18a01e1c  (7612 lines)
+  packages/core/src/components/enhanced/keyboard-intents.ts 9cfa71eeb1458b750055157168392e7484963696
+
+Baseline core unit suite: 82 files / 1224 passed / 1 skipped

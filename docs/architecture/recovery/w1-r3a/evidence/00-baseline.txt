@@ -1,0 +1,36 @@
+# W1-R3A — Baseline Provenance & Characterization
+
+Parent commit: 32185ad53864b15a03f1fecc9cda51e98f9c0df2 (W1-R2)
+Parent of W1-R2: c3509b739128ed0b0a3b258932586609090d5ffb (W1-R1)
+Node v24.13.1 / npm 11.8.0 / @smilodon/core 1.23.3
+Worktree: /tmp/smilodon-w1r3a (branch codex/w1-r3a-selection-projection)
+
+## Verified source blob identities (unchanged from W1-R2)
+- enhanced-select.ts          = 73013a2e742a4903c67c41bbb2f7c7d4528d39c6
+- global-style-mirroring.ts   = 792783bcd15130e2b390b1538910176c0652e5d3
+
+## Baseline qualification (@ 32185ad)
+| Gate | Result |
+|---|---|
+| ws:build:core | OK |
+| full workspace build | OK |
+| core unit (vitest) | 1125 pass / 1 skip (76 files) |
+| data-loading | 48 pass |
+| contracts (post full-build) | 73 pass / 6 skip (7 files) |
+| projection/parity specs (5 files) | 65 pass |
+
+## Identity behavior characterized (pre-extraction)
+Source of truth: engine.state.selectedKeys / engine.state.activeKey.
+Compatibility projection in SelectState: selectedIndices(Set<number>), selectedItems(Map<number,unknown>), activeIndex(number).
+Selected-record cache: _selectedRecordsByKey (Map<SelectKey, ItemRecord>), instance field l.367.
+
+Behavior (confirmed by existing specs + source inspection):
+- Single/multi selection: engine.selectedKeys authoritative; selectedIndices/selectedItems derived from registry lookup.
+- Reorder: engine keys stable; indices recomputed from registry.keyToIndex/keyToRecord.
+- Filtering/registry replacement: selected keys persist in engine even when absent from registry; selectedIndices/selectedItems then empty; getSelectedItems()/getSelectedValues() still resolve from _selectedRecordsByKey (detached retention).
+- Detached record refresh: when a detached key reappears in registry with a replacement item, projection re-reads registry record (cache updated in _syncLegacySelectionFromEngine).
+- Clear/deselect: engine clears keys; projection prunes _selectedRecordsByKey entries no longer selectedKeys.
+- Active identity: engine.activeKey independent of selection; activeIndex = registry.keyToIndex.get(activeKey) ?? -1.
+- Missing selected record: _getSelectedEntries falls back keyToRecord ?? _selectedRecordsByKey.
+- Duplicate-key policy: enforced in createItemRegistry (throw in dev); rejected registry update leaves prior registry intact.
+- Dev-time assertions: _assertSelectionProjection / _assertActiveProjection throw on divergence under Phase2 dev runtime.

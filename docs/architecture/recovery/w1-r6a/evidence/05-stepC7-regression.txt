@@ -1,0 +1,23 @@
+# W1-R6A · C7 — Regression qualification vs parent 6c97ebc
+
+parent_full_sha: 6c97ebc7bfb1a5f53812c24ba8a59d7920898871
+core_version: 1.23.3 (unchanged)
+
+core_unit:        88 files / 1291 passed / 1 skipped   (baseline 87/1285/1; +1 file / +6 tests = w1-r6a-request-controller.spec.ts)
+data_loading:     3 files / 48 passed                   (== baseline)
+ssr:              2 files / 10 passed                   (== baseline)
+contracts:        7 files / 73 passed / 6 skipped       (== baseline)
+tsc_root:         31 errors                             (== baseline)
+tsc_core:         53 errors                             (== baseline; only pre-existing csp-styles.ts src errors)
+eslint_global:    0 errors / 6 warnings                 (== baseline)
+build:            exit 0
+
+browser_parity (acknowledged round-trip, real Chromium):
+  R6A vs R5C parent: identical request counts (21) and DOM nodes (20) at N=100/1k/10k;
+  latency p50 within noise (0.2/0.2/0.4 ms both). See 04-stepC6-performance.md.
+
+guardian_scope:
+  guarded virtualization + render-planning + dom-realizer + render-scheduler files UNCHANGED.
+  Only enhanced-select.ts modified (tracked); new files are additive.
+
+verdict: NO REGRESSION. Behavior-identical extraction; coordinator authority preserved.

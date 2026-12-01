@@ -1,0 +1,5 @@
+# W1-R6C baseline (parent b4a909d / W1-R6B)
+parent_full_sha: b4a909d1f4d54440f8ab168a2402e08d85943576
+core_version: 1.23.3
+enhanced-select.ts lines: 6590
+selection-compatibility.ts lines: 281

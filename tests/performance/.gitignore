@@ -1,0 +1,3 @@
+# Transient benchmark harness output (W1-R13B perf/retention harnesses).
+# Curated result snapshots live under docs/architecture/recovery/.../evidence/.
+w1-r13b-*-out.json

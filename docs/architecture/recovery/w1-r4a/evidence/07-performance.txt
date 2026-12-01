@@ -1,0 +1,26 @@
+# W1-R4A Step 10 — Performance (real Chromium)
+
+Bench: tests/performance/w1-r4a-keyboard-intent-bench.spec.ts
+Config: tests/performance/w1-r4a-perf.config.ts (Chromium, 1 worker)
+Method: each timed sample = INNER(500) keydown dispatches; median of REPS(9)
+samples. Same spec run against baseline UMD (W1-R3B) and W1-R4A UMD.
+Workloads: intentPerKeyMs (open list, alternating ArrowDown/ArrowUp dispatch),
+nav200TotalMs + navPerKeyMs (200 ArrowDown from top over 100 items).
+
+3 independent rounds (UMDs: baseline 49f420d0…, impl 47a67279…):
+
+Round 0  baseline: intent 0.1778  nav200 33.10  nav/key 0.1655
+         impl:     intent 0.1987  nav200 37.00  nav/key 0.1850
+Round 1  baseline: intent 0.1939  nav200 33.60  nav/key 0.1680
+         impl:     intent 0.1790  nav200 32.50  nav/key 0.1625
+Round 2  baseline: intent 0.1766  nav200 30.80  nav/key 0.1540
+         impl:     intent 0.1816  nav200 34.20  nav/key 0.1710
+
+Conclusion: per-key cost ~0.15-0.19 ms in BOTH builds; the direction of the
+difference flips between rounds -> within measurement noise. No material
+interaction-latency regression and no claimed improvement. Extraction adds a
+single pure function call + context object allocation per keydown; effect is
+below noise floor at human-relevant timescales.
+
+Environment: Chromium only (headless). Sub-millisecond microbenchmarks are
+subject to JIT/GC noise; medians of repeated rounds reported, not a single run.

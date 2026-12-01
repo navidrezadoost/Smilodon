@@ -1,0 +1,43 @@
+# W1-R9 review bundle — SHA-256 manifest (generated 2026-11-30T14:29:05Z)
+# Commit chain: ae4189b -> 3888abf (R9A) -> 504ec09 (R9B) -> 0f4f74c (R9C)
+# Production modules + component:
+60c5078827e47fea441a1ad64d89b1ee5b1d15f12b81f1e5616cf2492b5fce6d  packages/core/src/components/enhanced/connection-lifecycle.ts
+929d3e98e9e5e825e0e3ab80952960b428c4daafece8647dd229008c465316ac  packages/core/src/components/enhanced/interactive-event-binding.ts
+a671d0d3d318331d5b40fa40e673f16aad3c421d59760aa97d680a7b6531e070  packages/core/src/components/enhanced/configuration-lifecycle.ts
+c965c9318c43dd6a2f2ef00c5c3d1c41c0abb5517507451d61c8ecee202b62d1  packages/core/src/components/enhanced-select.ts
+# Specs:
+e351ae3f80af7ceab2157cd81b23b7f83e79b006c2388e4c1397e42567e71639  packages/core/tests/w1-r9a-connection-lifecycle.spec.ts
+5dff1f3be2c001ee1d3a41cbe3ef667ac00c532ae70b1fd43bd1acd083d2a4a2  packages/core/tests/w1-r9b-event-resource-ownership.spec.ts
+479e643e622236058bf3b7a196297339857685e08e4b81efc93dda855e57c0cd  packages/core/tests/w1-r9c-configuration-lifecycle.spec.ts
+# Perf harnesses:
+49e128dcc1b6ebcdb08a831054ff75ce3f14e3ac8c4eba4df9f186295d0e5251  tests/performance/w1-r9a-lifecycle-bench.spec.ts
+a305d70263a000ba7e6b23175f2f2aa6b36ad59217a6d55ec948eaac03e83e62  tests/performance/w1-r9a-perf.config.ts
+75c90541ffb8dea6b4d6be5a6e36c8d280c3d1cb84eaac804d99d42a166b67c9  tests/performance/w1-r9b-event-binding-bench.spec.ts
+51de8221d6e776fceb4f2ee34648fcdfced4945dad66753079e2177b2f580736  tests/performance/w1-r9b-perf.config.ts
+e62a5761aea0b7329d73072b7888596ae90c6151e71c5179f0c06c2579df58af  tests/performance/w1-r9c-config-bench.spec.ts
+82c187c1a8c3aa8b352a589c3b1e7755e2e197cf98c6d755fef33c13aa6aeb54  tests/performance/w1-r9c-perf.config.ts
+# Reports + evidence:
+9e5ab2aa40ea5a95bd54e82cdce51e91e666f144a498b4b1388be7b029bc2ff1  docs/architecture/recovery/w1-r9a/evidence/00-baseline.txt
+4e7737f02a35b7911c11e2f320442f9c514607b97feed7bd4a1c00db48cc43d5  docs/architecture/recovery/w1-r9a/evidence/01-stepA2-ownership.md
+c93c90f23c2b419b3d8b799d35da52d949fa0e0a8fb79e6552f7020259321878  docs/architecture/recovery/w1-r9a/evidence/02-stepA5-tests.md
+ed73a758c746aeb74c28cc8ba81c777714c17b48dbd327fefd6467a8e9a32f99  docs/architecture/recovery/w1-r9a/evidence/03-stepA6-performance.md
+9ad83a425ebd36cf8d770ef49331c459ccfe724e57fa8a4a472abce186ca1faf  docs/architecture/recovery/w1-r9a/evidence/04-stepA7-regression.md
+9f68fd7356fd50038126d0fa45ba5060cb806c80a644b9a870c058f943bd15de  docs/architecture/recovery/w1-r9a/evidence/perf-parent.json
+142c7186da65c74703207822a5d1c66967c9a56620073011c4c3de6fcf8b4932  docs/architecture/recovery/w1-r9a/evidence/perf-r9a.json
+73c2aa824452dcd9e48519ea93a1f11d9e7801a78d8317f804f218f9f055e2c2  docs/architecture/recovery/w1-r9a/IMPLEMENTATION-REPORT.md
+9984389590524c0e79b0234f3dd850eb1f2d2a3cc0990a1986835704f929ac8d  docs/architecture/recovery/w1-r9b/evidence/00-baseline.txt
+f309baea01faf4d5457ee144d7d1a5455e67872aafc336aa8c721adfe5e04256  docs/architecture/recovery/w1-r9b/evidence/01-stepA2-ownership.md
+afb9b6646f25945a5a57ce8e734527c949af7f9ec8f3d0cf37c3fb87885a8ea0  docs/architecture/recovery/w1-r9b/evidence/02-stepA5-tests.md
+676bddbe1e818b256733b4a2c90feb3322e5b617ba81a16a98a611d3729d58ed  docs/architecture/recovery/w1-r9b/evidence/03-stepA6-performance.md
+372ad7d99ade60dd7b027f7cd8d06e8a557c3c1f05ca48a9b34a82d0ffa8bc52  docs/architecture/recovery/w1-r9b/evidence/04-stepA7-regression.md
+1980785d114698efed8cabb4c8ecc246f52c67c1d16ee45a4016fbd131166771  docs/architecture/recovery/w1-r9b/evidence/perf-parent.json
+35369641fcf22d4b63a6b4fbc8e5876a596c84e0b2e4098e600233630b97ebea  docs/architecture/recovery/w1-r9b/evidence/perf-r9b.json
+136ca9bb7d7e4f93fda61381e12102007fba73b663647c6c59fae7b9ae5cd88f  docs/architecture/recovery/w1-r9b/IMPLEMENTATION-REPORT.md
+a933fef294059222d83a230fc4abb392747ea8eebb0b3642d8c7188fbcd21d35  docs/architecture/recovery/w1-r9c/evidence/00-baseline.txt
+54c690a76477d22000361c3923d85b393252f80c6f4adc7f7c4da39c57a731c4  docs/architecture/recovery/w1-r9c/evidence/01-stepA2-ownership.md
+1fe9d4647d40153fbc8bfe88d6415a546acfc6a61767384b21a8cbdfd6e9655b  docs/architecture/recovery/w1-r9c/evidence/02-stepA5-tests.md
+0fd0c52a177eaaa4f7e951846c562de2c3376d9aadfa5d0411ac9353009ad6d1  docs/architecture/recovery/w1-r9c/evidence/03-stepA6-performance.md
+d92138637ff258d92ac3af07bc0ee03a0f7bda5b09f2757045c459ce7c8d8726  docs/architecture/recovery/w1-r9c/evidence/04-stepA7-regression.md
+678e3fd4b193a1f9dd11643125ce81f882d9834f4de07f25d3f59547e5ec7a7f  docs/architecture/recovery/w1-r9c/evidence/perf-parent.json
+dab415c8444d12455dd141d20eba7c6aa576315b7ac89af8ec2b775a2fb49284  docs/architecture/recovery/w1-r9c/evidence/perf-r9c.json
+e4709ce85fc0219bd8f532a5a13893b95bdbaa08be6799712abaa65bf330382d  docs/architecture/recovery/w1-r9c/IMPLEMENTATION-REPORT.md

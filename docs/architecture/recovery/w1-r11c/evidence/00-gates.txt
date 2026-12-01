@@ -1,0 +1,10 @@
+W1-R11C — documented no-op verification (worktree HEAD = R11B 452a280 + docs only)
+Source unchanged: git status clean (no code changes vs 452a280).
+
+Core unit   : 100 files / 1448 passed / 1 skipped   (== R11B)
+Root tsc    : 31 errors (identical identities)      (== R11B)
+Core tsc    : 53 errors (identical identities)      (== R11B)
+
+By construction (zero source delta) all other gates equal R11B 452a280:
+data-loading 48, SSR 10, contracts 73/6, lint 0/6, build clean,
+vanilla-chromium e2e 92/5/0.

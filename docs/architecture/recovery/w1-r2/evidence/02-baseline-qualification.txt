@@ -1,0 +1,8 @@
+# W1-R2 Baseline Qualification (@ c3509b7, pre-edit)
+Date: 2026-11-30  Node v24.13.1
+ws:build:core           : OK (pre-existing eval/security.ts warning only)
+core unit (vitest)      : 1105 passed | 1 skipped (75 files)
+data-loading            : 48 passed
+styling-contract (focused): 21 passed | 1 skipped
+contracts               : 0 tests w/o full-workspace adapter builds (adapters resolve to dist/*)
+                          -> run after full build in Step 9 (parity with W1-R1)

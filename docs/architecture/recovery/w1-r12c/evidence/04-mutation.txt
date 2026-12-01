@@ -1,0 +1,20 @@
+W1-R12C mutation probes against packages/core/src/components/enhanced/busy-presentation.ts
+Harness: w1-r12c-busy-presentation.spec.ts (+ busy-bucket-customization.spec.ts)
+
+M1 begin ignores enabled (always visible)         KILLED
+M2 sync skips disable->cancel                     KILLED
+M3 min-display hold removed (hide immediately)    KILLED
+M4 generation guard removed                        KILLED (after adding the queued-stale-timer test; see note)
+M5 busy-resumed guard removed                      KILLED
+M6 onHideCompleted not called                      KILLED
+M7 cancel does not clear timer                     KILLED
+M8 sync begin-condition inverted                   KILLED
+
+Result: 8/8 decisive kills, 0 equivalent survivors.
+
+Note on M4: an initial mutation run left M4 "survived" because every begin()/
+cancel() clears the hide timer, so a mismatched-generation callback cannot
+reach the guard in normal flows. A discriminating test was added (a timer that
+already fired and is queued, where clearTimeout cannot un-queue it, followed by
+begin() bumping the generation) — this closes the gap and the probe is now
+KILLED. The generation guard is therefore decisive defense-in-depth.

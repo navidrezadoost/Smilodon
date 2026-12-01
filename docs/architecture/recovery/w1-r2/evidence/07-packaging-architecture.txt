@@ -1,0 +1,13 @@
+# W1-R2 Packaging & Architecture Verification
+
+1. ESM/CJS default stylesheet digest: 3c7670ab8fbb... (71952 chars) in BOTH
+   - ESM runtime (jsdom): 3c7670ab... len 71952
+   - CJS runtime (jsdom): 3c7670ab... len 71952
+2. New module global-style-mirroring.ts: ZERO imports (leaf). No reverse edge, no cycle.
+3. Public .d.ts / dist/types: unchanged (empty diff).
+4. src/index.ts and public barrels: unchanged; GlobalStyleMirroring NOT exported publicly (internal).
+5. SSR import-safety suite: 10/10 pass (2 files) — no top-level browser-global evaluation.
+6. New module inlined into ESM and CJS bundles (not externalized).
+7. No new runtime stylesheet fetch mechanism introduced (same fetch/cache as before).
+8. No public type declarations or exports changed; no adapter changes.
+9. No new selection state authority created (mirroring is a presentation concern only).

@@ -1,0 +1,116 @@
+{
+  "methodology": {
+    "baseline_bundle": "W1-R3A UMD (86da22c)",
+    "after_bundle": "W1-R3B UMD",
+    "browser": "Chromium",
+    "runs_per_variant": 5,
+    "per_workload_inner": {
+      "n100": 30,
+      "n1000": 10,
+      "n10000": 3,
+      "detachReappear": 1
+    },
+    "samples_per_run": 7,
+    "value": "median of per-run medians; p95 also recorded"
+  },
+  "cells": {
+    "n100/setItems_small": {
+      "base_p50": 1.9,
+      "after_p50": 1.8667,
+      "ratio_p50": 0.982,
+      "base_p95": 2.04,
+      "after_p95": 2.01
+    },
+    "n100/reorder_small": {
+      "base_p50": 1.8933,
+      "after_p50": 1.86,
+      "ratio_p50": 0.982,
+      "base_p95": 2.3733,
+      "after_p95": 2.27
+    },
+    "n100/setItems_large": {
+      "base_p50": 2.9067,
+      "after_p50": 2.92,
+      "ratio_p50": 1.005,
+      "base_p95": 3.27,
+      "after_p95": 3.1767
+    },
+    "n100/reorder_large": {
+      "base_p50": 3.01,
+      "after_p50": 2.9067,
+      "ratio_p50": 0.966,
+      "base_p95": 4.14,
+      "after_p95": 4.2267
+    },
+    "n100/detachReappear": {
+      "base_p50": 3.3,
+      "after_p50": 3.5,
+      "ratio_p50": 1.061,
+      "base_p95": 3.7,
+      "after_p95": 4.4
+    },
+    "n1000/setItems_small": {
+      "base_p50": 1.5,
+      "after_p50": 1.51,
+      "ratio_p50": 1.007,
+      "base_p95": 1.82,
+      "after_p95": 1.93
+    },
+    "n1000/reorder_small": {
+      "base_p50": 1.45,
+      "after_p50": 1.53,
+      "ratio_p50": 1.055,
+      "base_p95": 1.84,
+      "after_p95": 1.98
+    },
+    "n1000/setItems_large": {
+      "base_p50": 11.43,
+      "after_p50": 11.83,
+      "ratio_p50": 1.035,
+      "base_p95": 13.43,
+      "after_p95": 13.51
+    },
+    "n1000/reorder_large": {
+      "base_p50": 11.27,
+      "after_p50": 11.82,
+      "ratio_p50": 1.049,
+      "base_p95": 12.74,
+      "after_p95": 12.89
+    },
+    "n1000/detachReappear": {
+      "base_p50": 22.6,
+      "after_p50": 22,
+      "ratio_p50": 0.973,
+      "base_p95": 24.7,
+      "after_p95": 23.9
+    },
+    "n10000/setItems_small": {
+      "base_p50": 5.4667,
+      "after_p50": 5.4667,
+      "ratio_p50": 1,
+      "base_p95": 5.9667,
+      "after_p95": 6.3333
+    },
+    "n10000/reorder_small": {
+      "base_p50": 4.9333,
+      "after_p50": 5.4,
+      "ratio_p50": 1.095,
+      "base_p95": 5.7667,
+      "after_p95": 5.6667
+    },
+    "n10000/setItems_large": {
+      "base_p50": 117.1667,
+      "after_p50": 119.0333,
+      "ratio_p50": 1.016,
+      "base_p95": 133,
+      "after_p95": 130.4
+    },
+    "n10000/reorder_large": {
+      "base_p50": 116.6667,
+      "after_p50": 115.7667,
+      "ratio_p50": 0.992,
+      "base_p95": 164.8,
+      "after_p95": 164.7333
+    }
+  }
+}

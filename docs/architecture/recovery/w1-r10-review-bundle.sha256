@@ -1,0 +1,45 @@
+# W1-R10 review bundle — SHA-256 manifest (generated 2026-11-30T15:45:28Z)
+# Commit chain: 2c164f2 -> 43ef69d (R10A) -> dba0516 (R10B) -> 90c9680 (R10C)
+# Local archive worktree: /tmp/smilodon-w1r10c
+# Production modules + component:
+8ef9c47cce8a5e73a2c5c476b6da05d9db8b62ed6775559e55e88ac9712bcf70  packages/core/src/components/enhanced/component-structure.ts
+073234de887fdcb93be2d5b134a0c6e367ed892c2b25ae62d384ff629f8a5cfe  packages/core/src/components/enhanced/selected-presentation.ts
+d1b1985fa78fbf5eae47546d6263cc7cc7f7073733bd2c71d597b266a95398ef  packages/core/src/components/enhanced/popup-geometry.ts
+b8cd540f52a190ebc29cd5d8e253f2362afe2ded3fe34fd53d6c6f96cf4cb01e  packages/core/src/components/enhanced-select.ts
+# Specs:
+4733eb25028232099ac39bd838c75b9caed9310d9c296b85548adad1440118fc  packages/core/tests/w1-r10a-component-structure.spec.ts
+ff4dca48df15d58a892652e6085b5d5c7437fa80be9434308e8da1fa3b888ca2  packages/core/tests/w1-r10b-selected-presentation.spec.ts
+301c080da2348952738a83124e099f0770bfcc167e42b8b76049afe9f0e54f1c  packages/core/tests/w1-r10c-popup-geometry.spec.ts
+# Perf harnesses:
+9b9d9c635ec3dd6e973d7b6935cc936d8dab1a80f14766411fbc844b22e6becc  tests/performance/w1-r10a-structure-bench.spec.ts
+8194b422f8bf99f02a007043ed49f07f940855e3b4ea0f19b4646acb4b0c3175  tests/performance/w1-r10a-perf.config.ts
+# Reports + evidence:
+75ff2710edcca48963795d48a92a19a0172bb2dd8c3313feeb1d2b9be6c0e060  docs/architecture/recovery/w1-r10a/evidence/00-baseline.txt
+d3c75a6f67c033116c55ace85d673840e0ed0ac71420cfce47a40d7da2a17597  docs/architecture/recovery/w1-r10a/evidence/01-stepA2-ownership.md
+f39534ae1044c2dfac151a254c453a6a121592b943f77a9ccc8439592ffb9172  docs/architecture/recovery/w1-r10a/evidence/02a-structural-dom-parent.json
+f39534ae1044c2dfac151a254c453a6a121592b943f77a9ccc8439592ffb9172  docs/architecture/recovery/w1-r10a/evidence/02a-structural-dom-signature.json
+3844616a88eb70ca2106fe8a1104ed62f58b3237469f56a8b529e16268c2170a  docs/architecture/recovery/w1-r10a/evidence/02-stepA5-tests.md
+479abb2ebd2570f8b23c80b2eb9402b57a9252e0b08e5bd28e9a0f6f4aa5eb4e  docs/architecture/recovery/w1-r10a/evidence/03-stepA6-performance.md
+262049cc92b493bcb5d97b6b717793c7b48a6d6353b53971e70f499479330bff  docs/architecture/recovery/w1-r10a/evidence/04-stepA7-regression.md
+64dee08959ecbbef8c8c8c1322c28a90f6f3ff9458feb1cc6ad78be774fa6333  docs/architecture/recovery/w1-r10a/evidence/perf-parent.json
+a5479a1a78621afb94f04621a1c15fceff7e3f49bec36b47340db06163d41fd3  docs/architecture/recovery/w1-r10a/evidence/perf-r10a.json
+557a2e0b5006b03f1464cefbb3d6be0ce60a95f287fb4656745247ba4634f343  docs/architecture/recovery/w1-r10a/IMPLEMENTATION-REPORT.md
+1306265fd74a6ad34d27b5d22d92e2e095c40ebd48bdc23cd6a69f7029182f4e  docs/architecture/recovery/w1-r10b/evidence/00-baseline.txt
+99caa94040d0a27ab111e8496ec5c1f311e098fde272acf3a3d6e2a0e3bed57f  docs/architecture/recovery/w1-r10b/evidence/01-ownership.md
+35d814788c55307b42339122405f23b83ab68c6754077e187c900ca8238396aa  docs/architecture/recovery/w1-r10b/evidence/02-tests.md
+81e34ab0e34f9da6826525b47e02b402111a7da48d68c5f1628cc664ed048642  docs/architecture/recovery/w1-r10b/evidence/03-regression.md
+1d989644574c3e935ccde8d163227a8611a6c2f99b9f3ac7cf44adf3f58fb4d3  docs/architecture/recovery/w1-r10b/evidence/chip-dom-parent.norm.json
+1d989644574c3e935ccde8d163227a8611a6c2f99b9f3ac7cf44adf3f58fb4d3  docs/architecture/recovery/w1-r10b/evidence/chip-dom-r10b.norm.json
+ce83faa7f9e55e2a2857c22db277f0798bd088ecdc1511626ea4c81ab2bb5a8d  docs/architecture/recovery/w1-r10b/evidence/perf-parent.json
+6aaeb482e9432ebd5d1054778bf1d92447f04cb4a8251978bb39342dff64e588  docs/architecture/recovery/w1-r10b/evidence/perf-r10b.json
+f6825db2c57aa46a9b4423f76e8e59005d22af41f20042a39d6cf0013fabeec7  docs/architecture/recovery/w1-r10b/IMPLEMENTATION-REPORT.md
+7256daa277f23cf921944305afaefb76c1b944e7f98cdac6639d85d4f9a00c0a  docs/architecture/recovery/w1-r10c/evidence/00-baseline.txt
+ac8a70babaa06ca07c3eaf7e51d89a6c5ea5c4aca258ef598e83089c9eb45486  docs/architecture/recovery/w1-r10c/evidence/01-ownership.md
+a679293104d0cce6b3f42361f0979f55fd5f7b06973365991be93abce05031a6  docs/architecture/recovery/w1-r10c/evidence/02-tests.md
+fe4cbee0a5e4e9b93037fffbcd3e34045e83bc554711ded8c11dd3d6de0e4d39  docs/architecture/recovery/w1-r10c/evidence/03-regression.md
+e3db2ff8cc900c329f3e3378bef3c29ad00a2256ecf0e3ac422e08f77c569d18  docs/architecture/recovery/w1-r10c/evidence/geometry-parent.json
+e3db2ff8cc900c329f3e3378bef3c29ad00a2256ecf0e3ac422e08f77c569d18  docs/architecture/recovery/w1-r10c/evidence/geometry-r10c.json
+18ac61e68f60f296b8d54077812e677648f622c44459f21def27c8d5ee62f01e  docs/architecture/recovery/w1-r10c/evidence/perf-parent.json
+9e33819588cee7307647e549340887f1a5a1b031774bfa86f07a2f1cd6d8c03f  docs/architecture/recovery/w1-r10c/evidence/perf-r10c.json
+3d1b5680285d3129c55be785e21e84fd9840f53d3bfbc4761034193f420d5b10  docs/architecture/recovery/w1-r10c/IMPLEMENTATION-REPORT.md
+7c377e5cf30433ab781a5c1a46f9ac044cdc7009f1a6abbd60cd090d50244b39  docs/architecture/recovery/w1-r10-consolidated-report.md

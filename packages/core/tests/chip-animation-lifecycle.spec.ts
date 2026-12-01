@@ -319,7 +319,7 @@ describe('multi-select chip presentation lifecycle', () => {
     select.remove();
     expect(beta.isConnected).toBe(false);
     expect(betaExit.animation.cancel).toHaveBeenCalledTimes(1);
-    expect((select as any)._chipExitStates.size).toBe(0);
+    expect((select as any)._chipPresenter.pendingExitCount).toBe(0);
   });
 
   it('uses a bounded fallback for animations that never finish', async () => {
@@ -352,7 +352,7 @@ describe('multi-select chip presentation lifecycle', () => {
 
     expect(alpha.isConnected).toBe(false);
     expect(beta.isConnected).toBe(false);
-    expect((select as any)._chipExitStates.size).toBe(0);
+    expect((select as any)._chipPresenter.pendingExitCount).toBe(0);
     expect(exit.animation.cancel).toHaveBeenCalledTimes(1);
   });
 

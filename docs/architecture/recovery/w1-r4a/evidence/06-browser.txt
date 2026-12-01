@@ -1,0 +1,21 @@
+# W1-R4A Step 8 — Real-browser (Chromium) keyboard evidence
+
+Config: tests/e2e/w1-r4a/playwright.config.ts (standalone, loads built UMD,
+no playground/dev-server). Scenario: tests/e2e/scenarios/w1-r4a-keyboard-intent.spec.ts
+(10 tests). Same tests run against BOTH UMDs via env W1R4A_UMD.
+
+UMDs:
+  Baseline (W1-R3B, 8b24e5e): sha256 49f420d0045ede62686098fd2d1cbbb2c015206beb4a0ad8d1bfe209b45a16e6 (364096 bytes)
+  Implementation (W1-R4A):    sha256 47a67279f62e53a97bdd5a4aa124476a45911750eab00b737f9f9bcb29385577 (364469 bytes)
+
+Result — BASELINE UMD:  10 passed (1.4s)
+Result — IMPLEMENTATION UMD: 10 passed (1.5s)
+
+Covered (identical pass on both): keyboard open (ArrowDown closed, PD, not
+propagated); Arrow navigation skipping disabled; Home/End; Enter activation
+(select->change order); Escape (PD) vs Tab (no PD) close; searchable-Space
+(no PD, SP applied, no selection); Shift range (multi); Ctrl+A select-all;
+PageDown/PageUp PD; reconnect keyboard open.
+
+ENVIRONMENT LIMITATION: Chromium only. WebKit/Firefox NOT executed here. This is
+NOT a full cross-browser certification; results are Chromium-scoped.

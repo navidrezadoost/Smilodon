@@ -1,0 +1,9 @@
+W1-R12C gates (worktree /tmp/smilodon-w1r12c, parent c2896d1)
+- core unit:    102 files / 1477 passed / 1 skipped   (+1 file, +12 tests)  PASS
+- data-loading: 3 files / 48 passed                                        PASS (identical)
+- ssr:          2 files / 10 passed                                        PASS (identical)
+- contracts:    7 files / 73 passed / 6 skipped                            PASS (identical)
+- root tsc:     31 errors — identities IDENTICAL to baseline               PASS
+- core tsc:     53 errors — identities IDENTICAL to baseline               PASS
+- lint:         0 errors / 6 warnings                                      PASS (identical)
+- build:        core, react, solid, vue, svelte, vanilla all BUILD OK

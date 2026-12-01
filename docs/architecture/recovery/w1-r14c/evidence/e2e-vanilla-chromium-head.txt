@@ -1,0 +1,1684 @@
+
+Running 146 tests using 4 workers
+
+  ✓    3 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 4: single rtl, static @all (892ms)
+  ✓    2 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 1: single ltr, unset @all (920ms)
+  ✓    1 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 2: single ltr, static @all (999ms)
+  ✓    4 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 3: single rtl, unset @all (1.0s)
+  ✓    5 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 5: multi ltr, unset @all (305ms)
+  ✓    6 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 6: multi ltr, static @all (325ms)
+  ✓    7 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 7: multi rtl, unset @all (294ms)
+  ✓    8 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:103:5 › Arrow container positioning CSS token @all › matrix 8: multi rtl, static @all (307ms)
+  ✓    9 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:146:3 › Arrow container positioning CSS token @all › relative works and a host override stays isolated to that instance (232ms)
+  ✓   10 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:156:3 › Arrow container positioning CSS token @all › dynamic set, change, and removal update computed style without rebuilding the select (254ms)
+  ✘   12 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:208:5 › Arrow container positioning CSS token @all › RTL static arrow spacing removes the absolute-position reservation with and without clear (261ms)
+  ✘   13 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:208:5 › Arrow container positioning CSS token @all › RTL relative arrow spacing removes the absolute-position reservation with and without clear (233ms)
+  ✓   14 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › LTR static arrow stays at the action edge in wrap multi-select with one and several chips (348ms)
+  ✘   15 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in wrap multi-select with one and several chips (181ms)
+  ✓   16 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › LTR static arrow stays at the action edge in vertical multi-select with one and several chips (635ms)
+  ✓   17 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › LTR static arrow stays at the action edge in horizontal multi-select with one and several chips (606ms)
+  ✘   19 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in horizontal multi-select with one and several chips (184ms)
+  ✘   18 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in vertical multi-select with one and several chips (451ms)
+  ✓   20 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › LTR relative arrow stays at the action edge in wrap multi-select with one and several chips (339ms)
+  ✘   21 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in wrap multi-select with one and several chips (185ms)
+  ✓   22 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › LTR relative arrow stays at the action edge in vertical multi-select with one and several chips (610ms)
+  ✓   23 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › LTR relative arrow stays at the action edge in horizontal multi-select with one and several chips (615ms)
+  ✘   25 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in horizontal multi-select with one and several chips (186ms)
+  ✘   24 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in vertical multi-select with one and several chips (480ms)
+  ✘   27 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:325:3 › Arrow container positioning CSS token @all › RTL populated single-select static positioning composes custom arrow, border, padding, clear control, and keyboard interaction (501ms)
+  ✘   28 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:325:3 › Arrow container positioning CSS token @all › RTL populated single-select relative positioning composes custom arrow, border, padding, clear control, and keyboard interaction (492ms)
+  ✘   29 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:367:3 › Arrow container positioning CSS token @all › RTL horizontal multi-select keeps the flow arrow outside overflowing selected chips (548ms)
+  ✘   11 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:168:3 › Arrow container positioning CSS token @all › inherited position token changes resync RTL flow marker and arrow geometry (5.4s)
+  ✓   30 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:390:3 › Arrow container positioning CSS token @all › clear control and horizontal multi-select keep their default action geometry and interactions (1.3s)
+  ✓   31 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:409:3 › Arrow container positioning CSS token @all › a slotted arrow inherits the token and keeps Core arrow click behavior (516ms)
+  ✓   32 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:129:3 › Basic Selection › @all @critical should open dropdown on click (764ms)
+  ✓   33 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:145:3 › Basic Selection › @all @critical should select item on click (767ms)
+  ✓   34 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:124:3 › Basic Selection › @all @critical should render select component (688ms)
+  ✘   35 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:176:3 › Basic Selection › @all should close dropdown after selection (882ms)
+  ✓   36 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:202:3 › Basic Selection › @all should emit change event on selection (876ms)
+  ✓   37 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:233:3 › Basic Selection › @all should emit the option select event before the aggregate change event (787ms)
+  ✘   26 [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:290:3 › Arrow container positioning CSS token @all › flow-position spacing follows runtime position changes and honors flow padding overrides (5.3s)
+  ✓   38 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:351:3 › Basic Selection › @all should close dropdown with Escape (878ms)
+  ✓   39 [vanilla-chromium] › tests/e2e/scenarios/custom-arrow.spec.ts:4:3 › Custom arrow slot @all › nested slotted SVG pointer clicks produce exactly one open/close transition (#119) (974ms)
+  ✓   43 [vanilla-chromium] › tests/e2e/scenarios/custom-arrow.spec.ts:46:3 › Custom arrow slot @all › keeps the fallback default and leaves custom rotation and appearance to the consumer (1.5s)
+  ✘   44 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:138:3 › Disabled option click policy @all › disabled click closes only when closeOnClick is explicitly true (820ms)
+  ✓   45 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:153:3 › Disabled option click policy @all › a disabled option between enabled options does not select a neighbor (1.0s)
+  ✘   40 [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:274:3 › Basic Selection › @all @critical should navigate with keyboard (5.7s)
+  ✘   41 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:116:5 › Disabled option click policy @all › single disabled click keeps the popup and selection unchanged without delayed blur close (5.9s)
+  ✘   42 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:116:5 › Disabled option click policy @all › multi disabled click keeps the popup and selection unchanged without delayed blur close (5.9s)
+  ✓   47 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:175:3 › Disabled option click policy @all › selectable true preserves normal selection and closeOnSelect behavior (933ms)
+  ✓   50 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:213:5 › Disabled option click policy @all › LTR blocked click has the same semantics (449ms)
+  ✓   49 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:198:3 › Disabled option click policy @all › explicit hoverable and focusable overrides remain effective (610ms)
+  ✓   52 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:222:3 › Disabled option click policy @all › outside pointer and Escape continue to close the popup (264ms)
+  ✓   51 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:213:5 › Disabled option click policy @all › RTL blocked click has the same semantics (478ms)
+  ✓   53 [vanilla-chromium] › tests/e2e/scenarios/dropdown-exit-animation.spec.ts:22:3 › Dropdown exit animation @all › closes ARIA immediately, fades out, then hides the panel (1.2s)
+  ✓   54 [vanilla-chromium] › tests/e2e/scenarios/dropdown-exit-animation.spec.ts:43:3 › Dropdown exit animation @all › rapid reopen prevents the previous close from hiding the new panel (1.2s)
+  ✓   56 [vanilla-chromium] › tests/e2e/scenarios/dropdown-exit-animation.spec.ts:66:3 › Dropdown exit animation @all › reduced motion closes immediately (669ms)
+  ✘   46 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:161:3 › Disabled option click policy @all › normalized custom options and nested content use the same blocked-click policy (5.8s)
+  ✓   55 [vanilla-chromium] › tests/e2e/scenarios/dropdown-exit-animation.spec.ts:54:3 › Dropdown exit animation @all › top placement exits in the opposite vertical direction (1.5s)
+  ✓   57 [vanilla-chromium] › tests/e2e/scenarios/dropdown-open-selected-scroll.spec.ts:5:1 › selected option scroll waits for dropdown entrance geometry and runs once @all (1.6s)
+  ✘   58 [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:71:3 › grouped and loading-state styling @vanilla › renders searching as a live status with independently styleable spinner and message (5.2s)
+  ✘   59 [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:6:3 › grouped and loading-state styling @vanilla › keeps sticky groups above default options and applies tokens to custom roots in RTL (5.3s)
+  ✘   60 [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:123:3 › grouped and loading-state styling @vanilla › preserves busy-bucket parts, loading content, empty results, and status accessibility (5.3s)
+  ✓   62 [vanilla-chromium] › tests/e2e/scenarios/independent-padding-tokens.spec.ts:79:3 › Independent input and arrow padding tokens @all › keeps defaults and applies independent shorthand values dynamically per instance (672ms)
+  ✓   63 [vanilla-chromium] › tests/e2e/scenarios/independent-padding-tokens.spec.ts:158:3 › Independent input and arrow padding tokens @all › keeps horizontal scroll spacing and custom content padding independent (215ms)
+ISSUE120_CONTROL_GEOMETRY {"mode":"single","direction":"ltr","arrowRect":{"x":615,"y":242.875,"width":50,"height":50},"clearRect":{"x":665,"y":254.875,"width":26,"height":26},"overlap":false}
+ISSUE120_CONTROL_GEOMETRY {"mode":"single","direction":"rtl","arrowRect":{"x":375,"y":242.875,"width":50,"height":50},"clearRect":{"x":349,"y":254.875,"width":26,"height":26},"overlap":false}
+ISSUE120_CONTROL_GEOMETRY {"mode":"horizontal","direction":"ltr","arrowRect":{"x":614,"y":242.875,"width":51,"height":46},"clearRect":{"x":665,"y":252.875,"width":26,"height":26},"overlap":false}
+ISSUE120_CONTROL_GEOMETRY {"mode":"horizontal","direction":"rtl","arrowRect":{"x":375,"y":242.875,"width":51,"height":46},"clearRect":{"x":349,"y":252.875,"width":26,"height":26},"overlap":false}
+  ✓   64 [vanilla-chromium] › tests/e2e/scenarios/independent-padding-tokens.spec.ts:116:3 › Independent input and arrow padding tokens @all › preserves wrap and vertical 12px logical end gap while explicit shorthand takes precedence (499ms)
+  ✓   65 [vanilla-chromium] › tests/e2e/scenarios/independent-padding-tokens.spec.ts:174:3 › Independent input and arrow padding tokens @all › keeps the clear control operable when both padding tokens are set (440ms)
+  ✓   67 [vanilla-chromium] › tests/e2e/scenarios/independent-padding-tokens.spec.ts:236:3 › Independent input and arrow padding tokens @all › applies arrow padding to the container around custom slotted content (191ms)
+  ✓   66 [vanilla-chromium] › tests/e2e/scenarios/independent-padding-tokens.spec.ts:209:3 › Independent input and arrow padding tokens @all › keeps the arrow target operable when its container is padded (523ms)
+  ✓   68 [vanilla-chromium] › tests/e2e/scenarios/min-search-characters.spec.ts:5:1 › @vanilla keeps browse pagination while acknowledged searches are below threshold (704ms)
+  -   70 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:91:8 › Multi-Select › @all should keep dropdown open in multi-select mode
+  ✓   69 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:68:3 › Multi-Select › @all should select multiple items (936ms)
+  ✓   71 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:98:3 › Multi-Select › @all should deselect item on second click (868ms)
+  ✓   72 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:114:3 › Multi-Select › @all should emit change event with all selected values (875ms)
+  ✓   73 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:141:3 › Multi-Select › @all should navigate with keyboard in multi-select (782ms)
+  ✓   74 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:173:3 › Multi-Select › @all should track selected items correctly (929ms)
+  ✓   75 [vanilla-chromium] › tests/e2e/scenarios/multi-select.spec.ts:195:3 › Multi-Select › @all should handle deselection correctly (995ms)
+  ✘   61 [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:159:3 › grouped and loading-state styling @vanilla › exposes the manual load-more action and keeps the automatic sentinel invisible and functional (5.4s)
+  ✓   77 [vanilla-chromium] › tests/e2e/scenarios/option-hover-geometry.spec.ts:78:3 › Option hover geometry @all › preserves pointer selection, keyboard navigation, and disabled-option behavior (935ms)
+  ✘   79 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=false arrow=static keeps chip borders visible @all (190ms)
+  ✘   78 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=false arrow=absolute keeps chip borders visible @all (744ms)
+  ✘   80 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=true arrow=absolute keeps chip borders visible @all (648ms)
+  ✘   81 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=true arrow=static keeps chip borders visible @all (590ms)
+  ✘   82 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=false arrow=absolute keeps chip borders visible @all (511ms)
+  ✘   83 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=false arrow=static keeps chip borders visible @all (569ms)
+  ✘   84 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=true arrow=absolute keeps chip borders visible @all (504ms)
+  ✘   85 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=true arrow=static keeps chip borders visible @all (520ms)
+  ✓   76 [vanilla-chromium] › tests/e2e/scenarios/option-hover-geometry.spec.ts:27:3 › Option hover geometry @all › keeps stationary edge hover stable for enabled, selected, RTL, and custom-border options (4.9s)
+  ✘   88 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=true arrow=absolute keeps chip borders visible @all (207ms)
+  ✘   86 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=false arrow=absolute keeps chip borders visible @all (502ms)
+  ✘   87 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=false arrow=static keeps chip borders visible @all (521ms)
+  ✘   89 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=true arrow=static keeps chip borders visible @all (483ms)
+  ✘   90 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=false arrow=absolute keeps chip borders visible @all (539ms)
+  ✘   91 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=false arrow=static keeps chip borders visible @all (496ms)
+  ✘   92 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=true arrow=absolute keeps chip borders visible @all (545ms)
+  ✘   93 [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=true arrow=static keeps chip borders visible @all (519ms)
+  ✓   94 [vanilla-chromium] › tests/e2e/scenarios/search-ctrl-a.spec.ts:33:3 › Native select-all in searchable inputs #122 @all › Ctrl+A selects only the query; deleting it restores options and clears no-results immediately (478ms)
+  ✓   95 [vanilla-chromium] › tests/e2e/scenarios/search-ctrl-a.spec.ts:135:3 › Native select-all in searchable inputs #122 @all › searchable single-select retains normal Ctrl+A text editing behavior (217ms)
+  ✓   97 [vanilla-chromium] › tests/e2e/scenarios/search-ctrl-a.spec.ts:153:3 › Native select-all in searchable inputs #122 @all › Ctrl+A on an empty searchable multi-select input emits no selection transition (183ms)
+  ✓   96 [vanilla-chromium] › tests/e2e/scenarios/search-ctrl-a.spec.ts:99:3 › Native select-all in searchable inputs #122 @all › a fresh searchable multi-select with no chips restores options after Ctrl+A and Backspace (452ms)
+  ✓   99 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:51:3 › Space editing in searchable inputs #123 @all › Space inserts into a single-select query without activating an option (223ms)
+  ✓   98 [vanilla-chromium] › tests/e2e/scenarios/search-ctrl-a.spec.ts:117:3 › Native select-all in searchable inputs #122 @all › search remains editable after every selected chip is removed (464ms)
+  ✓  100 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:70:3 › Space editing in searchable inputs #123 @all › Space edits selected multi-select input without changing chips (214ms)
+  ✓  101 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:82:3 › Space editing in searchable inputs #123 @all › Space does not activate an already active option (208ms)
+  ✓  102 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:98:3 › Space editing in searchable inputs #123 @all › Space inserts at the caret and replaces selected text using native editing (215ms)
+  ✓  103 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:113:3 › Space editing in searchable inputs #123 @all › Space at the middle and end preserves repeated whitespace in the query (241ms)
+  ✓  104 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:131:3 › Space editing in searchable inputs #123 @all › acknowledged remote search keeps raw whitespace and advances query generation (223ms)
+  ✓  105 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:153:3 › Space editing in searchable inputs #123 @all › Space in a focused searchable input does not activate an option before the popup opens (206ms)
+  ✓  106 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:164:3 › Space editing in searchable inputs #123 @all › Enter still activates an active searchable option (221ms)
+  ✓  107 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:175:3 › Space editing in searchable inputs #123 @all › non-searchable Space activation and #122 Ctrl+A text replacement remain compatible (252ms)
+  ✘  108 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: ltr single (5.3s)
+  ✘  109 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: ltr multi (5.4s)
+  ✘  110 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: rtl single (5.3s)
+  -  111 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:67:8 › Search/Filter › @all should filter items by search input
+  -  112 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:73:8 › Search/Filter › @all should show no results when no matches
+  ✓  115 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:77:3 › Search/Filter › @all should clear search on Escape (1.0s)
+  -  116 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:107:8 › Search/Filter › @all should perform case-insensitive search
+  -  117 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:111:8 › Search/Filter › @all should restore all items when search cleared
+  ✓  118 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:115:3 › Search/Filter › @all should navigate filtered results with keyboard (1.1s)
+  ✘   48 [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:184:3 › Disabled option click policy @all › default hover and focus exclusions remain in force when hit testing is enabled (30.9s)
+  ✓  119 [vanilla-chromium] › tests/e2e/scenarios/search.spec.ts:154:3 › Search/Filter › @all should render group headers and respond to dark mode (901ms)
+  ✓  121 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:54:3 › Selected label and search query tooltip #121 #129 @all › keyboard focus reveals the selected label and Escape dismisses without moving focus (170ms)
+  ✓  120 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:38:3 › Selected label and search query tooltip #121 #129 @all › shows only a truncated selected single label on hover and keeps it hoverable (776ms)
+  ✘  113 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: rtl multi (5.4s)
+  ✘  114 [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:243:3 › Issue #137: editable Space stays inside searchable input @all › acknowledged remote search also retains Space and query generation (5.4s)
+  ✘  122 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:65:3 › Selected label and search query tooltip #121 #129 @all › shows the full truncated query rather than the selected label (5.2s)
+  ✘  123 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:79:3 › Selected label and search query tooltip #121 #129 @all › shows a truncated query in multi-select and hides it when the query fits (5.2s)
+  ✓  126 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:165:3 › Selected label and search query tooltip #121 #129 @all › updates truncation availability when the host width changes (932ms)
+  ✓  128 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:194:3 › Selected label and search query tooltip #121 #129 @all › restores focus and refreshed tooltip text when the selected record rerenders with the same key (195ms)
+  ✓  127 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:177:3 › Selected label and search query tooltip #121 #129 @all › shows the current truncated chip label on hover and keyboard focus (1.1s)
+  ✓  129 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:217:3 › Selected label and search query tooltip #121 #129 @all › moves focus to a surviving chip control when the focused selection is removed (195ms)
+  ✘  124 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:98:3 › Selected label and search query tooltip #121 #129 @all › updates the current query tooltip through edits, resize, RTL, Escape, and clear (5.2s)
+  ✘  125 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:143:3 › Selected label and search query tooltip #121 #129 @all › disconnect and reconnect removes the query tooltip and restores selected-label behavior (5.2s)
+  ✓  131 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:253:3 › Selected label and search query tooltip #121 #129 @all › hides a hovered chip tooltip after horizontal scrolling moves its trigger fully out of view (711ms)
+  ✓  130 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:228:3 › Selected label and search query tooltip #121 #129 @all › restores a focused chip tooltip after hover and Escape dismissal remains stable (1.2s)
+  ✓  134 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:362:3 › Selected label and search query tooltip #121 #129 @all › keeps horizontal chip scrolling intact and positions the tooltip within the viewport in RTL (187ms)
+  ✓  136 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:399:3 › Selected label and search query tooltip #121 #129 @all › flips above a selected label near the lower viewport edge (245ms)
+  ✓  132 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:352:3 › Selected label and search query tooltip #121 #129 @all › keeps chip removal separate from tooltip hover (945ms)
+  ✓  137 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:420:3 › Selected label and search query tooltip #121 #129 @all › removes stale tooltip and description when the single selection changes (223ms)
+  ✓  135 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:333:3 › Selected label and search query tooltip #121 #129 @all › first Escape dismisses the tooltip and the next Escape closes the dropdown (642ms)
+  ✓  139 [vanilla-chromium] › tests/e2e/scenarios/selected-options-grouped-order.spec.ts:3:1 › grouped selected-first projection preserves groups and keyboard visual order @all (269ms)
+  ✓  138 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:433:3 › Selected label and search query tooltip #121 #129 @all › disconnect and reconnect clears stale tooltip state and can show it again (310ms)
+  ✓  133 [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:287:3 › Selected label and search query tooltip #121 #129 @all › short multi-select labels have no tooltip or sequential label tab stop (1.1s)
+  ✓  142 [vanilla-chromium] › tests/e2e/scenarios/selected-options-open-scroll-policies.spec.ts:58:1 › public reveal preserves an already-visible option and reveals an offscreen target @all (611ms)
+  ✓  140 [vanilla-chromium] › tests/e2e/scenarios/selected-options-keyboard-order.spec.ts:3:1 › selected-first keyboard movement and Shift range follow displayed order @all (934ms)
+  ✓  143 [vanilla-chromium] › tests/e2e/scenarios/selected-options-open-scroll-policies.spec.ts:87:1 › public preserve retains scrollTop for stable order and the same visible key across selected-first reorder @all (595ms)
+  ✓  144 [vanilla-chromium] › tests/e2e/scenarios/selected-options-open-scroll-policies.spec.ts:138:1 › disabled automatic positioning suppresses align on open @all (311ms)
+  ✓  145 [vanilla-chromium] › tests/e2e/scenarios/selected-options-virtualization.spec.ts:3:1 › selected-first guarded virtualization keeps visual and source indices aligned at 10,000 items @all (294ms)
+  ✓  141 [vanilla-chromium] › tests/e2e/scenarios/selected-options-open-scroll-policies.spec.ts:22:1 › public align policies apply start, center, end, and nearest positioning @all (1.8s)
+  ✓  146 [vanilla-chromium] › tests/e2e/scenarios/selected-target-order.spec.ts:5:1 › first and last selected targets use render order after dropdown entrance @all (2.2s)
+
+
+  1) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:168:3 › Arrow container positioning CSS token @all › inherited position token changes resync RTL flow marker and arrow geometry 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[2m)[22m failed
+
+    Locator:  locator('#issue115-inherited-position')
+    Expected: have attribute
+    Received: attribute not present
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveAttribute" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue115-inherited-position')[22m
+    [2m    9 × locator resolved to <enhanced-select dir="rtl" id="issue115-inherited-position"></enhanced-select>[22m
+    [2m      - unexpected value "attribute not present"[22m
+
+
+      190 |       element.classList.replace('issue115-layout-normal', 'issue115-layout-compact');
+      191 |     });
+    > 192 |     await expect(host).toHaveAttribute('data-smilodon-arrow-in-flow');
+          |                        ^
+      193 |     await expect.poll(async () => (await metrics())?.position).toBe('static');
+      194 |     const flowGeometry = await metrics();
+      195 |     expect(flowGeometry!.arrow.left - flowGeometry!.shell.left).toBeCloseTo(flowGeometry!.flowInsetLeft, 0);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:192:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-ff94c-w-marker-and-arrow-geometry-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-ff94c-w-marker-and-arrow-geometry-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-ff94c-w-marker-and-arrow-geometry-vanilla-chromium/error-context.md
+
+  2) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:208:5 › Arrow container positioning CSS token @all › RTL static arrow spacing removes the absolute-position reservation with and without clear 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"10px 14px 10px [7m10[27mpx"[39m
+    Received: [31m"10px 14px 10px [7m52[27mpx"[39m
+
+      213 |       const noClearMetrics = await arrowMetrics(withoutClear);
+      214 |       expect(noClearMetrics?.position).toBe(position);
+    > 215 |       expect(noClearMetrics?.padding).toBe('10px 14px 10px 10px');
+          |                                       ^
+      216 |       // Keep the flow arrow inside the 10px RTL content inset rather than 52px.
+      217 |       expect(noClearMetrics!.arrow.left - noClearMetrics!.shell.left).toBeCloseTo(11, 0);
+      218 |       expect(noClearMetrics!.arrow.right).toBeLessThan(noClearMetrics!.input.left);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:215:39
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-faeb1-tion-with-and-without-clear-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-faeb1-tion-with-and-without-clear-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-faeb1-tion-with-and-without-clear-vanilla-chromium/error-context.md
+
+  3) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:208:5 › Arrow container positioning CSS token @all › RTL relative arrow spacing removes the absolute-position reservation with and without clear 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"10px 14px 10px [7m10[27mpx"[39m
+    Received: [31m"10px 14px 10px [7m52[27mpx"[39m
+
+      213 |       const noClearMetrics = await arrowMetrics(withoutClear);
+      214 |       expect(noClearMetrics?.position).toBe(position);
+    > 215 |       expect(noClearMetrics?.padding).toBe('10px 14px 10px 10px');
+          |                                       ^
+      216 |       // Keep the flow arrow inside the 10px RTL content inset rather than 52px.
+      217 |       expect(noClearMetrics!.arrow.left - noClearMetrics!.shell.left).toBeCloseTo(11, 0);
+      218 |       expect(noClearMetrics!.arrow.right).toBeLessThan(noClearMetrics!.input.left);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:215:39
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-fddb7-tion-with-and-without-clear-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-fddb7-tion-with-and-without-clear-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-fddb7-tion-with-and-without-clear-vanilla-chromium/error-context.md
+
+  4) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in wrap multi-select with one and several chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      263 |             const [top, right, bottom, left] = metrics!.padding.split(' ');
+      264 |             expect(right).toBe('14px');
+    > 265 |             expect(left).toBe('10px');
+          |                          ^
+      266 |             if (layout === 'horizontal') {
+      267 |               expect(top).toBe('0px');
+      268 |               expect(bottom).toBe('0px');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:265:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-728ae--with-one-and-several-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-728ae--with-one-and-several-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-728ae--with-one-and-several-chips-vanilla-chromium/error-context.md
+
+  5) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in vertical multi-select with one and several chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      263 |             const [top, right, bottom, left] = metrics!.padding.split(' ');
+      264 |             expect(right).toBe('14px');
+    > 265 |             expect(left).toBe('10px');
+          |                          ^
+      266 |             if (layout === 'horizontal') {
+      267 |               expect(top).toBe('0px');
+      268 |               expect(bottom).toBe('0px');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:265:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-4535b--with-one-and-several-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-4535b--with-one-and-several-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-4535b--with-one-and-several-chips-vanilla-chromium/error-context.md
+
+  6) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in horizontal multi-select with one and several chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      263 |             const [top, right, bottom, left] = metrics!.padding.split(' ');
+      264 |             expect(right).toBe('14px');
+    > 265 |             expect(left).toBe('10px');
+          |                          ^
+      266 |             if (layout === 'horizontal') {
+      267 |               expect(top).toBe('0px');
+      268 |               expect(bottom).toBe('0px');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:265:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-fd3bc--with-one-and-several-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-fd3bc--with-one-and-several-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-fd3bc--with-one-and-several-chips-vanilla-chromium/error-context.md
+
+  7) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in wrap multi-select with one and several chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      263 |             const [top, right, bottom, left] = metrics!.padding.split(' ');
+      264 |             expect(right).toBe('14px');
+    > 265 |             expect(left).toBe('10px');
+          |                          ^
+      266 |             if (layout === 'horizontal') {
+      267 |               expect(top).toBe('0px');
+      268 |               expect(bottom).toBe('0px');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:265:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-6af95--with-one-and-several-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-6af95--with-one-and-several-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-6af95--with-one-and-several-chips-vanilla-chromium/error-context.md
+
+  8) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in vertical multi-select with one and several chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      263 |             const [top, right, bottom, left] = metrics!.padding.split(' ');
+      264 |             expect(right).toBe('14px');
+    > 265 |             expect(left).toBe('10px');
+          |                          ^
+      266 |             if (layout === 'horizontal') {
+      267 |               expect(top).toBe('0px');
+      268 |               expect(bottom).toBe('0px');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:265:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-f5692--with-one-and-several-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-f5692--with-one-and-several-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-f5692--with-one-and-several-chips-vanilla-chromium/error-context.md
+
+  9) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in horizontal multi-select with one and several chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      263 |             const [top, right, bottom, left] = metrics!.padding.split(' ');
+      264 |             expect(right).toBe('14px');
+    > 265 |             expect(left).toBe('10px');
+          |                          ^
+      266 |             if (layout === 'horizontal') {
+      267 |               expect(top).toBe('0px');
+      268 |               expect(bottom).toBe('0px');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:265:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-b54bc--with-one-and-several-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-b54bc--with-one-and-several-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-b54bc--with-one-and-several-chips-vanilla-chromium/error-context.md
+
+  10) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:290:3 › Arrow container positioning CSS token @all › flow-position spacing follows runtime position changes and honors flow padding overrides 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeCloseTo[2m([22m[32mexpected[39m[2m, [22mprecision[2m)[22m
+
+    Expected: [32m11[39m
+    Received: [31m53[39m
+
+    Expected precision:    0
+    Expected difference: < [32m0.5[39m
+    Received difference:   [31m42[39m
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      299 |     await host.evaluate((element) => element.style.setProperty('--select-arrow-container-position', 'static'));
+      300 |     await host.evaluate((element) => element.style.setProperty('--select-dropdown-arrow-container-padding', '4px'));
+    > 301 |     await expect.poll(async () => (await metrics())?.arrow.left! - (await metrics())?.shell.left!).toBeCloseTo(11, 0);
+          |     ^
+      302 |     await host.evaluate((element) => element.style.setProperty('--select-input-padding-rtl-flow', '10px 14px 10px 18px'));
+      303 |     expect((await metrics())?.padding).toBe('10px 14px 10px 18px');
+      304 |     expect((await metrics())!.arrow.left - (await metrics())!.shell.left).toBeCloseTo(19, 0);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:301:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-e06a1-nors-flow-padding-overrides-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-e06a1-nors-flow-padding-overrides-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-e06a1-nors-flow-padding-overrides-vanilla-chromium/error-context.md
+
+  11) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:325:3 › Arrow container positioning CSS token @all › RTL populated single-select static positioning composes custom arrow, border, padding, clear control, and keyboard interaction 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"10px 14px 10px [7m1[27m8px"[39m
+    Received: [31m"10px 14px 10px 8[7m4[27mpx"[39m
+
+      336 |     const metrics = await arrowMetrics(host);
+      337 |     expect(metrics?.position).toBe(position);
+    > 338 |     expect(metrics?.padding).toBe('10px 14px 10px 18px');
+          |                              ^
+      339 |     expect(metrics?.clear).not.toBeNull();
+      340 |     expect(metrics!.arrow.left - metrics!.shell.left).toBeCloseTo(55, 0);
+      341 |     expect(metrics!.arrow.left - metrics!.clear!.right).toBeCloseTo(18, 0);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:338:30
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-c5bff-ol-and-keyboard-interaction-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-c5bff-ol-and-keyboard-interaction-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-c5bff-ol-and-keyboard-interaction-vanilla-chromium/error-context.md
+
+  12) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:325:3 › Arrow container positioning CSS token @all › RTL populated single-select relative positioning composes custom arrow, border, padding, clear control, and keyboard interaction 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"10px 14px 10px [7m1[27m8px"[39m
+    Received: [31m"10px 14px 10px 8[7m4[27mpx"[39m
+
+      336 |     const metrics = await arrowMetrics(host);
+      337 |     expect(metrics?.position).toBe(position);
+    > 338 |     expect(metrics?.padding).toBe('10px 14px 10px 18px');
+          |                              ^
+      339 |     expect(metrics?.clear).not.toBeNull();
+      340 |     expect(metrics!.arrow.left - metrics!.shell.left).toBeCloseTo(55, 0);
+      341 |     expect(metrics!.arrow.left - metrics!.clear!.right).toBeCloseTo(18, 0);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:338:30
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-ea72e-ol-and-keyboard-interaction-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-ea72e-ol-and-keyboard-interaction-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-ea72e-ol-and-keyboard-interaction-vanilla-chromium/error-context.md
+
+  13) [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:367:3 › Arrow container positioning CSS token @all › RTL horizontal multi-select keeps the flow arrow outside overflowing selected chips 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"[7m10[27mpx"[39m
+    Received: [31m"[7m52[27mpx"[39m
+
+      384 |     });
+      385 |     expect(layout.scrollWidth).toBeGreaterThan(layout.clientWidth);
+    > 386 |     expect(layout.paddingLeft).toBe('10px');
+          |                                ^
+      387 |     expect(layout.arrowLeft - layout.shellLeft).toBeCloseTo(11, 0);
+      388 |   });
+      389 |
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/arrow-container-position.spec.ts:386:32
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-21050--overflowing-selected-chips-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/arrow-container-position-A-21050--overflowing-selected-chips-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/arrow-container-position-A-21050--overflowing-selected-chips-vanilla-chromium/error-context.md
+
+  14) [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:176:3 › Basic Selection › @all should close dropdown after selection 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mtrue[39m
+    Received: [31mfalse[39m
+
+      197 |     });
+      198 |     
+    > 199 |     expect(isHidden).toBe(true);
+          |                      ^
+      200 |   });
+      201 |   
+      202 |   test('@all should emit change event on selection', async ({ page }) => {
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/basic-selection.spec.ts:199:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/basic-selection-Basic-Sele-8c03b-se-dropdown-after-selection-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/basic-selection-Basic-Sele-8c03b-se-dropdown-after-selection-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/basic-selection-Basic-Sele-8c03b-se-dropdown-after-selection-vanilla-chromium/error-context.md
+
+  15) [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:274:3 › Basic Selection › @all @critical should navigate with keyboard 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m-1[39m
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      283 |     });
+      284 |     await expect.poll(() => select.evaluate((el: any) => el._state?.isOpen)).toBe(true);
+    > 285 |     await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(0);
+          |     ^
+      286 |     await startKeyboardDiagnostics(select);
+      287 |
+      288 |     await input.press('ArrowDown');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/basic-selection.spec.ts:285:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/basic-selection-Basic-Sele-e8298-ould-navigate-with-keyboard-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/basic-selection-Basic-Sele-e8298-ould-navigate-with-keyboard-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/basic-selection-Basic-Sele-e8298-ould-navigate-with-keyboard-vanilla-chromium/error-context.md
+
+  16) [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:116:5 › Disabled option click policy @all › single disabled click keeps the popup and selection unchanged without delayed blur close 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#disabled-single')
+    Expected: [32m"true"[39m
+    Received: [31m""[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveAttribute" with timeout 5000ms[22m
+    [2m  - waiting for locator('#disabled-single')[22m
+    [2m    9 × locator resolved to <enhanced-select dir="ltr" id="disabled-single"></enhanced-select>[22m
+    [2m      - unexpected value "null"[22m
+
+
+      123 |       await page.waitForTimeout(250);
+      124 |
+    > 125 |       await expect(select).toHaveAttribute('data-open', 'true');
+          |                            ^
+      126 |       const state = await diagnosticState(select);
+      127 |       expect(state.selected).toEqual([]);
+      128 |       expect(state.events).toEqual(beforeClick.events);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/disabled-option-close.spec.ts:125:28
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-3d5b2--without-delayed-blur-close-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-3d5b2--without-delayed-blur-close-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/disabled-option-close-Disa-3d5b2--without-delayed-blur-close-vanilla-chromium/error-context.md
+
+  17) [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:116:5 › Disabled option click policy @all › multi disabled click keeps the popup and selection unchanged without delayed blur close 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#disabled-multi')
+    Expected: [32m"true"[39m
+    Received: [31m""[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveAttribute" with timeout 5000ms[22m
+    [2m  - waiting for locator('#disabled-multi')[22m
+    [2m    9 × locator resolved to <enhanced-select dir="ltr" id="disabled-multi"></enhanced-select>[22m
+    [2m      - unexpected value "null"[22m
+
+
+      123 |       await page.waitForTimeout(250);
+      124 |
+    > 125 |       await expect(select).toHaveAttribute('data-open', 'true');
+          |                            ^
+      126 |       const state = await diagnosticState(select);
+      127 |       expect(state.selected).toEqual([]);
+      128 |       expect(state.events).toEqual(beforeClick.events);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/disabled-option-close.spec.ts:125:28
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-57527--without-delayed-blur-close-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-57527--without-delayed-blur-close-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/disabled-option-close-Disa-57527--without-delayed-blur-close-vanilla-chromium/error-context.md
+
+  18) [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:138:3 › Disabled option click policy @all › disabled click closes only when closeOnClick is explicitly true 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Array [[22m
+    [32m-   "disabled-option-click",[39m
+    [31m+   "blur",[39m
+    [2m  ][22m
+
+      148 |     expect(state.events).toEqual([]);
+      149 |     expect(state.callbacks).toEqual([]);
+    > 150 |     expect(state.closeReasons).toEqual(['disabled-option-click']);
+          |                                ^
+      151 |   });
+      152 |
+      153 |   test('a disabled option between enabled options does not select a neighbor', async ({ page }) => {
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/disabled-option-close.spec.ts:150:32
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-9fabb-eOnClick-is-explicitly-true-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-9fabb-eOnClick-is-explicitly-true-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/disabled-option-close-Disa-9fabb-eOnClick-is-explicitly-true-vanilla-chromium/error-context.md
+
+  19) [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:161:3 › Disabled option click policy @all › normalized custom options and nested content use the same blocked-click policy 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#disabled-custom')
+    Expected: [32m"true"[39m
+    Received: [31m""[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveAttribute" with timeout 5000ms[22m
+    [2m  - waiting for locator('#disabled-custom')[22m
+    [2m    9 × locator resolved to <enhanced-select dir="ltr" id="disabled-custom"></enhanced-select>[22m
+    [2m      - unexpected value "null"[22m
+
+
+      165 |     await pointerClickOption(page, disabled, '.nested-option-content');
+      166 |     await page.waitForTimeout(200);
+    > 167 |     await expect(select).toHaveAttribute('data-open', 'true');
+          |                          ^
+      168 |     const state = await diagnosticState(select);
+      169 |     expect(state.selected).toEqual([]);
+      170 |     expect(state.events).toEqual([]);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/disabled-option-close.spec.ts:167:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-64f70-e-same-blocked-click-policy-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-64f70-e-same-blocked-click-policy-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/disabled-option-close-Disa-64f70-e-same-blocked-click-policy-vanilla-chromium/error-context.md
+
+  20) [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:184:3 › Disabled option click policy @all › default hover and focus exclusions remain in force when hit testing is enabled 
+
+    [31mTest timeout of 30000ms exceeded.[39m
+
+    Error: locator.hover: Test timeout of 30000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('#disabled-hover-focus').locator('[data-value="disabled"]')[22m
+    [2m    - locator resolved to <select-option dir="ltr" part="option" role="option" data-index="1" data-sm-index="1" aria-disabled="true" data-value="disabled" data-sm-selectable="" aria-selected="false" data-sm-value="disabled" id="enhanced-select-by3aon2mv-option-1" class="disabled sm-disabled smilodon-option--disabled"></select-option>[22m
+    [2m  - attempting hover action[22m
+    [2m    2 × waiting for element to be visible and stable[22m
+    [2m      - element is not stable[22m
+    [2m    - retrying hover action[22m
+    [2m    - waiting 20ms[22m
+    [2m    - waiting for element to be visible and stable[22m
+    [2m    - element is not stable[22m
+    [2m  2 × retrying hover action[22m
+    [2m      - waiting 100ms[22m
+    [2m      - waiting for element to be visible and stable[22m
+    [2m      - element is visible and stable[22m
+    [2m      - scrolling into view if needed[22m
+    [2m      - done scrolling[22m
+    [2m      - <div class="options-container smilodon-mirrored-styles-scope">…</div> intercepts pointer events[22m
+    [2m  58 × retrying hover action[22m
+    [2m       - waiting 500ms[22m
+    [2m       - waiting for element to be visible and stable[22m
+    [2m       - element is visible and stable[22m
+    [2m       - scrolling into view if needed[22m
+    [2m       - done scrolling[22m
+    [2m       - <div class="options-container smilodon-mirrored-styles-scope">…</div> intercepts pointer events[22m
+    [2m  - retrying hover action[22m
+    [2m    - waiting 500ms[22m
+
+
+      186 |     await openSelect(select);
+      187 |     const disabled = select.locator('[data-value="disabled"]');
+    > 188 |     await disabled.hover();
+          |                    ^
+      189 |     const state = await diagnosticState(select);
+      190 |     const classes = await disabled.getAttribute('class');
+      191 |     expect(classes).not.toContain('smilodon-option--disabled-hoverable');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/disabled-option-close.spec.ts:188:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-30daa-when-hit-testing-is-enabled-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/disabled-option-close-Disa-30daa-when-hit-testing-is-enabled-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/disabled-option-close-Disa-30daa-when-hit-testing-is-enabled-vanilla-chromium/error-context.md
+
+  21) [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:6:3 › grouped and loading-state styling @vanilla › keeps sticky groups above default options and applies tokens to custom roots in RTL 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Array [[22m
+    [2m    "sticky",[22m
+    [32m-   "3px",[39m
+    [32m-   "180",[39m
+    [31m+   "-6px",[39m
+    [31m+   "100",[39m
+    [2m    "rtl",[22m
+    [2m  ][22m
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      40 |     const option = host.locator('[part="option"]').first();
+      41 |     await expect(header).toBeVisible();
+    > 42 |     await expect.poll(() => header.evaluate((element) => {
+         |     ^
+      43 |       const style = getComputedStyle(element);
+      44 |       return [style.position, style.top, style.zIndex, style.direction];
+      45 |     })).toEqual(['sticky', '3px', '180', 'rtl']);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/group-loading-style-customization.spec.ts:42:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-6f9d5-kens-to-custom-roots-in-RTL-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-6f9d5-kens-to-custom-roots-in-RTL-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/group-loading-style-custom-6f9d5-kens-to-custom-roots-in-RTL-vanilla-chromium/error-context.md
+
+  22) [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:71:3 › grouped and loading-state styling @vanilla › renders searching as a live status with independently styleable spinner and message 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator: locator('#search-loading-style-audit [part~="searching"]')
+    Expected: [32m"status"[39m
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+    [2m  - Expect "toHaveAttribute" with timeout 5000ms[22m
+    [2m  - waiting for locator('#search-loading-style-audit [part~="searching"]')[22m
+
+
+       95 |     const spinner = page.locator(`#${id} [part="searching-spinner"]`);
+       96 |     const message = page.locator(`#${id} [part="searching-message"]`);
+    >  97 |     await expect(searching).toHaveAttribute('role', 'status');
+          |                             ^
+       98 |     await expect(searching).toHaveAttribute('aria-live', 'polite');
+       99 |     await expect(searching).toHaveClass(/audit-loader/);
+      100 |     await expect(message).toHaveText('Searching the catalog…');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/group-loading-style-customization.spec.ts:97:29
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-d0880-yleable-spinner-and-message-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-d0880-yleable-spinner-and-message-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/group-loading-style-custom-d0880-yleable-spinner-and-message-vanilla-chromium/error-context.md
+
+  23) [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:123:3 › grouped and loading-state styling @vanilla › preserves busy-bucket parts, loading content, empty results, and status accessibility 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#busy-style-audit').locator('[part="loading"]')
+    Expected: [32m"status"[39m
+    Received: [31m""[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveAttribute" with timeout 5000ms[22m
+    [2m  - waiting for locator('#busy-style-audit').locator('[part="loading"]')[22m
+    [2m    9 × locator resolved to <div part="loading" class="busy-bucket">…</div>[22m
+    [2m      - unexpected value "null"[22m
+
+
+      144 |     const host = page.locator(`#${ids.busy}`);
+      145 |     const bucket = host.locator('[part="loading"]');
+    > 146 |     await expect(bucket).toHaveAttribute('role', 'status');
+          |                          ^
+      147 |     await expect(bucket).toHaveAttribute('aria-live', 'polite');
+      148 |     await expect(bucket.locator('[part="loading-spinner"]')).toBeVisible();
+      149 |     await expect(bucket.locator('[part="loading-message"]')).toHaveText('Loading...');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/group-loading-style-customization.spec.ts:146:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-0cbec-ts-and-status-accessibility-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-0cbec-ts-and-status-accessibility-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/group-loading-style-custom-0cbec-ts-and-status-accessibility-vanilla-chromium/error-context.md
+
+  24) [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:159:3 › grouped and loading-state styling @vanilla › exposes the manual load-more action and keeps the automatic sentinel invisible and functional 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoBeVisible[2m([22m[2m)[22m failed
+
+    Locator: locator('#load-more-style-manual').locator('[part="load-more-container"]')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+    [2m  - Expect "toBeVisible" with timeout 5000ms[22m
+    [2m  - waiting for locator('#load-more-style-manual').locator('[part="load-more-container"]')[22m
+
+
+      200 |     const manualContainer = manual.locator('[part="load-more-container"]');
+      201 |     const button = manualContainer.locator('[part="load-more-button"]');
+    > 202 |     await expect(manualContainer).toBeVisible();
+          |                                   ^
+      203 |     await expect(button).toHaveText('Fetch next products');
+      204 |     await expect(button).toBeVisible();
+      205 |     await expect.poll(() => button.evaluate((element) => (element as HTMLButtonElement).tabIndex)).toBe(0);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/group-loading-style-customization.spec.ts:202:35
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-b6c6a-el-invisible-and-functional-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/group-loading-style-custom-b6c6a-el-invisible-and-functional-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/group-loading-style-custom-b6c6a-el-invisible-and-functional-vanilla-chromium/error-context.md
+
+  25) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=false arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m248.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-59406-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-59406-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-59406-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  26) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=false arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m248.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-678e4-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-678e4-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-678e4-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  27) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=true arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-29cab-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-29cab-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-29cab-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  28) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=true arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-2e11f-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-2e11f-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-2e11f-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  29) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=false arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m6[39m
+
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+    > 67 |           expect(measurements.topPadding).toBe(0);
+         |                                           ^
+      68 |           expect(measurements.bottomPadding).toBe(0);
+      69 |         });
+      70 |       }
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:67:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-0d4ae-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-0d4ae-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-0d4ae-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  30) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=false arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m6[39m
+
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+    > 67 |           expect(measurements.topPadding).toBe(0);
+         |                                           ^
+      68 |           expect(measurements.bottomPadding).toBe(0);
+      69 |         });
+      70 |       }
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:67:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-87202-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-87202-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-87202-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  31) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=true arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m250.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-c31f0-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-c31f0-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-c31f0-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  32) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=true arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m250.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-103e5-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-103e5-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-103e5-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  33) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=false arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-200e0-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-200e0-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-200e0-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  34) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=false arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-0ab72-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-0ab72-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-0ab72-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  35) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=true arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-180b0-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-180b0-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-180b0-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  36) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=true arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m246.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-d65a0-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-d65a0-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-d65a0-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  37) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=false arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m250.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-2f2ba-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-2f2ba-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-2f2ba-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  38) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=false arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m250.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-2aabc-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-2aabc-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-2aabc-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  39) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=true arrow=absolute keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m250.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-40fa2-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-40fa2-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-40fa2-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  40) [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=true arrow=static keeps chip borders visible @all 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m252.375[39m
+    Received:    [31m250.875[39m
+
+      61 |           expect(measurements.topBorder).toBeGreaterThanOrEqual(1);
+      62 |           expect(measurements.bottomBorder).toBeGreaterThanOrEqual(1);
+    > 63 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.viewportTop - 0.5);
+         |                                        ^
+      64 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.viewportBottom + 0.5);
+      65 |           expect(measurements.chipTop).toBeGreaterThanOrEqual(measurements.shellTop - 0.5);
+      66 |           expect(measurements.chipBottom).toBeLessThanOrEqual(measurements.shellBottom + 0.5);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:63:40
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-e4c95-ps-chip-borders-visible-all-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/rtl-chip-border-visibility-e4c95-ps-chip-borders-visible-all-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/rtl-chip-border-visibility-e4c95-ps-chip-borders-visible-all-vanilla-chromium/error-context.md
+
+  41) [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: ltr single 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveValue[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#issue137-ltr-single').locator('[part="input"]')
+    Expected: [32m"North[7m [27m"[39m
+    Received: [31m"North"[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveValue" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue137-ltr-single').locator('[part="input"]')[22m
+    [2m    3 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-expanded="true" aria-invalid="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-yshu4wnzn-input" aria-owns="enhanced-select-yshu4wnzn-listbox" aria-controls="enhanced-select-yshu4wnzn-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+    [2m    6 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-invalid="false" aria-expanded="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-yshu4wnzn-input" aria-owns="enhanced-select-yshu4wnzn-listbox" aria-controls="enhanced-select-yshu4wnzn-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+
+
+      223 |         await input.fill('North');
+      224 |         await input.press('Space');
+    > 225 |         await expect(input).toHaveValue('North ');
+          |                             ^
+      226 |         await expect(input).toBeFocused();
+      227 |         await expect(host).toHaveAttribute('data-open', 'true');
+      228 |         await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/search-space-input.spec.ts:225:29
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-e900c-Space-activation-ltr-single-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-e900c-Space-activation-ltr-single-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/search-space-input-Issue-1-e900c-Space-activation-ltr-single-vanilla-chromium/error-context.md
+
+  42) [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: ltr multi 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveValue[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#issue137-ltr-multi').locator('[part="input"]')
+    Expected: [32m"North[7m [27m"[39m
+    Received: [31m"North"[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveValue" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue137-ltr-multi').locator('[part="input"]')[22m
+    [2m    3 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-expanded="true" aria-invalid="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-jzxu9jjlq-input" aria-owns="enhanced-select-jzxu9jjlq-listbox" aria-controls="enhanced-select-jzxu9jjlq-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+    [2m    6 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-invalid="false" aria-expanded="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-jzxu9jjlq-input" aria-owns="enhanced-select-jzxu9jjlq-listbox" aria-controls="enhanced-select-jzxu9jjlq-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+
+
+      223 |         await input.fill('North');
+      224 |         await input.press('Space');
+    > 225 |         await expect(input).toHaveValue('North ');
+          |                             ^
+      226 |         await expect(input).toBeFocused();
+      227 |         await expect(host).toHaveAttribute('data-open', 'true');
+      228 |         await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/search-space-input.spec.ts:225:29
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-0b2a9--Space-activation-ltr-multi-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-0b2a9--Space-activation-ltr-multi-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/search-space-input-Issue-1-0b2a9--Space-activation-ltr-multi-vanilla-chromium/error-context.md
+
+  43) [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: rtl single 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveValue[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#issue137-rtl-single').locator('[part="input"]')
+    Expected: [32m"North[7m [27m"[39m
+    Received: [31m"North"[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveValue" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue137-rtl-single').locator('[part="input"]')[22m
+    [2m    3 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-expanded="true" aria-invalid="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-i6s350zu0-input" aria-owns="enhanced-select-i6s350zu0-listbox" aria-controls="enhanced-select-i6s350zu0-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+    [2m    6 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-invalid="false" aria-expanded="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-i6s350zu0-input" aria-owns="enhanced-select-i6s350zu0-listbox" aria-controls="enhanced-select-i6s350zu0-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+
+
+      223 |         await input.fill('North');
+      224 |         await input.press('Space');
+    > 225 |         await expect(input).toHaveValue('North ');
+          |                             ^
+      226 |         await expect(input).toBeFocused();
+      227 |         await expect(host).toHaveAttribute('data-open', 'true');
+      228 |         await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/search-space-input.spec.ts:225:29
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-00e25-Space-activation-rtl-single-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-00e25-Space-activation-rtl-single-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/search-space-input-Issue-1-00e25-Space-activation-rtl-single-vanilla-chromium/error-context.md
+
+  44) [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: rtl multi 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveValue[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#issue137-rtl-multi').locator('[part="input"]')
+    Expected: [32m"North[7m [27m"[39m
+    Received: [31m"North"[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveValue" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue137-rtl-multi').locator('[part="input"]')[22m
+    [2m    3 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-expanded="true" aria-invalid="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-mbksa7wtz-input" aria-owns="enhanced-select-mbksa7wtz-listbox" aria-controls="enhanced-select-mbksa7wtz-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+    [2m    6 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-invalid="false" aria-expanded="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-mbksa7wtz-input" aria-owns="enhanced-select-mbksa7wtz-listbox" aria-controls="enhanced-select-mbksa7wtz-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+
+
+      223 |         await input.fill('North');
+      224 |         await input.press('Space');
+    > 225 |         await expect(input).toHaveValue('North ');
+          |                             ^
+      226 |         await expect(input).toBeFocused();
+      227 |         await expect(host).toHaveAttribute('data-open', 'true');
+      228 |         await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/search-space-input.spec.ts:225:29
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-8b3c6--Space-activation-rtl-multi-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-8b3c6--Space-activation-rtl-multi-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/search-space-input-Issue-1-8b3c6--Space-activation-rtl-multi-vanilla-chromium/error-context.md
+
+  45) [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:243:3 › Issue #137: editable Space stays inside searchable input @all › acknowledged remote search also retains Space and query generation 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveValue[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#issue137-remote').locator('[part="input"]')
+    Expected: [32m"North[7m [27m"[39m
+    Received: [31m"North"[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveValue" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue137-remote').locator('[part="input"]')[22m
+    [2m    3 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-expanded="true" aria-invalid="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-w2zlikvh0-input" aria-owns="enhanced-select-w2zlikvh0-listbox" aria-controls="enhanced-select-w2zlikvh0-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+    [2m    6 × locator resolved to <input type="text" part="input" role="combobox" class="select-input" aria-invalid="false" aria-expanded="false" aria-disabled="false" aria-readonly="false" aria-required="false" aria-haspopup="listbox" aria-autocomplete="list" placeholder="Select an option..." id="enhanced-select-w2zlikvh0-input" aria-owns="enhanced-select-w2zlikvh0-listbox" aria-controls="enhanced-select-w2zlikvh0-listbox"/>[22m
+    [2m      - unexpected value "North"[22m
+
+
+      265 |     const before = await host.evaluate((element: any) => element.getDataLoadingState().queryGeneration);
+      266 |     await input.press('Space');
+    > 267 |     await expect(input).toHaveValue('North ');
+          |                         ^
+      268 |     await expect(input).toBeFocused();
+      269 |     await expect(host).toHaveAttribute('data-open', 'true');
+      270 |     await expect.poll(() => host.evaluate((element: any) => element._state.searchQuery)).toBe('North ');
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/search-space-input.spec.ts:267:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-183be--Space-and-query-generation-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/search-space-input-Issue-1-183be--Space-and-query-generation-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/search-space-input-Issue-1-183be--Space-and-query-generation-vanilla-chromium/error-context.md
+
+  46) [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:65:3 › Selected label and search query tooltip #121 #129 @all › shows the full truncated query rather than the selected label 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoBeVisible[2m([22m[2m)[22m failed
+
+    Locator:  locator('#issue129-search-query').locator('[role="tooltip"]')
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toBeVisible" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue129-search-query').locator('[role="tooltip"]')[22m
+    [2m    9 × locator resolved to <div hidden="" role="tooltip" class="selected-label-tooltip" id="enhanced-select-opb2f0vz9-selected-label-tooltip">International Pharmaceutical Distribution Company…</div>[22m
+    [2m      - unexpected value "hidden"[22m
+
+
+      71 |     const query = 'A very long live search query that is clipped inside the narrow input field';
+      72 |     await input.fill(query);
+    > 73 |     await expect(popup).toBeVisible();
+         |                         ^
+      74 |     await expect(popup).toHaveText(query);
+      75 |     await expect(popup).not.toHaveText(longLabel);
+      76 |     await expect(input).toHaveAttribute('aria-describedby', new RegExp(await popup.getAttribute('id') ?? '$^'));
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/selected-label-tooltip.spec.ts:73:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-54d34-her-than-the-selected-label-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-54d34-her-than-the-selected-label-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/selected-label-tooltip-Sel-54d34-her-than-the-selected-label-vanilla-chromium/error-context.md
+
+  47) [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:79:3 › Selected label and search query tooltip #121 #129 @all › shows a truncated query in multi-select and hides it when the query fits 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoBeVisible[2m([22m[2m)[22m failed
+
+    Locator:  locator('#issue129-multi-query').locator('[role="tooltip"]')
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toBeVisible" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue129-multi-query').locator('[role="tooltip"]')[22m
+    [2m    9 × locator resolved to <div hidden="" role="tooltip" class="selected-label-tooltip" id="enhanced-select-iiqgb6gdm-selected-label-tooltip"></div>[22m
+    [2m      - unexpected value "hidden"[22m
+
+
+      84 |     await input.focus();
+      85 |     await input.fill(query);
+    > 86 |     await expect(popup).toBeVisible();
+         |                         ^
+      87 |     await expect(popup).toHaveText(query);
+      88 |
+      89 |     await host.evaluate((element) => {
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/selected-label-tooltip.spec.ts:86:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-0afd0-ides-it-when-the-query-fits-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-0afd0-ides-it-when-the-query-fits-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/selected-label-tooltip-Sel-0afd0-ides-it-when-the-query-fits-vanilla-chromium/error-context.md
+
+  48) [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:98:3 › Selected label and search query tooltip #121 #129 @all › updates the current query tooltip through edits, resize, RTL, Escape, and clear 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoBeVisible[2m([22m[2m)[22m failed
+
+    Locator:  locator('#issue129-query-lifecycle').locator('[role="tooltip"]')
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toBeVisible" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue129-query-lifecycle').locator('[role="tooltip"]')[22m
+    [2m    9 × locator resolved to <div hidden="" role="tooltip" class="selected-label-tooltip" id="enhanced-select-sec9wnaqo-selected-label-tooltip">International Pharmaceutical Distribution Company…</div>[22m
+    [2m      - unexpected value "hidden"[22m
+
+
+      105 |     await input.focus();
+      106 |     await input.fill(firstQuery);
+    > 107 |     await expect(popup).toBeVisible();
+          |                         ^
+      108 |     await expect(popup).toHaveText(firstQuery);
+      109 |     await input.fill(updatedQuery);
+      110 |     await expect(popup).toHaveText(updatedQuery);
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/selected-label-tooltip.spec.ts:107:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-75f0c-resize-RTL-Escape-and-clear-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-75f0c-resize-RTL-Escape-and-clear-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/selected-label-tooltip-Sel-75f0c-resize-RTL-Escape-and-clear-vanilla-chromium/error-context.md
+
+  49) [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:143:3 › Selected label and search query tooltip #121 #129 @all › disconnect and reconnect removes the query tooltip and restores selected-label behavior 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator:  locator('#issue129-query-reconnect').locator('[role="tooltip"]')
+    Expected: [32m"A long pending query that is clipped by the input field"[39m
+    Received: [31m"International Pharmaceutical Distribution Company — Central Branch"[39m
+    Timeout:  5000ms
+
+    Call log:
+    [2m  - Expect "toHaveText" with timeout 5000ms[22m
+    [2m  - waiting for locator('#issue129-query-reconnect').locator('[role="tooltip"]')[22m
+    [2m    9 × locator resolved to <div hidden="" role="tooltip" class="selected-label-tooltip" id="enhanced-select-m6gv3g3ep-selected-label-tooltip">International Pharmaceutical Distribution Company…</div>[22m
+    [2m      - unexpected value "International Pharmaceutical Distribution Company — Central Branch"[22m
+
+
+      148 |     await input.focus();
+      149 |     await input.fill(query);
+    > 150 |     await expect(popup).toHaveText(query);
+          |                         ^
+      151 |
+      152 |     await host.evaluate((element) => {
+      153 |       element.remove();
+        at /tmp/smilodon-w1r14c/tests/e2e/scenarios/selected-label-tooltip.spec.ts:150:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-a7c8d-res-selected-label-behavior-vanilla-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/selected-label-tooltip-Sel-a7c8d-res-selected-label-behavior-vanilla-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/selected-label-tooltip-Sel-a7c8d-res-selected-label-behavior-vanilla-chromium/error-context.md
+
+  49 failed
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:168:3 › Arrow container positioning CSS token @all › inherited position token changes resync RTL flow marker and arrow geometry 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:208:5 › Arrow container positioning CSS token @all › RTL static arrow spacing removes the absolute-position reservation with and without clear 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:208:5 › Arrow container positioning CSS token @all › RTL relative arrow spacing removes the absolute-position reservation with and without clear 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in wrap multi-select with one and several chips 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in vertical multi-select with one and several chips 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL static arrow stays at the action edge in horizontal multi-select with one and several chips 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in wrap multi-select with one and several chips 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in vertical multi-select with one and several chips 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:250:9 › Arrow container positioning CSS token @all › RTL relative arrow stays at the action edge in horizontal multi-select with one and several chips 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:290:3 › Arrow container positioning CSS token @all › flow-position spacing follows runtime position changes and honors flow padding overrides 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:325:3 › Arrow container positioning CSS token @all › RTL populated single-select static positioning composes custom arrow, border, padding, clear control, and keyboard interaction 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:325:3 › Arrow container positioning CSS token @all › RTL populated single-select relative positioning composes custom arrow, border, padding, clear control, and keyboard interaction 
+    [vanilla-chromium] › tests/e2e/scenarios/arrow-container-position.spec.ts:367:3 › Arrow container positioning CSS token @all › RTL horizontal multi-select keeps the flow arrow outside overflowing selected chips 
+    [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:176:3 › Basic Selection › @all should close dropdown after selection 
+    [vanilla-chromium] › tests/e2e/scenarios/basic-selection.spec.ts:274:3 › Basic Selection › @all @critical should navigate with keyboard 
+    [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:116:5 › Disabled option click policy @all › single disabled click keeps the popup and selection unchanged without delayed blur close 
+    [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:116:5 › Disabled option click policy @all › multi disabled click keeps the popup and selection unchanged without delayed blur close 
+    [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:138:3 › Disabled option click policy @all › disabled click closes only when closeOnClick is explicitly true 
+    [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:161:3 › Disabled option click policy @all › normalized custom options and nested content use the same blocked-click policy 
+    [vanilla-chromium] › tests/e2e/scenarios/disabled-option-close.spec.ts:184:3 › Disabled option click policy @all › default hover and focus exclusions remain in force when hit testing is enabled 
+    [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:6:3 › grouped and loading-state styling @vanilla › keeps sticky groups above default options and applies tokens to custom roots in RTL 
+    [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:71:3 › grouped and loading-state styling @vanilla › renders searching as a live status with independently styleable spinner and message 
+    [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:123:3 › grouped and loading-state styling @vanilla › preserves busy-bucket parts, loading content, empty results, and status accessibility 
+    [vanilla-chromium] › tests/e2e/scenarios/group-loading-style-customization.spec.ts:159:3 › grouped and loading-state styling @vanilla › exposes the manual load-more action and keeps the automatic sentinel invisible and functional 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=false arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=false arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=true arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 40px clear=true arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=false arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=false arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=true arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: ltr 48px clear=true arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=false arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=false arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=true arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 40px clear=true arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=false arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=false arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=true arrow=absolute keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/rtl-chip-border-visibility.spec.ts:10:9 › issue #136: rtl 48px clear=true arrow=static keeps chip borders visible @all 
+    [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: ltr single 
+    [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: ltr multi 
+    [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: rtl single 
+    [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:201:7 › Issue #137: editable Space stays inside searchable input @all › prevents outer Space activation: rtl multi 
+    [vanilla-chromium] › tests/e2e/scenarios/search-space-input.spec.ts:243:3 › Issue #137: editable Space stays inside searchable input @all › acknowledged remote search also retains Space and query generation 
+    [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:65:3 › Selected label and search query tooltip #121 #129 @all › shows the full truncated query rather than the selected label 
+    [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:79:3 › Selected label and search query tooltip #121 #129 @all › shows a truncated query in multi-select and hides it when the query fits 
+    [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:98:3 › Selected label and search query tooltip #121 #129 @all › updates the current query tooltip through edits, resize, RTL, Escape, and clear 
+    [vanilla-chromium] › tests/e2e/scenarios/selected-label-tooltip.spec.ts:143:3 › Selected label and search query tooltip #121 #129 @all › disconnect and reconnect removes the query tooltip and restores selected-label behavior 
+  5 skipped
+  92 passed (1.0m)

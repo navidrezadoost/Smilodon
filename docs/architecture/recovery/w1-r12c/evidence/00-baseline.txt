@@ -1,0 +1,12 @@
+W1-R12C baseline (parent = c2896d1, after R12B)
+- core unit:    101 files / 1465 passed / 1 skipped
+- data-loading: 3 files / 48 passed
+- ssr:          2 files / 10 passed
+- contracts:    7 files / 73 passed / 6 skipped
+- root tsc:     31 errors (identities frozen in w1-r12a/evidence/00-root-tsc-ids.txt)
+- core tsc:     53 errors (identities frozen in w1-r12a/evidence/00-core-tsc-ids.txt)
+- lint:         0 errors / 6 warnings
+- enhanced-select.ts: 5610 lines
+- e2e (full parallel vanilla-chromium): 4 failed / 137 passed / 5 skipped (pre-existing, load-sensitive)
+  - basic-selection close + keyboard; option-hover-geometry; selected-options-virtualization under load
+  - tooltip spec: 19/19

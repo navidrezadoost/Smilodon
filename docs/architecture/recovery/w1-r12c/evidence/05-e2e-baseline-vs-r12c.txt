@@ -1,0 +1,15 @@
+W1-R12C e2e (real Chromium, aliased Vite server serving the R12C worktree build)
+
+Full vanilla-chromium suite (parallel): 4 failed / 137 passed / 5 skipped
+  failed (same pre-existing set recorded for the R12A/R12B baselines):
+    - basic-selection @all should close dropdown after selection
+    - basic-selection @all @critical should navigate with keyboard
+    - option-hover-geometry preserves pointer selection/keyboard/disabled
+    - selected-options-virtualization 10,000 items (under parallel load)
+  - tooltip spec (selected-label-tooltip.spec.ts): 19/19 PASS
+
+Pre-existing proof (not introduced by R12C):
+  - basic-selection.spec.ts:176 and :274 fail identically (serial, workers=1)
+    against the PARENT c2896d1 build (server swapped to parent dist at :5173).
+  - option-hover-geometry + virtualization pass serially at workers=1 on R12C,
+    confirming they are parallelism/load-sensitive pre-existing flakes.

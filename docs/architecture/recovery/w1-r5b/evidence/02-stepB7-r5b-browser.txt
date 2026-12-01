@@ -1,0 +1,15 @@
+
+Running 10 tests using 1 worker
+
+  ✓   1 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:59:3 › W1-R5B render execution (real Chromium) › full mount: the complete dataset is realized in order (678ms)
+  ✓   2 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:71:3 › W1-R5B render execution (real Chromium) › chunk boundaries never omit or duplicate options (large set) (536ms)
+  ✓   3 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:83:3 › W1-R5B render execution (real Chromium) › two quick renders settle on only the latest dataset (107ms)
+  ✓   4 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:99:3 › W1-R5B render execution (real Chromium) › dataset replacement during rendering ends with the replacement (114ms)
+  ✓   5 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:113:3 › W1-R5B render execution (real Chromium) › grouped rendering keeps headers before their options in order (87ms)
+  ✓   6 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:134:3 › W1-R5B render execution (real Chromium) › selected-first rendering presents the selected value first (95ms)
+  ✓   7 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:154:3 › W1-R5B render execution (real Chromium) › focus and ARIA are consistent after the full mount (116ms)
+  ✓   8 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:179:3 › W1-R5B render execution (real Chromium) › scroll and load-more keep a coherent, ordered rendered set (336ms)
+  ✓   9 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:195:3 › W1-R5B render execution (real Chromium) › disconnect mid-render leaves no stale rendered options on reconnect (371ms)
+  ✓  10 [w1r5b-chromium] › tests/e2e/scenarios/w1-r5b-render-execution.spec.ts:214:3 › W1-R5B render execution (real Chromium) › custom renderer mounts exactly one option host per item in the browser (85ms)
+
+  10 passed (3.0s)

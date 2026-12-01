@@ -1,0 +1,5 @@
+# W1-R9A baseline (parent ae4189b / W1-R8)
+parent_full_sha: ae4189be58595cc5ff10d4089bb1644a6b09ca6c
+core_version: 1.23.3
+enhanced-select.ts lines: 6357
+node: v24.13.1  npm: 11.8.0

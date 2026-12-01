@@ -1,0 +1,26 @@
+W1-R10A — Parent baseline (2c164f23e188e9a3adc0d1bef055c256c5ceddf2)
+Generated: 2026-11-30 (local). Core version 1.23.3 (unchanged). Local-only.
+
+Worktree: /tmp/smilodon-w1r10a   Branch: codex/w1-r10a-component-structure
+Parent: 2c164f23e188e9a3adc0d1bef055c256c5ceddf2 (docs(recovery): consolidate W1-R9...)
+
+Environment note: a fresh worktree has no node_modules or built dist. Baseline was
+established after (a) symlinking the primary checkout's node_modules, and (b) building
+the core + react/solid/vue/svelte/vanilla packages in-worktree so contract aliases
+(which resolve ../../packages/*/dist relative to the worktree) reflect the current core.
+
+GATES (parent 2c164f2):
+  Core unit (vitest)   : 95 files / 1368 passed / 1 skipped  (1369)
+  Data-loading         : 48 passed
+  Contracts            : 73 passed / 6 skipped (79)
+  Root tsc errors      : 31
+  Core tsc errors      : 53
+  Lint                 : 0 errors / 6 warnings
+  Build (ws:build:core): clean
+
+EnhancedSelect production line count at parent: 6377 lines
+packages/core/src/components/enhanced/ total: 5445 lines (16 modules)
+
+Diagnostic identities saved:
+  /tmp/r10a-roott-ids.txt  (31 root tsc diagnostics, message-only)
+  /tmp/r10a-coret-ids.txt  (53 core tsc diagnostics, message-only)

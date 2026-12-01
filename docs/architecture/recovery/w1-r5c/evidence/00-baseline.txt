@@ -1,0 +1,8 @@
+# W1-R5C baseline (parent = W1-R5B)
+parent_full_sha: 8e17e4164cd2c1ca56abebda5c62922f5421e591
+parent_subject: refactor(core): isolate DOM realization and render scheduling
+branch: codex/w1-r5c-guarded-virtualization
+worktree: /tmp/smilodon-w1r5c
+core_version: 1.23.3
+enhanced-select.ts: 7490 lines, sha256 22c8c728b8235fd586945bf16ce24c55b319d0afb1294a6c63ebb42055dba44b
+core_unit: 86 files / 1273 passed / 1 skipped

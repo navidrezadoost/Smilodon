@@ -1,0 +1,25 @@
+W1-R13A — Source Provenance
+===========================
+Baseline SHA (full): 96ce472af6c07dcb9b783cfb0bdf311571390e0e
+  (resolved from required parent "96ce472"; W1-R12 consolidated + manifest HEAD)
+Branch: codex/w1-r13a-architecture-audit
+Worktree: /tmp/smilodon-w1r13a (isolated; primary checkout and prior worktrees untouched)
+Worktree cleanliness at create: clean (HEAD == 96ce472)
+Core package version: 1.23.3 (packages/core/package.json)
+
+Historical public-contract comparison baseline (pinned pre-recovery):
+  bf1738746d1822897438a88ecd91fd3d67e1d222  (isolated worktree /tmp/smilodon-w1r1-base)
+
+R12 parent chain:
+  5064844 -> 933c633 (R12A) -> c2896d1 (R12B) -> a55d31e (R12C)
+          -> b16c53f (consolidated report) -> 96ce472 (manifest)
+
+R11 consolidated HEAD (parent of R12): 5064844
+R12 review bundle manifest: docs/architecture/recovery/w1-r12-review-bundle.sha256 (29 entries)
+R12 physical archive: /tmp/smilodon-w1r12-review-bundle.tar.gz (88627 bytes)
+R12 archive sidecar: /tmp/smilodon-w1r12-review-bundle.tar.gz.sha256
+  75a742fef3922ef1f410410097ec521affcf8b198dccb0fbf7e54b7c676212ae
+
+Toolchain:
+  node  v24.13.1
+  npm   11.8.0

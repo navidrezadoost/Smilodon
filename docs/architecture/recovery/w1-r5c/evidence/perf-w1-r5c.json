@@ -1,0 +1,78 @@
+{
+  "defaultFullMount": {
+    "100": {
+      "p50": 9.199999999254942,
+      "mounted": 100,
+      "nodes": 117,
+      "heapDelta": 0
+    },
+    "1000": {
+      "p50": 191.70000000298023,
+      "mounted": 1000,
+      "nodes": 1017,
+      "heapDelta": 0
+    },
+    "10000": {
+      "p50": 2307.599999997765,
+      "mounted": 10000,
+      "nodes": 10017,
+      "heapDelta": 0
+    },
+    "100000": {
+      "p50": 30209.800000000745,
+      "mounted": 40320,
+      "nodes": 40337,
+      "heapDelta": 0
+    }
+  },
+  "guardedWindow": {
+    "100": {
+      "planningMs": 0.5,
+      "mountedRows": 100,
+      "mountedAfterSweep": 5,
+      "mountedBounded": true,
+      "nodes": 117,
+      "spacers": 0,
+      "windowUpdateMs": {
+        "p50": 0,
+        "p95": 0.10000000149011612
+      }
+    },
+    "1000": {
+      "planningMs": 0.10000000149011612,
+      "mountedRows": 320,
+      "mountedAfterSweep": 5,
+      "mountedBounded": true,
+      "nodes": 337,
+      "spacers": 0,
+      "windowUpdateMs": {
+        "p50": 0,
+        "p95": 0.10000000149011612
+      }
+    },
+    "10000": {
+      "planningMs": 0.3999999985098839,
+      "mountedRows": 320,
+      "mountedAfterSweep": 5,
+      "mountedBounded": true,
+      "nodes": 337,
+      "spacers": 0,
+      "windowUpdateMs": {
+        "p50": 0.09999999776482582,
+        "p95": 0.10000000149011612
+      }
+    },
+    "100000": {
+      "planningMs": 1.800000000745058,
+      "mountedRows": 320,
+      "mountedAfterSweep": 5,
+      "mountedBounded": true,
+      "nodes": 337,
+      "spacers": 0,
+      "windowUpdateMs": {
+        "p50": 0.6000000014901161,
+        "p95": 0.6999999992549419
+      }
+    }
+  }
+}

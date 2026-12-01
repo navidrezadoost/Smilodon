@@ -52,7 +52,27 @@ import { computeAccessibilityEffects, deriveAccessibilityState } from '../engine
 import { applyAccessibilityEffects } from '../platform/web/accessibility-effects.js';
 import { SelectEngineBridge } from '../platform/web/select-engine-bridge.js';
 import { DefaultSelectEffectRunner } from '../platform/web/select-effect-runner.js';
+import { PopupPresentation } from '../platform/web/popup-presentation.js';
+import {
+  SelectedRecordCache,
+  assertActiveProjection as assertActiveProjectionFn,
+  assertSelectionProjection as assertSelectionProjectionFn,
+  buildRetainedRecord,
+  projectActive,
+  projectedActiveKeySnapshot as projectedActiveKeySnapshotFn,
+  projectedSelectedKeysSnapshot as projectedSelectedKeysSnapshotFn,
+  resolveSelectedEntries,
+  type LegacySelectedEntry,
+} from './enhanced/selection-compatibility.js';
 import { SelectOption } from './select-option.js';
+import { DEFAULT_ENHANCED_SELECT_STYLES } from './enhanced/default-styles.js';
+import {
+  GlobalStyleMirroring,
+  MIRRORED_STYLES_SCOPE_CLASS,
+  MIRRORED_STYLESHEET_CACHE_LIMIT,
+  type MirroredStylesheetCacheEntry,
+} from './enhanced/global-style-mirroring.js';
+import { resolveKeyboardIntent } from './enhanced/keyboard-intents.js';
 import { arrayIncludesValue } from '../utils/value-equality.js';
 import {
   createVisualNavigationModel,
@@ -61,17 +81,56 @@ import {
   resolveVisualRange,
   type VisualNavigationModel,
 } from '../utils/visual-navigation.js';
-import { Virtualizer, type VirtualizerScrollResult } from '../utils/virtualizer.js';
-import { projectSelectedOptionGroups, projectSelectedOptionKeys } from '../utils/selected-options-projection.js';
+import { GuardedVirtualizationController } from './enhanced/guarded-virtualization.js';
 import { resolveSelectedTargetKey } from '../utils/selected-target-resolver.js';
 import {
-  DataRequestCoordinator,
+  buildGroupedSource,
+  buildLegacyRenderPlan,
+  buildVirtualRenderPlan,
+  type RenderPlan,
+} from './enhanced/render-planning.js';
+import { RenderScheduler } from './enhanced/render-scheduler.js';
+import { buildGroupHeader } from './enhanced/dom-realizer.js';
+import {
   type DataCoordinatorAction,
   type DataCoordinatorConfig,
   type DataCoordinatorSnapshot,
   type DataRequest,
-  type DataSearchMode,
 } from '../data-loading/request-coordinator.js';
+import {
+  AcknowledgedRequestController,
+  type AcknowledgedRequestDeps,
+} from './enhanced/acknowledged-request-controller.js';
+import {
+  SelectedValueResolver,
+  type ResolveEffects,
+} from './enhanced/selected-value-resolver.js';
+import {
+  CustomOptionRealizer,
+  type CustomOptionMeta,
+} from './enhanced/custom-option-realizer.js';
+import { OptionRealizer } from './enhanced/option-realizer.js';
+import { ConnectionLifecycleCoordinator } from './enhanced/connection-lifecycle.js';
+import { InteractiveEventBinding, type EventBinding } from './enhanced/interactive-event-binding.js';
+import { ConfigurationLifecycleCoordinator } from './enhanced/configuration-lifecycle.js';
+import {
+  buildStructure,
+  assembleStructure,
+  type StructuralRefs,
+} from './enhanced/component-structure.js';
+// W1-R10B: chip/badge presentation DOM realization and chip exit-animation
+// resource lifetime live in a dedicated presenter. It owns no selection
+// identity or state authority; the projected entries and every cross-cutting
+// effect (label/class/remove/icon/label-key registration) are injected.
+import { ChipPresenter } from './enhanced/selected-presentation.js';
+// W1-R10C: popup geometry coordination (dropdown bottom/top placement resolution
+// + stacking-context ancestor lift/restore) lives in a dedicated coordinator.
+// It owns no popup state authority (engine/state, R4B display, virtualization)
+// and mutates only data-placement + lifted ancestors' inline styles.
+import { PopupGeometryCoordinator } from './enhanced/popup-geometry.js';
+import { OpenSelectedScrollController } from './enhanced/open-selected-scroll.js';
+import { BusyPresentationOwner } from './enhanced/busy-presentation.js';
+import { NavigationExecutor } from './enhanced/navigation-executor.js';
 
 type InlineStyleSnapshot = {
   value: string;
@@ -122,33 +181,14 @@ interface SelectState {
   isExpanded: boolean;
 }
 
-interface LegacySelectedEntry {
-  key: SelectKey;
-  index: number;
-  item: unknown;
-}
-
 type SelectedLabelTooltipContent = {
   kind: 'selected-label' | 'search-query';
   text: string;
 };
 
-interface EnhancedSelectRenderPlan {
-  mode: 'legacy-full' | 'virtual-window';
-  /** Source indices in displayed order; values remain source identities. */
-  filteredIndices: number[];
-  /** Stable keys in the order presented to rendering and virtualization. */
-  filteredKeys: SelectKey[];
-  intendedRenderKeys: SelectKey[];
-  /** Position in filteredKeys, independent from the registry source index. */
-  displayIndexByKey: ReadonlyMap<SelectKey, number>;
-  /** Original registry index for each stable key. */
-  sourceIndexByKey: ReadonlyMap<SelectKey, number>;
-  /** @deprecated Internal compatibility alias for displayIndexByKey. */
-  filteredIndexByKey: ReadonlyMap<SelectKey, number>;
-  /** Group headers stay structural; each entry carries its own ordered option keys. */
-  groupedPresentation: Array<{ group: GroupedItem; groupIndex: number; orderedKeys: readonly SelectKey[] }>;
-}
+// W1-R5A: the render plan is owned by the deterministic render-planning module;
+// the component keeps this alias so existing internal references are unchanged.
+type EnhancedSelectRenderPlan = RenderPlan;
 
 interface OptionsViewportAnchor {
   key: SelectKey | null;
@@ -156,12 +196,6 @@ interface OptionsViewportAnchor {
   offset: number;
   scrollTop: number;
   order: readonly SelectKey[];
-}
-
-interface AcknowledgedProjectionDiagnostic {
-  requestId: string;
-  queryGeneration: number;
-  message: string;
 }
 
 const LEGACY_DATA_LOADING_CONFIG: ResolvedDataLoadingConfig = {
@@ -251,12 +285,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   /** live set of all connected instances; used to auto-close siblings */
   private static _instances: Set<EnhancedSelect> = new Set();
-  private static readonly _MIRRORED_STYLES_SCOPE_CLASS = 'smilodon-mirrored-styles-scope';
-  private static readonly _MIRRORED_STYLESHEET_CACHE_LIMIT = 32;
-  private static readonly _mirroredStylesheetTextCache = new Map<string, {
-    promise: Promise<string | null>;
-    lastUsed: number;
-  }>();
+  // W1-R2: scope class + cache limit + shared text cache are defined by the
+  // mirroring subsystem module. They remain reachable here for the established
+  // internal observability contract (perf/lifecycle probes) and for
+  // _createOptionsContainer's scope-class application.
+  private static readonly _MIRRORED_STYLES_SCOPE_CLASS = MIRRORED_STYLES_SCOPE_CLASS;
+  private static readonly _MIRRORED_STYLESHEET_CACHE_LIMIT = MIRRORED_STYLESHEET_CACHE_LIMIT;
+  private static readonly _mirroredStylesheetTextCache = new Map<string, MirroredStylesheetCacheEntry>();
 
   private _config: GlobalSelectConfig;
   private _dataLoadingConfig: ResolvedDataLoadingConfig = { ...LEGACY_DATA_LOADING_CONFIG };
@@ -266,20 +301,20 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _hasLastInvalidDataLoadingCandidate = false;
   private _lastInvalidDataLoadingCandidate?: InvalidDataLoadingCandidateSignature;
   private _shadow: ShadowRoot;
+  // W1-R10A: the typed structural reference contract (single authoritative set
+  // of structural element refs; populated from the structure builder).
+  private _structure!: StructuralRefs;
   private _container: HTMLElement;
   private _inputContainer: HTMLElement;
   private _inputContent: HTMLElement;
   private _input: HTMLInputElement;
   private _selectedLabelTooltip: HTMLDivElement;
   private _selectedLabelTooltipTextMeasure: HTMLSpanElement;
-  private _selectedLabelTooltipTrigger: HTMLElement | null = null;
-  private _selectedLabelTooltipPointerTrigger: HTMLElement | null = null;
-  private _selectedLabelTooltipFocusTrigger: HTMLElement | null = null;
-  private _selectedLabelTooltipPointerInside = false;
-  private _selectedLabelTooltipDismissedTrigger: HTMLElement | null = null;
-  private _selectedLabelTooltipHideTimer: number | null = null;
-  private _selectedLabelTooltipResizeObserver: ResizeObserver | null = null;
-  private _selectedLabelTooltipMeasureFrame: number | null = null;
+  // W1-R12A: the selected-label tooltip state machine (triggers, pointer/focus
+  // tracking, dismissal, hide timer, measure frame, resize observation) is
+  // owned by the ChipPresenter (selected-presentation.ts). The DOM element refs
+  // above remain here (structure owner R10A) and are supplied to the presenter
+  // via accessors. No tooltip state fields remain on the component.
   private _selectedLabelKeys = new WeakMap<HTMLElement, SelectKey>();
   private _dropdown: HTMLElement;
   private _dropdownConfigInlineStyles = new Map<string, DropdownInlineStyleOwnership>();
@@ -289,10 +324,30 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _busyBucket?: HTMLElement;
   private _managedLoaderClasses = new Set<string>();
   private _busyBucketContentObserver?: MutationObserver;
-  private _busyPresentationVisible = false;
-  private _busyPresentationStartedAt: number | null = null;
-  private _busyPresentationGeneration = 0;
-  private _busyPresentationHideTimer: number | null = null;
+  // W1-R12C: the deferred min-display-time visible busy presentation state
+  // machine is owned by the instance below (derived effect of logical busy +
+  // config). Render-owned buckets/observers stay in the component.
+  private readonly _busyPresentation = new BusyPresentationOwner({
+    isBusy: () => this._state.isBusy,
+    isEnabled: () => this._config.busyBucket.enabled,
+    minimumDisplayTime: () => Number(this._config.busyBucket.minDisplayTime ?? 0),
+    now: () => Date.now(),
+    scheduleTimeout: (cb, delay) => this._setLifecycleTimeout(cb, delay),
+    clearTimeout: (id) => {
+      window.clearTimeout(id);
+      this._lifecycleTimers.delete(id);
+    },
+    requestRender: () => this._renderOptions(),
+    onHideCompleted: () => {
+      this._busyBucket = undefined;
+      this._clearBusyBucketContentObserver();
+    },
+    onCancel: () => {
+      this._clearBusyBucketContentObserver();
+      this._busyBucket = undefined;
+      this._optionsContainer?.querySelector('.busy-bucket')?.remove();
+    },
+  });
   private _liveRegion?: HTMLElement;
   private _errorDescription?: HTMLElement;
   private _state: SelectState;
@@ -333,55 +388,140 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _closedOptionsViewportAnchor: OptionsViewportAnchor | null = null;
   private _openOptionsViewportAnchor: OptionsViewportAnchor | null = null;
   private _emptyStateContext: EmptyStateContext | null = null;
-  // Null keeps the public/default renderer on its legacy full path. This
-  // private state is only used by guarded virtualization integration.
-  private _guardedVirtualWindow: { startIndex: number; endIndex: number } | null = null;
-  private _guardedVirtualizer: Virtualizer | null = null;
-  private _guardedVirtualizationRequested = false;
-  private _guardedVirtualizerKeys: SelectKey[] = [];
-  private _guardedMeasurementQuery: string | null = null;
-  private _guardedOptionResizeObserver: ResizeObserver | null = null;
-  private _guardedObservedOptions = new Set<HTMLElement>();
-  private _guardedObserverSeenOptions = new WeakSet<HTMLElement>();
-  private _guardedOptionMeasurements = new WeakMap<HTMLElement, { key: SelectKey; index: number; generation: number }>();
-  private _guardedMeasurementGeneration = 0;
-  private _guardedVirtualScrollTop = 0;
-  private _guardedVirtualViewportHeight = 0;
-  private _guardedVirtualOverscan = 0;
-  private _guardedVirtualWindowRafId: number | null = null;
-  private _guardedScrollListenerAttached = false;
-  private _onGuardedVirtualScroll = (): void => this._scheduleGuardedVirtualWindowUpdate();
+  // Guarded virtualization is private and disabled by default. The public/
+  // default renderer stays on its legacy full path; this controller is only
+  // used through a private test activation seam. One explicit lifecycle owner
+  // (instance, scroll listener, ResizeObserver, generations, RAF, spacers,
+  // cleanup) — see GuardedVirtualizationController.
+  private _guarded = new GuardedVirtualizationController({
+    getOptionsContainer: () => this._optionsContainer,
+    getFilteredKeys: () => this._renderPlan.filteredKeys,
+    getFilteredIndex: (key) => this._renderPlan.filteredIndexByKey.get(key),
+    getIndexToKey: () => this._itemRegistry.indexToKey,
+    getEstimatedItemHeight: () => this._config.estimatedItemHeight,
+    requestFrame: (callback) => this._requestLifecycleFrame(callback),
+    cancelFrame: (id) => {
+      cancelAnimationFrame(id);
+      this._lifecycleRafs.delete(id);
+    },
+    onRequestRender: () => this._renderOptions(),
+    onGuardedScroll: () => this._scheduleGuardedVirtualWindowUpdate(),
+  });
+
+  // Compatibility accessors for the established private lifecycle test contract.
+  // State is single-owned by `_guarded`; these expose it under the historical
+  // private field names without duplicating storage.
+  private get _guardedVirtualizer(): ReturnType<GuardedVirtualizationController['ensureVirtualizer']> | null {
+    return this._guarded.virtualizerInstance;
+  }
+  private set _guardedVirtualizer(value: ReturnType<GuardedVirtualizationController['ensureVirtualizer']> | null) {
+    this._guarded.setVirtualizerForTest(value);
+  }
+  private get _guardedVirtualWindow(): { startIndex: number; endIndex: number } | null {
+    return this._guarded.currentWindow;
+  }
+  private get _guardedVirtualWindowRafId(): number | null {
+    return this._guarded.currentWindowRafId;
+  }
+  private get _guardedOptionResizeObserver(): ResizeObserver | null {
+    return this._guarded.currentOptionResizeObserver;
+  }
+  private get _guardedScrollListenerAttached(): boolean {
+    return this._guarded.isScrollListenerAttached;
+  }
   private _effectRunner = new DefaultSelectEffectRunner();
   private _itemAdapter: ItemAdapter<unknown, SelectKey> = this._createEngineItemAdapter();
   private _itemRegistry: ItemRegistry<unknown, SelectKey> = createItemRegistry([], this._itemAdapter);
   // Engine selectedKeys owns identity. The registry resolves current records;
-  // this cache keeps the last known record available while a selected key is detached.
-  private _selectedRecordsByKey = new Map<SelectKey, ItemRecord<unknown, SelectKey>>();
+  // SelectedRecordCache (single owner) keeps the last known record available
+  // while a selected key is detached. Owned here, logic in selection-compatibility.
+  private _selectedRecordCache = new SelectedRecordCache();
   private _registryItemsRef: unknown[] = [];
   private _pageCache: PageCache = {};
-  // One coordinator owns both acknowledged and legacy-adjacent lifecycle state;
-  // the public protocol remains explicitly opt-in and legacy remains default.
-  private _dataRequestCoordinator: DataRequestCoordinator | null = null;
-  private _acknowledgedSearchMode: DataSearchMode | null = null;
-  private _acknowledgedReady = false;
-  private _acknowledgedDeferredStart = false;
+  // W1-R6A: acknowledged request orchestration lives in a dedicated controller.
+  // The DataRequestCoordinator remains the authority for identity/generations/
+  // pagination/cancellation; the controller sequences its actions and owns the
+  // deferred/coalesced intent lifecycle. The public protocol stays opt-in.
   private _hasEverConnected = false;
-  private _acknowledgedStartTask: Promise<void> | null = null;
-  private _clearAcknowledgedCoordinatorAfterProjection = false;
-  private _acknowledgedConfigUpdatePending = false;
-  private _acknowledgedDeferredModeChange = false;
-  private _acknowledgedProjectionPending = false;
-  private _acknowledgedProjectionSettling = false;
-  private _acknowledgedPendingSearchQuery: string | null = null;
-  private _acknowledgedProjectionFailureStageForTest: 'before-publish' | 'after-publish' | null = null;
-  private _acknowledgedProjectionRunning = false;
-  private _acknowledgedProjectionTask: Promise<void> | null = null;
-  private _acknowledgedProjectionScrollTop = 0;
-  private _acknowledgedLastRequest: DataRequest | null = null;
-  private _acknowledgedProjectionCommitsPosition = false;
-  private _acknowledgedProjectionRequest: DataRequest | null = null;
-  private _acknowledgedProjectionAttempt = 0;
-  private _acknowledgedProjectionDiagnostic: AcknowledgedProjectionDiagnostic | null = null;
+  private _acknowledged = new AcknowledgedRequestController({
+    state: () => this._acknowledgedStateView(),
+    config: () => this._config,
+    dataLoadingConfig: () => this._dataLoadingConfig,
+    createCoordinatorConfig: () => this._createCoordinatorConfig(),
+    itemAdapter: () => this._itemAdapter,
+    isConnected: () => this.isConnected,
+    hasEverConnected: () => this._hasEverConnected,
+    isOpen: () => this._state.isOpen,
+    isActivelyEditingSearchInput: () => this._isActivelyEditingSearchInput(),
+    currentRenderCycle: () => this._renderScheduler.current,
+    renderPlanFilteredKeys: () => this._renderPlan.filteredKeys,
+    getScrollTop: () => this._optionsContainer.scrollTop,
+    busyPresentationVisible: () => this._busyPresentation.visible,
+    dataRequestCancelCallback: () => this._dataRequestCancelCallback,
+    dataProjectionCallback: () => this._dataProjectionCallback,
+    dataLoadingConfigErrorCallback: () => this._dataLoadingConfigErrorCallback,
+    setInputValue: (value) => { this._input.value = value; },
+    setScrollTop: (value) => { this._optionsContainer.scrollTop = value; },
+    rebuildItemRegistry: (items, staged) => this._rebuildItemRegistry(items, staged),
+    groupItemsByProperty: (items) => this._groupItemsByProperty(items),
+    getDuplicateKeyPolicy: () => this._getDuplicateKeyPolicy(),
+    initializeObservers: () => this._initializeObservers(),
+    renderOptions: () => this._renderOptions(),
+    waitForRenderCycle: (cycleId) => this._waitForRenderCycle(cycleId),
+    updateInputDisplay: () => this._updateInputDisplay(),
+    syncClearControlState: () => this._syncClearControlState(),
+    syncListboxAccessibility: () => this._syncListboxAccessibility(),
+    syncRenderedOptionAccessibility: () => this._syncRenderedOptionAccessibility(),
+    syncLegacyActiveAria: () => this._syncLegacyActiveAria(),
+    syncBusyPresentation: () => this._busyPresentation.sync(),
+    beginBusyPresentation: () => this._busyPresentation.begin(),
+    cancelBusyPresentation: () => this._busyPresentation.cancel(),
+    shouldRenderLoadMoreTrigger: () => this._shouldRenderLoadMoreTrigger(),
+    addLoadMoreTrigger: () => this._addLoadMoreTrigger(),
+    removeBusyBucket: () => { this._optionsContainer.querySelector('.busy-bucket')?.remove(); },
+    observeSelectedLabelTooltipTargets: () => this._chipPresenter.observeTargets(),
+    refreshSelectedLabelTooltipMeasurements: () => this._chipPresenter.refreshMeasurements(),
+    handleSearch: (query) => this._handleSearch(query),
+    handleOpen: () => this._handleOpen(),
+    handleError: (error) => this._handleError(error),
+    emit: (name, detail) => this._emit(name as SelectEventName, detail as Record<string, unknown>),
+    track: (type, name, detail) => this._track(type as never, name, detail),
+    dispatchEvent: (name, detail) => {
+      this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+    },
+  } satisfies AcknowledgedRequestDeps);
+  // Compatibility accessors: the historical private members remain reachable
+  // at the same member path for the render pipeline and the test harness.
+  private get _dataRequestCoordinator() { return this._acknowledged.dataRequestCoordinator; }
+  private get _acknowledgedReady() { return this._acknowledged.acknowledgedReady; }
+  private get _acknowledgedProjectionPending() { return this._acknowledged.acknowledgedProjectionPending; }
+  private get _acknowledgedProjectionSettling() { return this._acknowledged.hasInFlightProjection() && !this._acknowledged.acknowledgedProjectionPending; }
+  private get _acknowledgedStartTask() { return this._acknowledged.acknowledgedStartTask; }
+  private get _acknowledgedSearchMode() { return this._acknowledged.acknowledgedSearchMode; }
+  private get _acknowledgedPendingSearchQuery() { return this._acknowledged.acknowledgedPendingSearchQuery; }
+  private set _acknowledgedPendingSearchQuery(value: string | null) { this._acknowledged.acknowledgedPendingSearchQuery = value; }
+
+  /** Live coordination view; the controller writes these fields directly. */
+  private _acknowledgedStateView(): import('./enhanced/acknowledged-request-controller.js').AcknowledgedCoordinationState {
+    return this._state;
+  }
+  // W1-R6C: asynchronous selected-value resolution lives in a dedicated
+  // resolver. It sequences lookup/stale/error/disconnect/retention ordering;
+  // the component remains the selection authority (engine + SelectedRecordCache)
+  // and owns the shared `_asyncGeneration` counter, exposed here as accessors.
+  private readonly _selectedResolver = new SelectedValueResolver({
+    nextGeneration: () => ++this._asyncGeneration,
+    currentGeneration: () => this._asyncGeneration,
+    isConnected: () => this.isConnected,
+    fetchSelectedItems: (values) => this._config.serverSide.fetchSelectedItems!(values as unknown[]),
+    buildRegistryAndReplace: (items, context) => this._buildSelectedRegistryAndReplace(items, context),
+    setBusy: (busy) => this._setBusy(busy),
+    renderOptions: () => this._renderOptions(),
+    updateInputDisplay: () => this._updateInputDisplay(),
+    emitChange: () => this._emitChange(),
+    scrollToSelected: () => this._scrollToSelected(),
+    handleError: (error) => this._handleError(error),
+  });
   private _resizeObserver?: ResizeObserver;
   private _intersectionObserver?: IntersectionObserver;
   private _busyTimeout?: number;
@@ -401,56 +541,188 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _rangeAnchorKey: SelectKey | null = null;
   /** Chip identity is tracked independently of dropdown option positions. */
   private _lastRenderedChipKeys: Set<SelectKey> | null = null;
-  /** Stable presentation nodes keyed by the engine's selected-item identity. */
-  private _chipElements = new Map<SelectKey, HTMLSpanElement>();
-  private _chipExitStates = new Map<SelectKey, {
-    badge: HTMLSpanElement;
-    animations: Animation[];
-    timer: number;
-  }>();
+  // R10B: chip presentation nodes and exit-animation resources are owned by
+  // the ChipPresenter (constructed below). The component no longer keeps a
+  // parallel element/exit-state map.
   private _latestChipScrollGeneration = 0;
   private _latestChipScrollFrame: number | null = null;
   private _optionRenderer?: OptionRendererFn;
   private _groupHeaderRenderer?: import('../types.js').GroupHeaderRenderer;
   private _classMap?: ClassMap;
   private _rendererHelpers: RendererHelpers;
-  private _customOptionBoundElements = new WeakSet<HTMLElement>();
-  private _customOptionManagedActiveClasses = new WeakMap<HTMLElement, string[]>();
-  private _customOptionNormalizedIds = new WeakMap<HTMLElement, string>();
-  private _customOptionNormalizedLabels = new WeakMap<HTMLElement, string>();
-  private _mirrorGlobalStylesForCustomOptions = false;
-  private _globalStylesObserver: MutationObserver | null = null;
-  private _globalStylesContainer: HTMLElement | null = null;
-  private _themeContextObserver: MutationObserver | null = null;
-  private _globalStylesSyncToken = 0;
-  private _connectionController?: AbortController;
+  // W1-R7: custom option DOM normalization (part/class/data/id/aria + active
+  // class sync) lives in a dedicated realizer. It owns the per-element WeakMap
+  // bookkeeping only; identity/selection/active authority stays with the engine
+  // and render scheduler. Reads classMap/classNames via injected accessors.
+  private readonly _customOptions = new CustomOptionRealizer({
+    classMap: () => this._classMap,
+    classNames: () => this._config.styles.classNames,
+  });
+  // W1-R8: per-option element construction (custom-renderer vs built-in
+  // SelectOption + decorateBuiltInOption + optionRemove wiring) lives in a
+  // dedicated realizer. It owns no identity/state authority; every input is
+  // supplied via read-only accessors. Click toggling stays container-delegated.
+  private readonly _optionRealizer = new OptionRealizer({
+    uniqueId: () => this._uniqueId,
+    optionRenderer: () => this._optionRenderer,
+    rendererHelpers: () => this._rendererHelpers,
+    normalizeCustom: (element, meta) => this._customOptions.normalizeElement(element, meta),
+    disabledBehavior: () => this._getDisabledOptionBehavior(),
+    isSelected: (index) => this._state.selectedIndices.has(index),
+    isActive: (index) => this._state.activeIndex === index,
+    classMap: () => this._classMap,
+    direction: () => this._config.direction ?? 'ltr',
+    classNames: () => this._config.styles.classNames,
+    showRemoveButton: () => this._config.selection.mode === 'multi' && Boolean(this._config.selection.showRemoveButton),
+    removeButtonIcon: () => this._config.selection.removeButtonIcon,
+    handleRemove: (index) => this._handleOptionRemove(index),
+  });
+  // W1-R10B: selected-value (chip) presentation. Owns chip DOM realization and
+  // chip exit-animation resource lifetime only. Reads projected entries and
+  // all cross-cutting effects via injected accessors; scroll generation,
+  // focus restoration, tooltip/tab-stop measurement and the placeholder input
+  // remain component-owned.
+  private readonly _chipPresenter = new ChipPresenter({
+    getLabel: (item) => this._getItemLabel(item),
+    showRemoveButton: () => this._config.selection.showRemoveButton !== false,
+    isMultiMode: () => this._config.selection.mode === 'multi',
+    classNames: () => this._config.styles.classNames ?? {},
+    removeButtonIcon: () => this._config.selection.removeButtonIcon,
+    setIconContent: (target, markup, fallback) => this._setIconContent(target, markup, fallback),
+    onLabelCreated: (label, key) => this._selectedLabelKeys.set(label, key),
+    onRemove: (index, key) => this._handleOptionRemove(index, key),
+    isConnected: () => this.isConnected,
+    onExitFinished: () => {
+      this._syncMultiSelectPlaceholderVisibility();
+      this._chipPresenter.observeTargets();
+      this._chipPresenter.refreshMeasurements();
+    },
+    moveFocusOutOfChip: (badge) => this._moveFocusOutOfChip(badge),
+    onExitBeginLabel: (label) => this._chipPresenter.beginExitLabel(label),
+    onAfterRender: () => this._syncMultiSelectPlaceholderVisibility(),
+    // W1-R12A: selected-label tooltip ownership deps.
+    tooltipElement: () => this._selectedLabelTooltip,
+    tooltipMeasureElement: () => this._selectedLabelTooltipTextMeasure,
+    inputContent: () => this._inputContent,
+    input: () => this._input,
+    resolveTooltipContent: (trigger) => this._getSelectedLabelTooltipContent(trigger),
+    isTooltipContentTruncated: (trigger, content) => this._isSelectedLabelTooltipContentTruncated(trigger, content),
+    isLabelTruncated: (trigger) => this._isSelectedLabelTruncated(trigger),
+    isLabelVisibleInViewport: (trigger) => this._isSelectedLabelVisibleInViewport(trigger),
+    shouldObserveInput: () => this._shouldObserveSelectedLabelTooltipInput(),
+    activeChipBadges: () => this._getActiveChipBadges(),
+    setTimer: (callback, delay) => this._setLifecycleTimeout(callback, delay),
+    clearTimer: (id) => {
+      window.clearTimeout(id);
+      this._lifecycleTimers.delete(id);
+    },
+    requestFrame: (callback) => this._requestLifecycleFrame(callback),
+  });
+  // W1-R10C: popup geometry coordination. Owns dropdown bottom/top placement
+  // resolution and stacking-context ancestor lift/restore. Reads host/dropdown/
+  // container geometry only; owns no popup state authority.
+  private readonly _popupGeometry = new PopupGeometryCoordinator({
+    host: () => this,
+    dropdown: () => this._dropdown,
+    container: () => this._container,
+    placementMode: () => this._config.dropdownPlacement?.mode,
+  });
+  // W1-R11A: deferred open-selected scroll orchestration. Owns the operation
+  // generation, entrance-settling scheduling, user-interaction/scroll
+  // cancellation, and bounded scroll-resource cleanup. Reads popup/connection
+  // state and the keyboard-active generation as predicates; owns no logical
+  // state, selected/active identity, render-cycle identity, or geometry.
+  private readonly _openSelectedScroll = new OpenSelectedScrollController({
+    optionsContainer: () => this._optionsContainer,
+    dropdown: () => this._dropdown,
+    isOpen: () => this._state.isOpen,
+    isConnected: () => this.isConnected,
+    scrollEnabled: () => this._config.scrollToSelected.enabled,
+    keyboardGeneration: () => this._keyboardActiveChangeGeneration,
+    entranceFallbackDurationMs: () => this._getDropdownEntranceFallbackDurationMs(),
+    runScroll: (onOpen) => this._runOpenSelectedScroll(onOpen),
+    registerTimer: (id) => this._lifecycleTimers.add(id),
+    unregisterTimer: (id) => this._lifecycleTimers.delete(id),
+  });
+  // W1-R11B: navigation execution dispatch. Given an intent resolved by R4A,
+  // it routes to the component's existing execution helpers. It owns no active/
+  // selected identity, focus, accessibility, or scroll state; it is a stateless
+  // router over injected effects. Boundary/activation bodies (formerly inline in
+  // the keydown switch) are restored as `_handleBoundaryIntent` /
+  // `_handleActivateIntent` so the executor introduces no second authority.
+  private readonly _navigationExecutor = new NavigationExecutor({
+    open: () => this._handleOpen(),
+    move: (delta, modifiers) => this._moveActive(delta, modifiers),
+    boundary: (boundary, modifiers) => this._handleBoundaryIntent(boundary, modifiers),
+    activate: (modifiers) => this._handleActivateIntent(modifiers),
+    selectAll: () => this._selectAll(),
+    closeEscape: () => this._handleClose('escape'),
+    closeTab: () => this._handleClose(),
+    typeAhead: (char) => this._handleTypeAhead(char),
+  });
+  // W1-R2: mirroring lifecycle (observers, container, sync generation,
+  // stylesheet resolution) is owned by the subsystem instance below.
+  private _globalStyleMirroring!: GlobalStyleMirroring;
+  // W1-R9A: connection-scoped listener acquisition/release (the abort signal and
+  // the document/window/input-content listeners) lives in a dedicated
+  // coordinator. It coordinates ONLY the connection lifecycle; each extracted
+  // controller keeps ownership of its own internal resources.
+  private readonly _connectionLifecycle = new ConnectionLifecycleCoordinator({
+    targets: () => ({
+      document,
+      window,
+      inputContent: this._inputContent,
+    }),
+    onDocumentPointerDown: (event) => this._onDocumentPointerDown(event),
+    onMeasure: () => this._chipPresenter.scheduleMeasure(),
+  });
   private _asyncGeneration = 0;
   private _lifecycleTimers = new Set<number>();
   private _lifecycleRafs = new Set<number>();
+  // W1-R9B: interactive event listener lifetime (delegated/control handlers on
+  // the stable control elements) is owned by a dedicated coordinator. Handler
+  // logic stays in the component; this owner holds only acquisition/release.
+  private readonly _interactiveEvents = new InteractiveEventBinding();
+  // W1-R9C: configuration-change reconciliation ORDER and connected/disconnected
+  // branching are owned by this coordinator. Each step maps to a private method;
+  // the coordinator only sequences them and never reads component state itself.
+  private readonly _configurationLifecycle = new ConfigurationLifecycleCoordinator(
+    [
+      { name: 'inputState', scope: 'always', run: () => this._reconcileInputState() },
+      { name: 'clearControlAria', scope: 'always', run: () => this._reconcileClearControlAria() },
+      { name: 'clearControlIcon', scope: 'always', run: () => this._reconcileClearControlIcon() },
+      { name: 'styleVariables', scope: 'always', run: () => this._syncStyleConfigVariables() },
+      { name: 'dropdownInlineStyles', scope: 'always', run: () => this._syncDropdownConfigInlineStyles() },
+      { name: 'listboxAccessibility', scope: 'always', run: () => this._syncListboxAccessibility() },
+      { name: 'direction', scope: 'connected', run: () => this._syncDirectionConfig() },
+      { name: 'inputContainerMode', scope: 'always', run: () => this._syncInputContainerMode() },
+      { name: 'multiSelectDisplay', scope: 'always', run: () => this._syncMultiSelectDisplayConfig() },
+      { name: 'dropdownPlacement', scope: 'connected', run: () => this._syncDropdownPlacement() },
+      { name: 'observers', scope: 'connected', run: () => this._initializeObservers() },
+      { name: 'clearControlState', scope: 'always', run: () => this._syncClearControlState() },
+      { name: 'inputDisplay', scope: 'always', run: () => this._reconcileInputDisplay() },
+      { name: 'renderOptions', scope: 'connected', run: () => this._renderOptions() },
+    ],
+    {
+      syncArrowContainerFlowState: () => this._syncArrowContainerFlowState(),
+      syncListboxAccessibility: () => this._syncListboxAccessibility(),
+      syncComboboxAccessibility: () => this._syncComboboxAccessibility(),
+    },
+    () => this.isConnected,
+  );
   private _keyboardActiveChangeGeneration = 0;
-  /** Invalidates selected-option positioning scheduled by an earlier opening. */
-  private _openSelectedScrollGeneration = 0;
-  private _openSelectedScrollCleanup: (() => void) | null = null;
   private _tracking: TrackingSnapshot = { events: [], styles: [], limitations: [] };
   private _suppressBlurClose = false;
-  private _renderCycleId = 0;
-  private _completedRenderCycleId = 0;
-  private _renderCycleWaiters = new Map<number, (completed: boolean) => void>();
-  private _renderCycleWaiterTimeouts = new Map<number, number>();
+  // W1-R5B: render-cycle generations, waiters, timeouts, and supersession are
+  // owned by RenderScheduler. The component reads `current` for guards.
+  private _renderScheduler = new RenderScheduler();
   private _suppressNextOpenClick = false;
-  private _resolvedDropdownPlacement: 'bottom' | 'top' = 'bottom';
-  // Presentation only: the popup engine is already closed while the exit runs.
-  private _dropdownExitTimer: number | null = null;
-  private _onDropdownExitAnimationEnd = (event: AnimationEvent): void => {
-    if (event.target !== this._dropdown || this._state.isOpen) return;
-    if (this._dropdown.getAttribute('data-motion') !== 'closing') return;
-    // A composite consumer animation must finish all timelines, not just the first.
-    const names = getComputedStyle(this._dropdown).animationName
-      .split(',').map((name) => name.trim()).filter((name) => name && name !== 'none');
-    if (names.length > 1) return; // bounded timeout waits for the longest timeline
-    if (event.animationName && names[0] && event.animationName !== names[0]) return;
-    this._finishDropdownExit();
-  };
+  // R10C: dropdown placement state is owned by the PopupGeometryCoordinator.
+  // W1-R4B: popup DOM presentation + visual exit lifecycle (inert/aria-hidden,
+  // display, data-motion, exit timer/listener, cancellation, cleanup) is owned by
+  // the subsystem instance below. The engine remains the popup authority; the
+  // subsystem only reflects an already-decided open/closed state onto the DOM.
+  private _popupPresentation!: PopupPresentation;
   private _multiScrollDrag = {
     active: false,
     moved: false,
@@ -458,12 +730,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     startX: 0,
     startScrollLeft: 0,
   };
-  private _liftedAncestors: Array<{
-    element: HTMLElement;
-    position: string;
-    zIndex: string;
-    hadMarker: boolean;
-  }> = [];
+  // R10C: lifted-ancestor stacking promotion state is owned by PopupGeometryCoordinator.
 
   private _onDocumentPointerDown = (e: PointerEvent): void => {
     const path = (e.composedPath && e.composedPath()) || [];
@@ -577,28 +844,81 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       isExpanded: false,
     };
     
-    // Create DOM structure
-    this._container = this._createContainer();
-    this._inputContainer = this._createInputContainer();
-    this._inputContent = this._createInputContent();
-    this._input = this._createInput();
-    this._selectedLabelTooltip = this._createSelectedLabelTooltip();
-    this._selectedLabelTooltipTextMeasure = this._createSelectedLabelTooltipTextMeasure();
-    this._arrowContainer = this._createArrowContainer();
-    this._clearControl = this._createClearControl();
-    this._dropdown = this._createDropdown();
+    // Create DOM structure (W1-R10A: static structure built by the structure
+    // owner; the component keeps a single authoritative reference to each part).
+    const structure = buildStructure(
+      {
+        uniqueId: this._uniqueId,
+        placeholder: this._config.placeholder,
+        enabled: this._config.enabled,
+        searchable: this._config.searchable,
+        styles: this._config.styles,
+        clearControl: {
+          icon: this._config.clearControl.icon,
+          ariaLabel: this._config.clearControl.ariaLabel,
+        },
+      },
+      (hasCustomArrow) => {
+        // Host-level marker reflecting custom-arrow presence (never flattens the
+        // built-in fallback SVG).
+        if (hasCustomArrow) {
+          this.setAttribute('data-custom-arrow', 'true');
+        } else {
+          this.removeAttribute('data-custom-arrow');
+        }
+      },
+      EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS,
+    );
+    this._structure = structure;
+    this._container = structure.container;
+    this._inputContainer = structure.inputContainer;
+    this._inputContent = structure.inputContent;
+    this._input = structure.input;
+    this._selectedLabelTooltip = structure.selectedLabelTooltip;
+    this._selectedLabelTooltipTextMeasure =
+      structure.selectedLabelTooltipTextMeasure;
+    this._arrowContainer = structure.arrowContainer;
+    this._clearControl = structure.clearControl;
+    this._clearControlIcon = structure.clearControlIcon;
+    this._dropdown = structure.dropdown;
     this._syncDropdownConfigInlineStyles();
-    this._optionsContainer = this._createOptionsContainer();
-    this._liveRegion = this._createLiveRegion();
-    this._errorDescription = this._createErrorDescription();
-    
+    this._optionsContainer = structure.optionsContainer;
+    this._liveRegion = structure.liveRegion;
+    this._errorDescription = structure.errorDescription;
+
     // Initialize styles BEFORE assembling DOM (order matters in shadow DOM)
     this._initializeStyles();
     this._syncStyleConfigVariables();
     // NOTE: _syncDirectionConfig moved to connectedCallback to comply with Web Components spec
     // (cannot call setAttribute on host element in constructor)
     this._assembleDOM();
-    this._attachEventListeners();
+    // W1-R2: construct the global-style mirroring lifecycle owner. It needs
+    // the host, shadow root and options container (all present post-assembly).
+    // Pass a minimal host adapter (only the members the subsystem needs), not
+    // the whole component, so the module stays decoupled from the selection engine.
+    const mirrorHost = this;
+    this._globalStyleMirroring = new GlobalStyleMirroring({
+      host: {
+        hostElement: mirrorHost,
+        get isConnected() { return mirrorHost.isConnected; },
+        get shadowRoot() { return mirrorHost.shadowRoot as ShadowRoot; },
+        matches: (selectors: string) => mirrorHost.matches(selectors),
+        closest: (selectors: string) => mirrorHost.closest(selectors),
+        getOptionsContainer: () => mirrorHost._optionsContainer ?? null,
+      },
+      cache: EnhancedSelect._mirroredStylesheetTextCache,
+      cacheLimit: EnhancedSelect._MIRRORED_STYLESHEET_CACHE_LIMIT,
+      onChanged: (detail) => this._track('style', 'globalStylesMirroringChanged', detail),
+    });
+    // W1-R4B: popup presentation subsystem. It owns only the dropdown's DOM
+    // presentational lifecycle; it receives the element plus a narrow predicate
+    // (the engine remains authoritative for open/closed state), never `this`.
+    this._popupPresentation = new PopupPresentation({
+      popup: this._dropdown,
+      isSemanticallyClosed: () => !this._state.isOpen,
+    });
+    // W1-R9B: interactive listeners are (re)acquired on connect, not at
+    // construction, so their lifetime is symmetric with disconnect.
     this._initializeObservers();
     this._syncComboboxAccessibility();
     this._syncListboxAccessibility();
@@ -613,22 +933,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     EnhancedSelect._instances.add(this);
     this._runEngineEffects(this._engine.dispatch({ type: 'CONNECT' }));
     this._runEngineEffects(this._engine.dispatch({ type: 'DISABLED_CHANGED', disabled: !this._config.enabled }));
-    this._connectionController?.abort();
-    this._connectionController = new AbortController();
-    this._observeSelectedLabelTooltipTargets();
-    this._inputContent.addEventListener('scroll', this._scheduleSelectedLabelTooltipMeasure, { passive: true });
-    document.addEventListener('pointerdown', this._onDocumentPointerDown, {
-      signal: this._connectionController.signal,
-    });
-    window.addEventListener('resize', this._scheduleSelectedLabelTooltipMeasure, {
-      signal: this._connectionController.signal,
-      passive: true,
-    });
-    window.addEventListener('scroll', this._scheduleSelectedLabelTooltipMeasure, {
-      signal: this._connectionController.signal,
-      passive: true,
-      capture: true,
-    });
+    this._chipPresenter.observeTargets();
+    this._connectionLifecycle.attach();
+    // W1-R9B: acquire interactive listeners on every connect (bind is idempotent).
+    this._attachEventListeners();
 
     // WORKAROUND: Force display style on host element for Angular compatibility
     // Angular's rendering seems to not apply :host styles correctly in some cases
@@ -668,25 +976,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._config.callbacks.onOpen();
     }
 
-    if (this._acknowledgedDeferredStart) {
-      this._acknowledgedDeferredStart = false;
+    if (this._acknowledged.consumeDeferredStart()) {
       this.startDataLoading();
     }
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue) return;
-    if (name === 'style' || name === 'class' || name === 'dir') {
-      if (this.isConnected) this._syncArrowContainerFlowState();
-      return;
-    }
-    if (name === 'aria-busy') {
-      this._syncListboxAccessibility();
-      return;
-    }
-    if (name !== 'aria-label' && name !== 'aria-description') return;
-    this._syncComboboxAccessibility();
-    if (name === 'aria-label') this._syncListboxAccessibility();
+    // W1-R9C: observed-attribute → reconciliation mapping is owned by the
+    // configuration lifecycle coordinator (branch order preserved).
+    this._configurationLifecycle.handleObservedAttribute(name);
   }
 
   disconnectedCallback(): void {
@@ -696,21 +995,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._cancelOpenSelectedScroll();
     this._cancelLatestChipScroll();
     this._clearChipPresentation();
-    this._cancelBusyPresentation();
-    if (this._dataRequestCoordinator) {
-      const actions = this._dataRequestCoordinator.disconnect();
-      this._acknowledgedReady = false;
-      this._dispatchAcknowledgedActions(actions);
-      this._state.isBusy = false;
-      this._state.isSearching = false;
-      this._state.preserveScrollPosition = false;
-    }
+    this._busyPresentation.cancel();
+    this._acknowledged.disconnect();
 
     // A disconnected popup must not retain a visual exit or a live timer.
-    this._cancelDropdownExit();
-    this._dropdown.style.display = 'none';
-    this._dropdown.setAttribute('inert', '');
-    this._dropdown.setAttribute('aria-hidden', 'true');
+    this._popupPresentation.hideImmediately();
 
     // unregister instance
     EnhancedSelect._instances.delete(this);
@@ -718,16 +1007,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._handleClose('disconnect');
     }
     this._runEngineEffects(this._engine.dispatch({ type: 'DISCONNECT' }));
-    this._inputContent.removeEventListener('scroll', this._scheduleSelectedLabelTooltipMeasure);
-    this._connectionController?.abort();
-    this._connectionController = undefined;
-    this._hideSelectedLabelTooltip(true);
-    this._selectedLabelTooltipResizeObserver?.disconnect();
-    this._selectedLabelTooltipResizeObserver = null;
-    if (this._selectedLabelTooltipMeasureFrame !== null) {
-      cancelAnimationFrame(this._selectedLabelTooltipMeasureFrame);
-      this._selectedLabelTooltipMeasureFrame = null;
-    }
+    this._connectionLifecycle.detach();
+    this._chipPresenter.hide(true);
+    this._chipPresenter.disconnectObservation();
     this._asyncGeneration += 1;
     this._cancelGuardedVirtualWindowUpdate();
     this._clearLifecycleTasks();
@@ -748,33 +1030,48 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (this._searchTimeout) clearTimeout(this._searchTimeout);
     this._endMultiScrollDrag();
     
-    // Cleanup arrow click listener
-    if (this._boundArrowClick && this._arrowContainer) {
-      this._arrowContainer.removeEventListener('click', this._boundArrowClick);
-    }
+    // W1-R9B: release ALL interactive listeners (delegated/control handlers),
+    // not just the arrow click, so a detached element keeps no live handler.
+    this._interactiveEvents.unbind();
 
-    this._renderCycleId += 1;
-    this._resolvePendingRenderCycles(false);
+    this._renderScheduler.reset();
 
-    this._teardownGlobalStylesMirroring();
+    this._globalStyleMirroring?.teardown();
   }
 
   private _setGlobalStylesMirroring(enabled: boolean): void {
-    if (this._mirrorGlobalStylesForCustomOptions === enabled) {
-      if (enabled && this.isConnected && !this._globalStylesObserver) {
-        this._setupGlobalStylesMirroring();
-      }
-      return;
-    }
+    // Policy stays here; execution + lifecycle + diagnostics wiring live in the
+    // mirroring subsystem (which emits globalStylesMirroringChanged via onChanged).
+    this._globalStyleMirroring.setEnabled(enabled);
+  }
 
-    this._mirrorGlobalStylesForCustomOptions = enabled;
-    this._track('style', 'globalStylesMirroringChanged', { enabled });
+  /** Narrow host adapter for the mirroring subsystem (theme projection target). */
+  private getOptionsContainer(): HTMLElement | null {
+    return this._optionsContainer ?? null;
+  }
 
-    if (enabled) {
-      this._setupGlobalStylesMirroring();
-    } else {
-      this._teardownGlobalStylesMirroring();
-    }
+  /** Lifecycle-observability proxies: delegate to the mirroring subsystem. */
+  private get _globalStylesObserver(): MutationObserver | null {
+    return this._globalStyleMirroring?.globalStylesObserver ?? null;
+  }
+
+  private get _themeContextObserver(): MutationObserver | null {
+    return this._globalStyleMirroring?.themeContextObserver ?? null;
+  }
+
+  private get _globalStylesContainer(): HTMLElement | null {
+    return this._globalStyleMirroring?.globalStylesContainer ?? null;
+  }
+
+  private _areClassMapsEqual(left: ClassMap | undefined, right: ClassMap | undefined): boolean {
+    if (left === right) return true;
+    if (!left || !right) return false;
+
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    if (leftKeys.length !== rightKeys.length) return false;
+
+    return leftKeys.every((key) => left[key] === right[key]);
   }
 
   private _setLifecycleTimeout(callback: () => void, delay = 0): number {
@@ -809,461 +1106,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._lifecycleRafs.clear();
   }
 
-  private _setupGlobalStylesMirroring(): void {
-    if (typeof document === 'undefined') return;
-    if (!this._mirrorGlobalStylesForCustomOptions) return;
 
-    this._setupThemeContextMirroring();
-    this._mirrorDocumentStylesIntoShadow();
 
-    if (this._globalStylesObserver) return;
-
-    this._globalStylesObserver = new MutationObserver(() => {
-      this._mirrorDocumentStylesIntoShadow();
-    });
-
-    this._globalStylesObserver.observe(document.head, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      characterData: true,
-    });
-  }
-
-  private _teardownGlobalStylesMirroring(): void {
-    if (this._globalStylesObserver) {
-      this._globalStylesObserver.disconnect();
-      this._globalStylesObserver = null;
-    }
-
-    if (this._themeContextObserver) {
-      this._themeContextObserver.disconnect();
-      this._themeContextObserver = null;
-    }
-
-    if (this._globalStylesContainer) {
-      this._globalStylesContainer.remove();
-      this._globalStylesContainer = null;
-    }
-  }
-
-  private _mirrorDocumentStylesIntoShadow(): void {
-    if (typeof document === 'undefined') return;
-    if (!this._mirrorGlobalStylesForCustomOptions) return;
-
-    if (!this._globalStylesContainer) {
-      this._globalStylesContainer = document.createElement('div');
-      this._globalStylesContainer.setAttribute('data-smilodon-global-styles', '');
-      this._shadow.appendChild(this._globalStylesContainer);
-    }
-
-    const container = this._globalStylesContainer;
-    const syncToken = ++this._globalStylesSyncToken;
-    const styleNodes = Array.from(document.querySelectorAll('style,link[rel="stylesheet"]'));
-
-    void Promise.all(styleNodes.map((node, index) => this._createScopedGlobalStyleNode(node, index))).then((mirroredNodes) => {
-      if (!this._globalStylesContainer || syncToken !== this._globalStylesSyncToken) return;
-      container.replaceChildren(...mirroredNodes.filter((node): node is Node => Boolean(node)));
-      this._syncMirroredThemeContext();
-    });
-  }
-
-  private _setupThemeContextMirroring(): void {
-    if (typeof document === 'undefined') return;
-
-    this._syncMirroredThemeContext();
-
-    if (this._themeContextObserver) return;
-
-    this._themeContextObserver = new MutationObserver(() => {
-      this._syncMirroredThemeContext();
-    });
-
-    const targets = new Set<Node>([this, document.documentElement]);
-    if (document.body) {
-      targets.add(document.body);
-    }
-
-    let ancestor: HTMLElement | null = this.parentElement;
-    while (ancestor) {
-      targets.add(ancestor);
-      ancestor = ancestor.parentElement;
-    }
-
-    targets.forEach((target) => {
-      this._themeContextObserver?.observe(target, {
-        attributes: true,
-        attributeFilter: ['class', 'dark-mode', 'darkmode', 'data-theme', 'theme'],
-      });
-    });
-  }
-
-  private _syncMirroredThemeContext(): void {
-    const scopeTarget = this._optionsContainer;
-    if (!scopeTarget) return;
-
-    const darkSelectors = [
-      '.dark-mode',
-      '.dark',
-      '[dark-mode]',
-      '[darkmode]',
-      '[data-theme="dark"]',
-      '[theme="dark"]',
-    ];
-
-    const isDark = darkSelectors.some((selector) => this.matches(selector) || Boolean(this.closest(selector)))
-      || document.documentElement.matches('.dark-mode, .dark, [dark-mode], [darkmode], [data-theme="dark"], [theme="dark"]')
-      || Boolean(document.body?.matches('.dark-mode, .dark, [dark-mode], [darkmode], [data-theme="dark"], [theme="dark"]'));
-
-    scopeTarget.classList.toggle('dark', isDark);
-    scopeTarget.classList.toggle('dark-mode', isDark);
-
-    if (isDark) {
-      scopeTarget.setAttribute('dark-mode', '');
-      scopeTarget.setAttribute('data-theme', 'dark');
-      scopeTarget.setAttribute('theme', 'dark');
-    } else {
-      scopeTarget.removeAttribute('dark-mode');
-      scopeTarget.removeAttribute('data-theme');
-      scopeTarget.removeAttribute('theme');
-    }
-  }
-
-  private async _createScopedGlobalStyleNode(node: Element, index: number): Promise<Node | null> {
-    if (node instanceof HTMLStyleElement) {
-      return this._buildScopedStyleElement(node.textContent || '', String(index));
-    }
-
-    if (node instanceof HTMLLinkElement && node.href) {
-      const credentials: RequestCredentials = node.crossOrigin === 'use-credentials' ? 'include' : 'same-origin';
-      const cacheKey = `${node.href}|${credentials}`;
-      let cacheEntry = EnhancedSelect._mirroredStylesheetTextCache.get(cacheKey);
-
-      if (!cacheEntry) {
-        cacheEntry = {
-          promise: fetch(node.href, {
-            credentials,
-            mode: 'cors',
-          })
-            .then((response) => {
-              if (!response.ok) return null;
-              return response.text();
-            })
-            .catch(() => null),
-          lastUsed: Date.now(),
-        };
-
-        EnhancedSelect._mirroredStylesheetTextCache.set(cacheKey, cacheEntry);
-        EnhancedSelect._pruneMirroredStylesheetTextCache();
-      } else {
-        cacheEntry.lastUsed = Date.now();
-      }
-
-      const cssText = await cacheEntry.promise;
-      if (cssText === null) {
-        EnhancedSelect._mirroredStylesheetTextCache.delete(cacheKey);
-        return null;
-      }
-
-      return this._buildScopedStyleElement(cssText, String(index));
-    }
-
-    return null;
-  }
-
-  private static _pruneMirroredStylesheetTextCache(): void {
-    while (EnhancedSelect._mirroredStylesheetTextCache.size > EnhancedSelect._MIRRORED_STYLESHEET_CACHE_LIMIT) {
-      let lruKey: string | undefined;
-      let oldest = Infinity;
-
-      for (const [key, entry] of EnhancedSelect._mirroredStylesheetTextCache.entries()) {
-        if (entry.lastUsed < oldest) {
-          oldest = entry.lastUsed;
-          lruKey = key;
-        }
-      }
-
-      if (!lruKey) return;
-      EnhancedSelect._mirroredStylesheetTextCache.delete(lruKey);
-    }
-  }
-
-  private _areClassMapsEqual(left: ClassMap | undefined, right: ClassMap | undefined): boolean {
-    if (left === right) return true;
-    if (!left || !right) return false;
-
-    const leftKeys = Object.keys(left);
-    const rightKeys = Object.keys(right);
-    if (leftKeys.length !== rightKeys.length) return false;
-
-    return leftKeys.every((key) => left[key] === right[key]);
-  }
-
-  private _buildScopedStyleElement(cssText: string, id: string): HTMLStyleElement | null {
-    const scopedCss = this._scopeMirroredCssText(cssText);
-    if (!scopedCss.trim()) return null;
-
-    const style = document.createElement('style');
-    style.setAttribute('data-smilodon-global-style', id);
-    style.textContent = scopedCss;
-    return style;
-  }
-
-  private _scopeMirroredCssText(cssText: string): string {
-    if (!cssText.trim()) return '';
-
-    try {
-      if (typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype) {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(cssText);
-        return this._serializeScopedCssRules(Array.from(sheet.cssRules));
-      }
-    } catch (_error) {
-      // CSSStyleSheet API failed, use fallback parser for test environments (JSDOM)
-      return this._scopeMirroredCssTextFallback(cssText);
-    }
-
-    // Fallback for environments without CSSStyleSheet.replaceSync
-    return this._scopeMirroredCssTextFallback(cssText);
-  }
-
-  /**
-   * Fallback CSS parser for environments where CSSStyleSheet API is unavailable (e.g., JSDOM).
-   * Performs simple text-based CSS rule scoping.
-   */
-  private _scopeMirroredCssTextFallback(cssText: string): string {
-    if (!cssText.trim()) return '';
-    
-    const result: string[] = [];
-    
-    // Match CSS rules with a simple regex (handles basic cases for testing)
-    // This won't handle all edge cases but works for common CSS patterns
-    const ruleRegex = /([^{}]+)\{([^{}]+)\}/g;
-    let match;
-    
-    while ((match = ruleRegex.exec(cssText)) !== null) {
-      const selectorText = match[1].trim();
-      const declarations = match[2].trim();
-      
-      // Skip @-rules (media, keyframes, etc.) - would need more complex parsing
-      if (selectorText.startsWith('@')) {
-        continue;
-      }
-      
-      // Split multiple selectors and scope each one
-      const selectors = this._splitSelectorList(selectorText)
-        .map((selector) => this._scopeMirroredSelector(selector))
-        .filter(Boolean);
-      
-      if (selectors.length > 0) {
-        result.push(`${selectors.join(', ')} { ${declarations} }`);
-      }
-    }
-    
-    return result.join('\n');
-  }
-
-  private _serializeScopedCssRules(rules: CSSRule[]): string {
-    return rules.map((rule) => this._serializeScopedCssRule(rule)).filter(Boolean).join('\n');
-  }
-
-  private _serializeScopedCssRule(rule: CSSRule): string {
-    if (rule instanceof CSSStyleRule) {
-      const selectors = this._splitSelectorList(rule.selectorText)
-        .map((selector) => this._scopeMirroredSelector(selector))
-        .filter(Boolean);
-
-      if (selectors.length === 0) return '';
-      return `${selectors.join(', ')} { ${rule.style.cssText} }`;
-    }
-
-    if (rule instanceof CSSMediaRule) {
-      const nested = this._serializeScopedCssRules(Array.from(rule.cssRules));
-      return nested ? `@media ${rule.conditionText} { ${nested} }` : '';
-    }
-
-    if (typeof CSSSupportsRule !== 'undefined' && rule instanceof CSSSupportsRule) {
-      const nested = this._serializeScopedCssRules(Array.from(rule.cssRules));
-      return nested ? `@supports ${rule.conditionText} { ${nested} }` : '';
-    }
-
-    if (rule instanceof CSSFontFaceRule || rule instanceof CSSKeyframesRule) {
-      return rule.cssText;
-    }
-
-    const nestedRule = rule as CSSRule & { cssRules?: CSSRuleList; name?: string; conditionText?: string };
-    if (nestedRule.cssRules) {
-      const nested = this._serializeScopedCssRules(Array.from(nestedRule.cssRules));
-      if (!nested) return '';
-
-      const ctorName = nestedRule.constructor?.name ?? '';
-      if (ctorName.includes('Layer')) {
-        return `@layer ${nestedRule.name ?? ''} { ${nested} }`;
-      }
-      if (ctorName.includes('Container')) {
-        return `@container ${nestedRule.conditionText ?? ''} { ${nested} }`;
-      }
-    }
-
-    return '';
-  }
-
-  private _splitSelectorList(selectorText: string): string[] {
-    const selectors: string[] = [];
-    let current = '';
-    let depthRound = 0;
-    let depthSquare = 0;
-
-    for (const char of selectorText) {
-      if (char === '(') depthRound += 1;
-      if (char === ')') depthRound = Math.max(0, depthRound - 1);
-      if (char === '[') depthSquare += 1;
-      if (char === ']') depthSquare = Math.max(0, depthSquare - 1);
-
-      if (char === ',' && depthRound === 0 && depthSquare === 0) {
-        if (current.trim()) selectors.push(current.trim());
-        current = '';
-        continue;
-      }
-
-      current += char;
-    }
-
-    if (current.trim()) selectors.push(current.trim());
-    return selectors;
-  }
-
-  private _scopeMirroredSelector(selector: string): string {
-    const scopeClass = `.${EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS}`;
-
-    let scopedSelector = selector
-      .replace(/(^|\s|>|\+|~)(:root|html|body)(?=\b|\s|[.#[:>+~]|$)/g, `$1${scopeClass}`);
-
-    const themePatterns = [
-      /\.dark-mode(?![\w-]|\\:)/g,
-      /\.dark(?![\w-]|\\:)/g,
-      /\[dark-mode\]/g,
-      /\[darkmode\]/g,
-      /\[data-theme=(?:"dark"|'dark'|dark)\]/g,
-      /\[theme=(?:"dark"|'dark'|dark)\]/g,
-    ];
-
-    let injectedThemeScope = false;
-    themePatterns.forEach((pattern) => {
-      scopedSelector = scopedSelector.replace(pattern, (match) => {
-        injectedThemeScope = true;
-        return `${match}${scopeClass}`;
-      });
-    });
-
-    if (!scopedSelector.includes(EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS) && !injectedThemeScope) {
-      scopedSelector = `${scopeClass} ${scopedSelector}`;
-    }
-
-    return scopedSelector;
-  }
-
-  private _normalizeCustomOptionAccessibility(optionEl: HTMLElement, meta: {
-    label: string;
-    disabled: boolean;
-  }): void {
-    const previousNormalizedLabel = this._customOptionNormalizedLabels.get(optionEl);
-    const currentAriaLabel = optionEl.getAttribute('aria-label');
-    const canRefreshNormalizedLabel = previousNormalizedLabel !== undefined
-      && currentAriaLabel === previousNormalizedLabel;
-    if (!optionEl.hasAttribute('aria-labelledby') && (!currentAriaLabel || canRefreshNormalizedLabel)) {
-      optionEl.setAttribute('aria-label', meta.label);
-      this._customOptionNormalizedLabels.set(optionEl, meta.label);
-    } else {
-      this._customOptionNormalizedLabels.delete(optionEl);
-    }
-
-    const nestedFocusableSelectors = [
-      'a[href]',
-      'button',
-      'input',
-      'select',
-      'textarea',
-      'summary',
-      '[tabindex]',
-      '[contenteditable=""]',
-      '[contenteditable="true"]',
-      '[role="button"]',
-      '[role="link"]',
-      '[role="checkbox"]',
-      '[role="switch"]',
-      '[role="radio"]',
-      '[role="textbox"]',
-    ].join(', ');
-
-    optionEl.querySelectorAll<HTMLElement>(nestedFocusableSelectors).forEach((child) => {
-      if (child === optionEl) return;
-
-      child.tabIndex = -1;
-
-      if (!child.hasAttribute('data-smilodon-keep-role')) {
-        child.setAttribute('role', 'presentation');
-      }
-
-      if ((meta.disabled || child.matches('button, input, select, textarea, summary, a[href]')) && !child.hasAttribute('data-smilodon-keep-aria')) {
-        child.setAttribute('aria-hidden', 'true');
-      }
-    });
-  }
-
-  private _createContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'select-container';
-    
-    if (this._config.styles.classNames?.container) {
-      container.className += ' ' + this._config.styles.classNames.container;
-    }
-    
-    if (this._config.styles.container) {
-      Object.assign(container.style, this._config.styles.container);
-    }
-    
-    return container;
-  }
-
-  private _createInputContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'input-container';
-    container.setAttribute('part', 'button');
-
-    const inputStyles = this._config.styles.input;
-    if (inputStyles && !this._config.styles.container) {
-      const shellStyleKeys = [
-        'background',
-        'backgroundColor',
-        'border',
-        'borderColor',
-        'borderStyle',
-        'borderWidth',
-        'borderRadius',
-        'boxShadow',
-        'padding',
-        'height',
-        'minHeight',
-        'maxHeight',
-      ] as const;
-
-      for (const key of shellStyleKeys) {
-        const value = (inputStyles as any)[key];
-        if (value != null && value !== '') {
-          (container.style as any)[key] = value;
-        }
-      }
-    }
-
-    return container;
-  }
-
-  private _createInputContent(): HTMLElement {
-    const content = document.createElement('div');
-    content.className = 'input-content';
-    return content;
-  }
 
   private _setCssVariable(name: string, value: unknown): void {
     if (value == null || value === '') {
@@ -1391,9 +1235,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     } else {
       this._syncLegacyActiveFromEngine();
     }
-    this._syncLegacySelectionFromEngine();
+    // Selection projection + consistency assertion for the post-registration
+    // snapshot are published exactly once, by _syncEngineSelectionConfig (which
+    // always re-projects and asserts once _state exists — true for every real
+    // _rebuildItemRegistry call; the constructor's pre-_state call is a no-op).
     this._syncEngineSelectionConfig();
-    this._assertSelectionProjection('items registered');
   }
 
   private _ensureRegistryCurrent(): void {
@@ -1418,77 +1264,54 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _getSelectedEntries(): LegacySelectedEntry[] {
-    const entries: LegacySelectedEntry[] = [];
-    if (!this._state) return entries;
-    for (const key of this._engine.state.selectedKeys) {
-      const record = this._itemRegistry.keyToRecord.get(key) ?? this._selectedRecordsByKey.get(key);
-      if (record) entries.push({ key, index: record.index, item: record.item });
-    }
-    return entries;
+    if (!this._state) return [];
+    return resolveSelectedEntries(
+      this._engine.state.selectedKeys,
+      this._itemRegistry,
+      this._selectedRecordCache,
+    );
   }
 
   private _syncLegacySelectionFromEngine(): void {
-    const selectedIndices = new Set<number>();
-    const selectedItems = new Map<number, unknown>();
     const selectedKeys = this._engine.state.selectedKeys;
-
-    for (const key of [...this._selectedRecordsByKey.keys()]) {
-      if (!selectedKeys.has(key)) this._selectedRecordsByKey.delete(key);
-    }
-
-    for (const key of selectedKeys) {
-      const record = this._itemRegistry.keyToRecord.get(key);
-      if (record) this._selectedRecordsByKey.set(key, record);
-      if (!record) continue;
-      selectedIndices.add(record.index);
-      selectedItems.set(record.index, record.item);
-    }
-
-    this._state.selectedIndices = selectedIndices;
-    this._state.selectedItems = selectedItems;
+    // Prune/refresh the retained cache and project legacy indices/items in a
+    // single pass over selectedKeys (parity with the pre-extraction loop count).
+    const projection = this._selectedRecordCache.reconcileAndProject(selectedKeys, this._itemRegistry);
+    this._state.selectedIndices = projection.selectedIndices;
+    this._state.selectedItems = projection.selectedItems;
   }
 
   private _projectedSelectedKeysSnapshot(): Set<SelectKey> {
-    return new Set([...this._state.selectedIndices]
-      .map((index) => this._itemRegistry.indexToKey.get(index))
-      .filter((key): key is SelectKey => key !== undefined));
+    return projectedSelectedKeysSnapshotFn(this._state.selectedIndices, this._itemRegistry);
   }
 
   private _assertSelectionProjection(context: string): void {
     if (!this._isPhase2DevRuntime()) return;
-    const legacyKeys = this._projectedSelectedKeysSnapshot();
-    const engineKeys = this._engine.state.selectedKeys;
-    if (
-      this._state.selectedItems.size !== this._state.selectedIndices.size
-      || [...this._state.selectedIndices].some((index) => !this._state.selectedItems.has(index))
-      || [...engineKeys].some((key) => this._itemRegistry.keyToRecord.has(key) && !legacyKeys.has(key))
-      || [...legacyKeys].some((key) => !engineKeys.has(key))
-    ) {
-      throw new Error(`[Smilodon Phase2] Selection projection failed in ${context}: compatibility=${JSON.stringify([...legacyKeys])}, engine=${JSON.stringify([...engineKeys])}`);
-    }
+    assertSelectionProjectionFn(
+      { selectedIndices: this._state.selectedIndices, selectedItems: this._state.selectedItems },
+      this._engine.state.selectedKeys,
+      this._itemRegistry,
+      context,
+    );
   }
 
   private _projectedActiveKeySnapshot(): SelectKey | null {
-    return this._state.activeIndex < 0
-      ? null
-      : this._itemRegistry.indexToKey.get(this._state.activeIndex) ?? null;
+    return projectedActiveKeySnapshotFn(this._state.activeIndex, this._itemRegistry);
   }
 
   private _syncLegacyActiveFromEngine(): void {
-    const activeKey = this._engine.state.activeKey;
-    this._state.activeIndex = activeKey === null
-      ? -1
-      : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
+    this._state.activeIndex = projectActive(this._engine.state.activeKey, this._itemRegistry).activeIndex;
     this._syncLegacyActiveAria();
   }
 
   private _assertActiveProjection(context: string): void {
     if (!this._isPhase2DevRuntime()) return;
-    const legacyKey = this._projectedActiveKeySnapshot();
-    const engineKey = this._engine.state.activeKey;
-    if (legacyKey !== engineKey && !Object.is(legacyKey, engineKey)) {
-      throw new Error(`[Smilodon Phase2] Active projection failed in ${context}: compatibility=${String(legacyKey)}, engine=${String(engineKey)}`);
-    }
+    assertActiveProjectionFn(
+      { activeIndex: this._state.activeIndex },
+      this._engine.state.activeKey,
+      this._itemRegistry,
+      context,
+    );
   }
 
   private _dispatchActiveKey(key: SelectKey | null, reason: ActiveReason, context: string): void {
@@ -1532,18 +1355,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   private _requestSelectionReplacement(entries: readonly LegacySelectedEntry[], reason: SelectionReason, context: string): void {
     for (const entry of entries) {
-      const record = this._itemRegistry.keyToRecord.get(entry.key) ?? this._selectedRecordsByKey.get(entry.key);
-      this._selectedRecordsByKey.set(entry.key, record ?? {
-        key: entry.key,
-        item: entry.item,
-        index: entry.index,
-        label: this._getItemLabel(entry.item),
-        value: this._getItemValue(entry.item),
-        disabled: Boolean((entry.item as { disabled?: boolean } | null)?.disabled),
-        groupKey: (entry.item as { group?: unknown } | null)?.group == null
-          ? null
-          : String((entry.item as { group?: unknown }).group),
-      });
+      const record = this._itemRegistry.keyToRecord.get(entry.key)
+        ?? this._selectedRecordCache.resolve(entry.key, this._itemRegistry)
+        ?? buildRetainedRecord(entry, this._getItemLabel(entry.item), this._getItemValue(entry.item));
+      this._selectedRecordCache.retain(entry.key, record);
     }
     this._dispatchSelection({ type: 'REPLACE_SELECTION_REQUEST', keys: entries.map(({ key }) => key), reason }, context);
   }
@@ -1785,28 +1600,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._managedLoaderClasses = classNames;
   }
 
-  private _resolveDropdownPlacement(): 'bottom' | 'top' {
-    const placementMode = this._config.dropdownPlacement?.mode ?? 'bottom';
-    if (placementMode === 'bottom' || placementMode === 'top') {
-      return placementMode;
-    }
-
-    const hostRect = this._container.getBoundingClientRect();
-    const availableBelow = window.innerHeight - hostRect.bottom;
-    const computedDropdown = window.getComputedStyle(this._dropdown);
-    const maxHeight = Number.parseFloat(computedDropdown.maxHeight || '0');
-    const desiredHeight = Number.isFinite(maxHeight) && maxHeight > 0
-      ? Math.min(this._dropdown.scrollHeight, maxHeight)
-      : this._dropdown.scrollHeight;
-
-    return availableBelow >= desiredHeight ? 'bottom' : 'top';
-  }
-
   private _syncDropdownPlacement(): void {
-    if (!this._dropdown) return;
-
-    this._resolvedDropdownPlacement = this._resolveDropdownPlacement();
-    this._dropdown.setAttribute('data-placement', this._resolvedDropdownPlacement);
+    // R10C: placement resolution + data-placement reflection owned by the
+    // PopupGeometryCoordinator.
+    this._popupGeometry.syncPlacement();
   }
 
   private _syncDirectionConfig(): void {
@@ -1998,126 +1795,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._inputContainer.classList.remove('is-dragging-scroll');
   }
 
-  private _createInput(): HTMLInputElement {
-    const input = document.createElement('input');
-    input.setAttribute('part', 'input');
-    input.type = 'text';
-    input.className = 'select-input';
-    input.id = `${this._uniqueId}-input`;
-    input.placeholder = this._config.placeholder || 'Select an option...';
-    input.disabled = !this._config.enabled;
-    input.readOnly = !this._config.searchable;
 
-    // Apply a direct inline reset so the input is only the writable text layer,
-    // while the `.input-container` remains the sole visible control shell.
-    input.style.all = 'unset';
-    input.style.display = 'block';
-    input.style.flex = '1 1 auto';
-    input.style.width = '100%';
-    input.style.maxWidth = '100%';
-    input.style.minWidth = '0';
-    input.style.minInlineSize = '0';
-    input.style.minHeight = '0';
-    input.style.padding = '0';
-    input.style.margin = '0';
-    input.style.border = '0';
-    input.style.background = 'transparent';
-    input.style.boxSizing = 'border-box';
-    input.style.outline = 'none';
-    input.style.font = 'inherit';
-    input.style.fontFamily = 'inherit';
-    input.style.lineHeight = 'inherit';
-    input.style.color = 'inherit';
-    input.style.alignSelf = 'center';
-    input.style.appearance = 'none';
-    input.style.webkitAppearance = 'none';
-    input.style.boxShadow = 'none';
-    input.style.borderRadius = '0';
-    input.style.overflow = 'hidden';
-    input.style.textOverflow = 'ellipsis';
-    input.style.whiteSpace = 'nowrap';
-    input.style.cursor = this._config.searchable ? 'text' : 'default';
-    
-    // Update readonly when input is focused if searchable
-    input.addEventListener('focus', () => {
-      if (this._config.searchable) {
-        input.readOnly = false;
-      }
-    });
-    
-    if (this._config.styles.classNames?.input) {
-      input.className += ' ' + this._config.styles.classNames.input;
-    }
-    
-    if (this._config.styles.input) {
-      const inputStyles = { ...this._config.styles.input } as Partial<CSSStyleDeclaration> & Record<string, unknown>;
 
-      // Route shell-like styling to .input-container so the control appears as
-      // a single styled input instead of two visually separate layers.
-      delete inputStyles.background;
-      delete inputStyles.backgroundColor;
-      delete inputStyles.border;
-      delete inputStyles.borderColor;
-      delete inputStyles.borderStyle;
-      delete inputStyles.borderWidth;
-      delete inputStyles.borderRadius;
-      delete inputStyles.boxShadow;
-      delete inputStyles.padding;
-      delete inputStyles.height;
-      delete inputStyles.minHeight;
-      delete inputStyles.maxHeight;
 
-      Object.assign(input.style, inputStyles);
-    }
-    
-    input.setAttribute('aria-haspopup', 'listbox');
-    
-    return input;
-  }
-
-  private _createSelectedLabelTooltip(): HTMLDivElement {
-    const tooltip = document.createElement('div');
-    tooltip.id = `${this._uniqueId}-selected-label-tooltip`;
-    tooltip.className = 'selected-label-tooltip';
-    tooltip.setAttribute('role', 'tooltip');
-    tooltip.hidden = true;
-    return tooltip;
-  }
-
-  private _createSelectedLabelTooltipTextMeasure(): HTMLSpanElement {
-    const measure = document.createElement('span');
-    measure.setAttribute('aria-hidden', 'true');
-    measure.dataset.selectInternal = 'tooltip-measure';
-    measure.style.cssText = [
-      'all: initial',
-      'position: fixed',
-      'left: -100000px',
-      'top: 0',
-      'display: inline-block',
-      'width: max-content',
-      'height: auto',
-      'padding: 0',
-      'margin: 0',
-      'border: 0',
-      'white-space: pre',
-      'visibility: hidden',
-      'pointer-events: none',
-    ].join(';');
-    return measure;
-  }
-
-  private _createDropdown(): HTMLElement {
-    const dropdown = document.createElement('div');
-    dropdown.className = 'select-dropdown';
-    dropdown.setAttribute('part', 'listbox');
-    dropdown.style.display = 'none';
-    
-    if (this._config.styles.classNames?.dropdown) {
-      dropdown.className += ' ' + this._config.styles.classNames.dropdown;
-    }
-    
-    return dropdown;
-  }
 
   private _syncDropdownConfigInlineStyles(): void {
     if (!this._dropdown) return;
@@ -2251,50 +1931,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
   }
 
-  private _createOptionsContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = `options-container ${EnhancedSelect._MIRRORED_STYLES_SCOPE_CLASS}`;
-    return container;
-  }
 
-  private _createLiveRegion(): HTMLElement {
-    const liveRegion = document.createElement('div');
-    liveRegion.setAttribute('role', 'status');
-    liveRegion.setAttribute('aria-live', 'polite');
-    liveRegion.setAttribute('aria-atomic', 'true');
-    liveRegion.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0;';
-    return liveRegion;
-  }
 
-  private _createErrorDescription(): HTMLElement {
-    const description = document.createElement('div');
-    description.id = `${this._uniqueId}-error`;
-    description.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0;';
-    return description;
-  }
 
-  private _createArrowContainer(): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'dropdown-arrow-container';
-    container.innerHTML = `
-      <slot name="arrow">
-        <svg class="dropdown-arrow" part="arrow" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </slot>
-    `;
-    const slot = container.querySelector<HTMLSlotElement>('slot[name="arrow"]');
-    slot?.addEventListener('slotchange', () => {
-      // Do not flatten: flattening can expose the built-in SVG fallback
-      // as an assigned element after the last custom arrow is removed.
-      if (slot.assignedElements().length > 0) {
-        this.setAttribute('data-custom-arrow', 'true');
-      } else {
-        this.removeAttribute('data-custom-arrow');
-      }
-    });
-    return container;
-  }
 
   private _syncArrowContainerFlowState(): void {
     if (!this._arrowContainer) return;
@@ -2332,64 +1971,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._arrowPositionAncestorObserver = observer;
   }
 
-  private _createClearControl(): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'clear-control-button';
-    button.setAttribute('part', 'clear-button');
-
-    const icon = document.createElement('span');
-    icon.className = 'clear-control-icon';
-    icon.setAttribute('part', 'clear-icon');
-    
-    // Use config icon if provided, otherwise default SVG
-    if (this._config.clearControl.icon) {
-      icon.textContent = this._config.clearControl.icon;
-    } else {
-      icon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4L4 12M4 4L12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    }
-
-    button.setAttribute('aria-label', this._config.clearControl.ariaLabel || 'Clear selection and search');
-    button.appendChild(icon);
-
-    this._clearControlIcon = icon;
-    return button;
-  }
 
   private _assembleDOM(): void {
-    this._inputContent.appendChild(this._input);
-    this._inputContainer.appendChild(this._inputContent);
-
-    if (this._clearControl) {
-      this._inputContainer.appendChild(this._clearControl);
-    }
-    
-    if (this._arrowContainer) {
-      this._inputContainer.appendChild(this._arrowContainer);
-    }
-    
-    this._container.appendChild(this._inputContainer);
-    
-    this._dropdown.appendChild(this._optionsContainer);
-    
-    this._container.appendChild(this._dropdown);
-    
-    this._shadow.appendChild(this._container);
-    
-    if (this._liveRegion) {
-      this._shadow.appendChild(this._liveRegion);
-    }
-    if (this._errorDescription) {
-      this._shadow.appendChild(this._errorDescription);
-    }
-    this._shadow.appendChild(this._selectedLabelTooltip);
-    this._shadow.appendChild(this._selectedLabelTooltipTextMeasure);
-    
-    
-    // Set ARIA relationships
-    const listboxId = `${this._uniqueId}-listbox`;
-    this._dropdown.id = listboxId;
-    this._input.setAttribute('aria-owns', listboxId);
+    // W1-R10A: fixed assembly order + listbox/aria-owns wiring is owned by the
+    // structure module; the behavioural post-assembly sync stays here.
+    assembleStructure(this._shadow, this._structure, this._uniqueId);
 
     this._syncInputContainerMode();
     this._syncClearControlState();
@@ -2397,1549 +1983,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   private _initializeStyles(): void {
     const style = document.createElement('style');
-    style.textContent = `
-      /* ═══════════════════════════════════════════════════════════════════════════
-         ELEGANT SELECT COMPONENT — Refined Design System
-         Formal aesthetics with sophisticated microinteractions
-       ═══════════════════════════════════════════════════════════════════════════ */
-
-      @layer smilodon-input-content-fallback {
-        .input-container.input-container--multi:not([data-multi-scroll-mode="horizontal"]) .input-content {
-          padding-inline-end: var(--select-multi-input-end-gap, 12px);
-        }
-      }
-      
-      :host {
-        --select-primary: #1a1a2e;
-        --select-primary-light: #16213e;
-        --select-accent: #0f3460;
-        --select-accent-hover: #e94560;
-        --select-surface: #ffffff;
-        --select-surface-elevated: rgba(0, 0, 0, 0.04);
-        --select-border: #e1e5eb;
-        --select-border-focus: #0f3460;
-        --select-text: #1a1a2e;
-        --select-text-muted: #6b7280;
-        --select-text-placeholder: #9ca3af;
-        --select-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
-        --select-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-        --select-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
-        --select-shadow-focus: 0 0 0 3px rgba(15, 52, 96, 0.12);
-        --select-radius-sm: 6px;
-        --select-radius-md: 10px;
-        --select-radius-lg: 14px;
-        --select-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-        --select-transition-smooth: 250ms cubic-bezier(0.4, 0, 0.2, 1);
-        --select-transition-bounce: 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
-        --select-badge-animation: badgeEnter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-        --select-badge-exit-from-opacity: 1;
-        --select-badge-exit-from-transform: scale(1) translateY(0);
-        --select-badge-exit-to-opacity: 0;
-        --select-badge-exit-to-transform: scale(0.8) translateY(-4px);
-        --select-badge-enter-from-opacity: 0;
-        --select-badge-enter-from-transform: scale(0.8) translateY(-4px);
-        --select-badge-enter-to-opacity: 1;
-        --select-badge-enter-to-transform: scale(1) translateY(0);
-        --select-badge-active-transform: scale(0.98);
-        --select-badge-hover-transform: scale(1.02);
-        --select-badge-letter-spacing: 0.01em;
-        --select-badge-hover-shadow: var(--select-shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-        --select-badge-remove-icon-size: 10px;
-        --select-badge-remove-icon-color: currentColor;
-        --select-badge-remove-icon-font-size: inherit;
-        --select-badge-remove-icon-line-height: 1;
-        --select-badge-remove-icon-transform: none;
-        --select-badge-remove-icon-opacity: 1;
-        --select-badge-remove-focus-outline: 2px solid rgba(255, 255, 255, 0.5);
-        --select-badge-remove-focus-offset: 1px;
-        --select-badge-remove-hover-transform: scale(1.15) rotate(90deg);
-        --select-badge-remove-active-transform: scale(0.95) rotate(90deg);
-        --select-input-hover-border: var(--select-border-focus);
-        --select-input-hover-shadow: var(--select-shadow-sm), 0 0 0 1px rgba(15, 52, 96, 0.05);
-        --select-input-font-weight: 450;
-        --select-input-letter-spacing: 0.01em;
-        --select-input-disabled-opacity: 0.6;
-        --select-input-overflow-x: hidden;
-        --select-input-align-items: center;
-        --select-input-align-content: center;
-        --select-input-align-self: center;
-        --select-multi-input-max-height: 160px;
-        --select-multi-input-overflow-x: hidden;
-        --select-multi-input-overflow-y: auto;
-        --select-multi-input-flex-wrap: wrap;
-        --select-multi-input-align-content: flex-start;
-        --select-multi-input-horizontal-height: var(--select-input-min-height, 48px);
-        --select-multi-input-horizontal-input-flex: 0 0 var(--select-multi-input-min-width, 96px);
-        --select-multi-input-horizontal-cursor: grab;
-        --select-multi-input-horizontal-active-cursor: grabbing;
-        --select-multi-input-end-gap: 12px;
-        --select-multi-separator-inset-block: 10px;
-        --select-multi-separator-height: auto;
-        --select-multi-action-surface-bg: var(--select-input-bg, var(--select-surface));
-        --select-multi-action-divider: 1px solid var(--select-border);
-        --select-separator-width: 1px;
-        --select-separator-inset-block: 10px;
-        --select-separator-height: auto;
-        --select-separator-display: block;
-        --select-separator-opacity: 0.6;
-        --select-separator-active-opacity: 1;
-        --select-separator-position: var(--select-arrow-width, 42px);
-        --select-separator-position-with-clear: calc(var(--select-arrow-right-with-clear, 34px) + var(--select-arrow-width, 42px));
-        --select-separator-dark-bg: linear-gradient(
-          to bottom,
-          transparent 0%,
-          var(--select-border) 20%,
-          var(--select-border) 80%,
-          transparent 100%
-        );
-        --select-arrow-open-transform: rotate(180deg);
-        --select-clear-button-hover-transform: translateY(-50%) scale(1.1);
-        --select-clear-button-active-transform: translateY(-50%) scale(0.95);
-        --select-clear-button-focus-offset: 2px;
-        --select-clear-icon-size: 14px;
-        --select-dropdown-top: calc(100% + 6px);
-        --select-dropdown-bottom: calc(100% + 6px);
-        --select-dropdown-animation: dropdownEnter 200ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-        --select-dropdown-exit-animation: dropdownExit 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
-        --select-dropdown-exit-from-opacity: 1;
-        --select-dropdown-exit-from-transform: translateY(0) scale(1);
-        --select-dropdown-exit-to-opacity: 0;
-        --select-dropdown-exit-to-transform: translateY(-8px) scale(0.98);
-        --select-dropdown-top-exit-to-transform: translateY(8px) scale(0.98);
-        --select-dropdown-enter-from-opacity: 0;
-        --select-dropdown-enter-from-transform: translateY(-8px) scale(0.98);
-        --select-dropdown-enter-to-opacity: 1;
-        --select-dropdown-enter-to-transform: translateY(0) scale(1);
-        --select-dropdown-top-transform-origin: bottom center;
-        --select-dropdown-top-enter-from-transform: translateY(8px) scale(0.98);
-        --select-dropdown-padding: 6px;
-        --select-dropdown-scroll-behavior: smooth;
-        --select-dropdown-transform-origin: top center;
-        --select-scrollbar-width: 6px;
-        --select-scrollbar-thumb-radius: 3px;
-        --select-option-hover-enabled: 1;
-        --select-option-hover-transform: none;
-        --select-option-font-weight: 450;
-        --select-option-margin: 2px 0;
-        --select-input-font-size: inherit;
-        --select-input-font-weight: 400;
-        --select-multi-container-padding: 6px;
-        --select-input-font-size: inherit;
-        --select-input-font-weight: 400;
-        --select-multi-container-padding: 6px;
-        --select-option-disabled-opacity: 0.5;
-        --select-option-disabled-cursor: not-allowed;
-        --select-option-active-outline: none;
-        --select-option-active-outline-offset: -2px;
-        --select-option-selected-active-bg: var(--select-option-selected-hover-bg, var(--select-option-selected-bg, linear-gradient(135deg, rgba(15, 52, 96, 0.12) 0%, rgba(15, 52, 96, 0.06) 100%)));
-        --select-option-selected-active-color: var(--select-option-selected-hover-color, var(--select-option-selected-color, var(--select-accent)));
-        --select-option-selected-active-border: var(--select-option-selected-hover-border, var(--select-option-selected-border, var(--select-option-border, none)));
-        --select-option-selected-active-shadow: var(--select-option-active-shadow, none);
-        --select-option-selected-active-transform: var(--select-option-active-transform, none);
-        --select-option-selected-active-outline: none;
-        --select-option-selected-active-outline-offset: -2px;
-        --select-option-selected-indicator-display: block;
-        --select-option-selected-indicator-width: 3px;
-        --select-option-selected-indicator-height: 60%;
-        --select-option-selected-indicator-bg: var(--select-accent);
-        --select-option-selected-indicator-radius: 0 2px 2px 0;
-        --select-option-selected-indicator-left: 0;
-        --select-option-selected-indicator-top: 50%;
-        --select-option-selected-indicator-transform: translateY(-50%);
-        --select-option-selected-indicator-animation: selectedIndicator 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-        --select-option-selected-indicator-from-height: 0;
-        --select-option-selected-indicator-to-height: 60%;
-        --select-option-selected-indicator-from-opacity: 0;
-        --select-option-selected-indicator-to-opacity: 1;
-        --select-option-pressed-transform: none;
-        --select-option-selected-pressed-transform: none;
-        --select-button-hover-transform: translateY(-1px);
-        --select-button-active-transform: translateY(0) scale(0.98);
-        --select-button-font-weight: 550;
-        --select-button-letter-spacing: 0.02em;
-        --select-spinner-animation: spin 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-        --select-searching-spinner-active-color: var(--select-accent);
-        --select-badge-remove-margin-left: 2px;
-        --select-badge-remove-radius: 50%;
-        --select-badge-remove-font-weight: 600;
-        --select-empty-gap: 8px;
-        --select-searching-gap: 8px;
-        --select-searching-spinner-size: 24px;
-        --select-searching-spinner-border: 2px solid var(--select-border);
-        --select-searching-spinner-animation: var(--select-spinner-animation);
-        --select-group-header-separator-margin-top: 0;
-        --select-group-header-separator-padding-top: 0;
-        --select-group-header-separator-border-top: none;
-        --select-reduced-motion-duration: 0.01ms;
-        --select-reduced-motion-iteration-count: 1;
-        --select-high-contrast-indicator-width: 4px;
-        --select-high-contrast-focus-outline-width: 3px;
-        --select-high-contrast-focus-outline-color: Highlight;
-        --select-touch-target-min-height: 44px;
-        --select-badge-dark-bg: linear-gradient(135deg, var(--select-accent) 0%, #4f46e5 100%);
-        --select-host-z-index: auto;
-        --select-host-open-z-index: var(--select-dropdown-z-index, 1000);
-        --select-ancestor-open-z-index: var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000));
-        
-        display: block;
-        position: relative;
-        z-index: var(--select-host-z-index, auto);
-        width: var(--select-width, 100%);
-        height: var(--select-height, auto);
-        font-family: var(--select-font-family, inherit);
-        font-size: var(--select-font-size, inherit);
-        line-height: var(--select-line-height, inherit);
-        color: var(--select-color, inherit);
-      }
-
-      :host([data-open="true"]) {
-        z-index: var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000));
-      }
-
-      :host([dir="ltr"]) {
-        direction: ltr;
-      }
-
-      :host([dir="rtl"]) {
-        direction: rtl;
-      }
-
-      /* ─────────────────────────────────────────────────────────────────────────
-         Selection Badges — Refined pill design with elegant interactions
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      .selection-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--select-badge-gap, 6px);
-        flex: 0 1 auto;
-        width: var(--select-badge-width, auto);
-        min-width: var(--select-badge-min-width, 0);
-        height: var(--select-badge-height, auto);
-        min-height: var(--select-badge-min-height, 26px);
-        padding: var(--select-badge-padding, 4px 10px 4px 12px);
-        margin: var(--select-badge-margin, 3px);
-        background: var(--select-badge-bg, linear-gradient(135deg, var(--select-accent) 0%, var(--select-primary-light) 100%));
-        color: var(--select-badge-color, #ffffff);
-        border: var(--select-badge-border, none);
-        border-radius: var(--select-badge-border-radius, 999px);
-        box-shadow: var(--select-badge-shadow, var(--select-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.1));
-        box-sizing: border-box;
-        font-size: var(--select-badge-font-size, 0.8667em);
-        font-weight: var(--select-badge-font-weight, 500);
-        line-height: var(--select-badge-line-height, 1.2);
-        letter-spacing: var(--select-badge-letter-spacing);
-        max-width: var(--select-badge-max-width, 100%);
-        overflow: hidden;
-        transform: scale(1);
-        transition: 
-          transform var(--select-transition-bounce),
-          box-shadow var(--select-transition-fast),
-          background var(--select-transition-fast);
-        animation: var(--select-badge-enter-animation, var(--select-badge-animation));
-      }
-
-      .selection-badge[data-motion="exiting"] {
-        animation: var(--select-badge-exit-animation, none);
-        pointer-events: none;
-        transition: none;
-      }
-      
-      @keyframes badgeEnter {
-        0% {
-          opacity: var(--select-badge-enter-from-opacity);
-          transform: var(--select-badge-enter-from-transform);
-        }
-        100% {
-          opacity: var(--select-badge-enter-to-opacity);
-          transform: var(--select-badge-enter-to-transform);
-        }
-      }
-
-      @keyframes badgeExit {
-        0% {
-          opacity: var(--select-badge-exit-from-opacity, 1);
-          transform: var(--select-badge-exit-from-transform, scale(1) translateY(0));
-        }
-        100% {
-          opacity: var(--select-badge-exit-to-opacity, 0);
-          transform: var(--select-badge-exit-to-transform, scale(0.8) translateY(-4px));
-        }
-      }
-      
-      .selection-badge:hover {
-        background: var(--select-badge-hover-bg, var(--select-badge-bg, linear-gradient(135deg, var(--select-accent) 0%, var(--select-primary-light) 100%)));
-        color: var(--select-badge-hover-color, var(--select-badge-color, #ffffff));
-        border: var(--select-badge-hover-border, var(--select-badge-border, none));
-        box-shadow: var(--select-badge-hover-shadow);
-        transform: var(--select-badge-hover-transform);
-      }
-
-      .selection-badge:active {
-        background: var(--select-badge-active-bg, var(--select-badge-hover-bg, var(--select-badge-bg, linear-gradient(135deg, var(--select-accent) 0%, var(--select-primary-light) 100%))));
-        color: var(--select-badge-active-color, var(--select-badge-hover-color, var(--select-badge-color, #ffffff)));
-        border: var(--select-badge-active-border, var(--select-badge-hover-border, var(--select-badge-border, none)));
-        box-shadow: var(--select-badge-active-shadow, var(--select-badge-hover-shadow));
-        transform: var(--select-badge-active-transform);
-      }
-
-      .selection-badge-label {
-        display: block;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--select-badge-label-color, inherit);
-        font-size: var(--select-badge-label-font-size, inherit);
-        font-weight: var(--select-badge-label-font-weight, inherit);
-        line-height: var(--select-badge-label-line-height, var(--select-badge-line-height, 1.2));
-        letter-spacing: var(--select-badge-label-letter-spacing, inherit);
-        text-align: var(--select-badge-label-text-align, start);
-      }
-
-      .badge-remove {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: var(--select-badge-remove-size, 18px);
-        height: var(--select-badge-remove-size, 18px);
-        min-width: var(--select-badge-remove-min-width, var(--select-badge-remove-size, 18px));
-        min-height: var(--select-badge-remove-min-height, var(--select-badge-remove-size, 18px));
-        padding: 0;
-        margin-left: var(--select-badge-remove-margin-left);
-        background: var(--select-badge-remove-bg, rgba(255, 255, 255, 0.2));
-        border: var(--select-badge-remove-border, none);
-        border-radius: var(--select-badge-remove-radius);
-        color: var(--select-badge-remove-color, #ffffff);
-        font-size: var(--select-badge-remove-font-size, 0.7333em);
-        font-weight: var(--select-badge-remove-font-weight);
-        line-height: 1;
-        cursor: pointer;
-        flex: 0 0 auto;
-        transition: 
-          background var(--select-transition-fast),
-          color var(--select-transition-fast),
-          border-color var(--select-transition-fast),
-          box-shadow var(--select-transition-fast),
-          transform var(--select-transition-bounce);
-      }
-
-      .badge-remove-icon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: var(--select-badge-remove-icon-size, 10px);
-        height: var(--select-badge-remove-icon-size, 10px);
-        color: var(--select-badge-remove-icon-color, currentColor);
-        font-size: var(--select-badge-remove-icon-font-size, inherit);
-        line-height: var(--select-badge-remove-icon-line-height, 1);
-        transform: var(--select-badge-remove-icon-transform, none);
-        opacity: var(--select-badge-remove-icon-opacity, 1);
-        pointer-events: none;
-      }
-
-      .badge-remove-icon > [data-smilodon-fallback-icon],
-      .badge-remove-icon > [data-smilodon-react-icon-root] {
-        display: contents;
-      }
-
-      .badge-remove-icon[data-smilodon-icon-owner="react"] > [data-smilodon-fallback-icon] {
-        display: none;
-      }
-
-      .badge-remove-icon svg {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      
-      .badge-remove:hover {
-        background: var(--select-badge-remove-hover-bg, rgba(233, 69, 96, 0.9));
-        color: var(--select-badge-remove-hover-color, var(--select-badge-remove-color, #ffffff));
-        border: var(--select-badge-remove-hover-border, var(--select-badge-remove-border, none));
-        box-shadow: var(--select-badge-remove-hover-shadow, none);
-        transform: var(--select-badge-remove-hover-transform);
-      }
-
-      .badge-remove:focus-visible {
-        outline: var(--select-badge-remove-focus-outline);
-        outline-offset: var(--select-badge-remove-focus-offset);
-      }
-      
-      .badge-remove:active {
-        background: var(--select-badge-remove-active-bg, var(--select-badge-remove-hover-bg, rgba(233, 69, 96, 0.9)));
-        color: var(--select-badge-remove-active-color, var(--select-badge-remove-hover-color, var(--select-badge-remove-color, #ffffff)));
-        border: var(--select-badge-remove-active-border, var(--select-badge-remove-hover-border, var(--select-badge-remove-border, none)));
-        box-shadow: var(--select-badge-remove-active-shadow, var(--select-badge-remove-hover-shadow, none));
-        transform: var(--select-badge-remove-active-transform);
-      }
-
-      :host([dir="rtl"]) .badge-remove {
-        margin-left: 0;
-        margin-right: var(--select-badge-remove-margin-left);
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Input Container — Sophisticated control shell
-       ───────────��───────────────────────────────────────────────────────────── */
-      
-      .select-container {
-        position: relative;
-        width: 100%;
-      }
-
-      .selected-label-tooltip {
-        position: fixed;
-        z-index: 2147483000;
-        box-sizing: border-box;
-        width: max-content;
-        max-width: min(24rem, calc(100vw - 16px));
-        padding: 8px 10px;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 6px;
-        background: #18202e;
-        color: #fff;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
-        font: 500 13px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        pointer-events: auto;
-        direction: inherit;
-      }
-
-      .selected-label-tooltip[hidden] {
-        display: none;
-      }
-      
-      .input-container {
-        position: relative;
-        width: 100%;
-        display: flex;
-        align-items: var(--select-input-align-items, center);
-        flex-wrap: nowrap;
-        justify-content: var(--select-input-justify-content, flex-start);
-        gap: var(--select-input-gap, 6px);
-        padding: var(--select-input-padding, 10px 52px 10px 14px);
-        height: var(--select-input-height, auto);
-        min-height: var(--select-input-min-height, 48px);
-        max-height: var(--select-input-max-height, 160px);
-        overflow: hidden;
-        padding: var(--select-multi-container-padding, 6px);
-        align-content: var(--select-input-align-content, center);
-        text-align: var(--select-input-text-align, start);
-        background: var(--select-input-bg, var(--select-surface));
-        font-size: var(--select-input-font-size, inherit);
-        font-weight: var(--select-input-font-weight, 400);
-        font-weight: var(--select-input-font-weight, 400);
-        border: var(--select-input-border, 1.5px solid var(--select-border));
-        border-radius: var(--select-input-border-radius, var(--select-radius-md));
-        box-shadow: var(--select-shadow-sm);
-        box-sizing: border-box;
-        transition: 
-          border-color var(--select-transition-fast),
-          box-shadow var(--select-transition-smooth),
-          transform var(--select-transition-fast);
-      }
-
-      .input-content {
-        position: relative;
-        display: flex;
-        flex: 1 1 auto;
-        width: 100%;
-        min-width: 0;
-        min-height: 0;
-        align-self: stretch;
-        align-items: var(--select-input-align-items, center);
-        align-content: var(--select-input-align-content, center);
-        justify-content: var(--select-input-justify-content, flex-start);
-        flex-wrap: nowrap;
-        gap: var(--select-input-gap, 6px);
-        overflow-x: var(--select-input-overflow-x, hidden);
-        overflow-y: var(--select-input-overflow-y, hidden);
-        scrollbar-width: thin;
-        box-sizing: border-box;
-        padding: var(--select-input-content-padding, revert-layer);
-      }
-      
-      .input-container:hover {
-        border-color: var(--select-input-hover-border);
-        box-shadow: var(--select-input-hover-shadow);
-      }
-
-      .input-container.input-container--single {
-        flex-wrap: nowrap;
-        align-content: center;
-      }
-
-      .input-container.input-container--multi {
-        max-height: var(--select-multi-input-max-height, var(--select-multi-input-max-height-config, var(--select-input-max-height, 160px)));
-        --select-multi-action-area-width: var(--select-arrow-width, 42px);
-      }
-
-      .input-container.input-container--multi .input-content {
-        flex: 1 1 calc(100% - var(--select-multi-action-area-width, var(--select-arrow-width, 42px)));
-        width: calc(100% - var(--select-multi-action-area-width, var(--select-arrow-width, 42px)));
-        max-width: calc(100% - var(--select-multi-action-area-width, var(--select-arrow-width, 42px)));
-        flex-wrap: var(--select-multi-input-flex-wrap, var(--select-multi-input-flex-wrap-config, wrap));
-        align-content: var(--select-multi-input-align-content, var(--select-multi-input-align-content-config, flex-start));
-        overflow-x: var(--select-multi-input-overflow-x, var(--select-multi-input-overflow-x-config, hidden));
-        overflow-y: var(--select-multi-input-overflow-y, var(--select-multi-input-overflow-y-config, auto));
-      }
-
-      .input-container.input-container--multi .input-content .selection-badge {
-        flex: 0 0 auto;
-      }
-
-      .input-container.input-container--multi.has-clear-control .input-content {
-        --select-multi-action-area-width: calc(var(--select-arrow-right-with-clear, 34px) + var(--select-arrow-width, 42px));
-      }
-
-      .input-container.input-container--multi::after {
-        top: var(--select-multi-separator-inset-block, var(--select-separator-inset-block, 10px));
-        bottom: var(--select-multi-separator-inset-block, var(--select-separator-inset-block, 10px));
-        height: var(--select-multi-separator-height, auto);
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] {
-        align-items: stretch;
-        height: var(--select-multi-input-horizontal-height, var(--select-input-min-height, 48px));
-        min-height: var(--select-multi-input-horizontal-height, var(--select-input-min-height, 48px));
-        max-height: var(--select-multi-input-horizontal-height, var(--select-input-min-height, 48px));
-        overflow: hidden;
-      }
-
-      /* A fixed-height chip row cannot fit its badges if the RTL shell keeps
-         the 10px block padding intended for the ordinary input. Keep arrow /
-         clear-control inline reservations, but give horizontal badges the
-         available block size in both directions. The dedicated token allows
-         consumers to opt back into explicit block padding. */
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"],
-      :host([dir="rtl"]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"],
-      :host([dir="rtl"]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"].has-clear-control {
-        padding-block: var(--select-multi-input-horizontal-padding-block, 0px);
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content {
-        flex: 1 1 100%;
-        width: 100%;
-        max-width: 100%;
-        min-height: 0;
-        height: 100%;
-        cursor: var(--select-multi-input-horizontal-cursor, grab);
-        align-items: center;
-        align-content: center;
-        flex-wrap: nowrap;
-        overflow-y: hidden;
-        overscroll-behavior-x: contain;
-        overscroll-behavior-y: none;
-        padding: var(--select-input-content-padding, 0);
-        scroll-padding-inline-end: var(--select-multi-action-area-width, var(--select-arrow-width, 42px));
-      }
-
-      :host([data-smilodon-arrow-in-flow]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content {
-        flex: 1 1 auto;
-        width: auto;
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"].has-clear-control .input-content {
-        --select-multi-action-area-width: calc(var(--select-arrow-right-with-clear, 34px) + var(--select-arrow-width, 42px));
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"]::after {
-        display: none;
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"].is-dragging-scroll .input-content {
-        cursor: var(--select-multi-input-horizontal-active-cursor, grabbing);
-        user-select: none;
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .selection-badge {
-        flex: 0 0 auto;
-        margin-top: 0;
-        margin-bottom: 0;
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content > .select-input,
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content > input.select-input,
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .input-content > .select-input[type="text"] {
-        flex: var(--select-multi-input-horizontal-input-flex, 0 0 var(--select-multi-input-min-width, 96px));
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .dropdown-arrow-container {
-        background: var(--select-multi-action-surface-bg, var(--select-input-bg, var(--select-surface)));
-        border-left: var(--select-multi-action-divider, 1px solid var(--select-border));
-        z-index: 4;
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .dropdown-arrow-container.with-clear-control {
-        right: var(--select-arrow-right-with-clear, 34px);
-      }
-
-      :host([dir="rtl"]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .dropdown-arrow-container {
-        border-left: none;
-        border-right: var(--select-multi-action-divider, 1px solid var(--select-border));
-      }
-
-      :host([dir="rtl"]) .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .dropdown-arrow-container.with-clear-control {
-        right: auto;
-        left: var(--select-arrow-right-with-clear, 34px);
-      }
-
-      .input-container.input-container--multi[data-multi-scroll-mode="horizontal"] .clear-control-button {
-        background: var(--select-multi-action-surface-bg, var(--select-input-bg, var(--select-surface)));
-        z-index: 4;
-      }
-      
-      .input-container:focus-within {
-        border-color: var(--select-input-focus-border, var(--select-border-focus));
-        box-shadow: var(--select-shadow-focus), var(--select-shadow-sm);
-      }
-      
-      /* Elegant separator line before arrow */
-      .input-container::after {
-        content: '';
-        display: var(--select-separator-display, block);
-        position: absolute;
-        top: var(--select-separator-inset-block, 10px);
-        bottom: var(--select-separator-inset-block, 10px);
-        right: var(--select-separator-position, var(--select-arrow-width, 42px));
-        width: var(--select-separator-width, 1px);
-        height: var(--select-separator-height, auto);
-        background: var(--select-separator-bg, linear-gradient(
-          to bottom,
-          transparent 0%,
-          var(--select-border) 20%,
-          var(--select-border) 80%,
-          transparent 100%
-        ));
-        pointer-events: none;
-        z-index: 1;
-        opacity: var(--select-separator-opacity);
-        transition: opacity var(--select-transition-fast);
-      }
-      
-      .input-container:hover::after,
-      .input-container:focus-within::after {
-        opacity: var(--select-separator-active-opacity);
-      }
-
-      :host([dir="rtl"]) .input-container::after {
-        right: auto;
-        left: var(--select-separator-position, var(--select-arrow-width, 42px));
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Dropdown Arrow — Smooth rotation with refined styling
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      .dropdown-arrow-container {
-        position: var(--select-arrow-container-position, absolute);
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: var(--select-arrow-width, var(--select-arrow-size, 42px));
-        height: var(--select-arrow-height, var(--select-arrow-size, auto));
-        padding: var(--select-dropdown-arrow-container-padding, 0);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        border-radius: var(--select-arrow-border-radius, 0 var(--select-radius-md) var(--select-radius-md) 0);
-        z-index: 2;
-        transition: background-color var(--select-transition-fast);
-      }
-
-      .input-container.has-clear-control {
-        padding: var(--select-input-padding-with-clear, 10px 84px 10px 14px);
-      }
-
-      .input-container.has-clear-control::after {
-        right: var(--select-separator-position-with-clear, calc(var(--select-arrow-right-with-clear, 34px) + var(--select-arrow-width, 42px)));
-      }
-
-      .dropdown-arrow-container.with-clear-control {
-        right: var(--select-arrow-right-with-clear, 34px);
-      }
-
-      :host([dir="rtl"]) .dropdown-arrow-container {
-        right: auto;
-        left: 0;
-        border-radius: var(--select-arrow-border-radius-rtl, var(--select-radius-md) 0 0 var(--select-radius-md));
-      }
-
-      :host([dir="rtl"]) .input-container.has-clear-control::after {
-        right: auto;
-        left: var(--select-separator-position-with-clear, calc(var(--select-arrow-right-with-clear, 34px) + var(--select-arrow-width, 42px)));
-      }
-
-      :host([dir="rtl"]) .dropdown-arrow-container.with-clear-control {
-        right: auto;
-        left: var(--select-arrow-right-with-clear, 34px);
-      }
-
-      /* ─────────────────────────────────────────────────────────────────────────
-         Clear Control — Minimal and elegant dismiss button
-       ───────────────────────────────────────────────────────────────────────── */
-
-      .clear-control-button {
-        position: absolute;
-        top: 50%;
-        right: var(--select-clear-button-right, 8px);
-        transform: translateY(-50%);
-        width: var(--select-clear-button-size, 26px);
-        height: var(--select-clear-button-size, 26px);
-        border: var(--select-clear-button-border, none);
-        border-radius: var(--select-clear-button-radius, 50%);
-        background: var(--select-clear-button-bg, transparent);
-        color: var(--select-clear-button-color, var(--select-text-muted));
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        z-index: 3;
-        transition: 
-          background var(--select-transition-fast),
-          color var(--select-transition-fast),
-          transform var(--select-transition-bounce);
-      }
-
-      .clear-control-button:hover {
-        background: var(--select-clear-button-hover-bg, rgba(233, 69, 96, 0.1));
-        color: var(--select-clear-button-hover-color, var(--select-accent-hover));
-        transform: var(--select-clear-button-hover-transform);
-      }
-      
-      .clear-control-button:active {
-        transform: var(--select-clear-button-active-transform);
-      }
-
-      .clear-control-button:focus-visible {
-        outline: var(--select-clear-button-focus-outline, 2px solid var(--select-border-focus));
-        outline-offset: var(--select-clear-button-focus-offset);
-      }
-
-      .clear-control-button[hidden] {
-        display: none;
-      }
-
-      :host([dir="rtl"]) .clear-control-button {
-        right: auto;
-        left: var(--select-clear-button-right, 8px);
-      }
-
-      .clear-control-icon {
-        width: var(--select-clear-icon-size);
-        height: var(--select-clear-icon-size);
-        pointer-events: none;
-      }
-      
-      .clear-control-icon svg {
-        width: 100%;
-        height: 100%;
-      }
-      
-      .dropdown-arrow-container:hover {
-        background-color: var(--select-arrow-hover-bg, rgba(15, 52, 96, 0.05));
-      }
-
-      :host([data-custom-arrow="true"]) .dropdown-arrow-container:hover {
-        background-color: var(--select-arrow-hover-bg, transparent);
-      }
-      
-      .dropdown-arrow {
-        width: var(--select-arrow-width, var(--select-arrow-size, 16px));
-        height: var(--select-arrow-height, var(--select-arrow-size, 16px));
-        color: var(--select-arrow-color, var(--select-text-muted));
-        transition: 
-          transform var(--select-transition-smooth),
-          color var(--select-transition-fast);
-        transform-origin: center;
-      }
-      
-      .dropdown-arrow path {
-        stroke-width: var(--select-arrow-stroke-width, 1.5);
-      }
-      
-      .dropdown-arrow-container:hover .dropdown-arrow {
-        color: var(--select-arrow-hover, var(--select-arrow-hover-color, #667eea));
-      }
-      
-      .dropdown-arrow.open {
-        transform: var(--select-arrow-open-transform);
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Input Field — Clean text entry
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      .input-container > .select-input,
-      input.select-input,
-      .select-input[type="text"] {
-        display: block;
-        flex: 1 1 auto;
-        width: var(--select-input-width, 100%);
-        max-width: 100%;
-        min-width: var(--select-input-min-width, 0);
-        min-inline-size: 0;
-        min-height: 0;
-        padding: var(--select-input-field-padding, 0) !important;
-        margin: 0 !important;
-        border: 0 !important;
-        font-size: var(--select-input-font-size, inherit);
-        line-height: var(--select-input-line-height, 1.5);
-        color: var(--select-input-color, var(--select-text));
-        background: transparent !important;
-        box-sizing: border-box;
-        outline: none !important;
-        font-weight: var(--select-input-font-weight);
-        letter-spacing: var(--select-input-letter-spacing);
-        font-family: var(--select-input-font-family, inherit);
-        font-style: var(--select-input-font-style, normal);
-        align-self: var(--select-input-align-self, center);
-        appearance: none !important;
-        -webkit-appearance: none !important;
-        box-shadow: none !important;
-        border-radius: 0 !important;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        text-align: var(--select-input-text-align, inherit);
-        white-space: nowrap;
-      }
-      
-      .select-input::placeholder {
-        color: var(--select-input-placeholder-color, var(--select-text-placeholder));
-        font-weight: 400;
-      }
-
-      :host([dir="rtl"]) .input-container {
-        padding: var(--select-input-padding-rtl, 10px 14px 10px 52px);
-      }
-
-      :host([dir="rtl"]) .input-container.has-clear-control {
-        padding: var(--select-input-padding-with-clear-rtl, 10px 14px 10px 84px);
-      }
-
-      /* The RTL padding above reserves the absolute arrow action area. When the
-         public position token moves the arrow into flex flow, the arrow itself
-         occupies that area and the reservation must shrink to the content gap. */
-      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container {
-        padding: var(--select-input-padding-rtl-flow, var(--select-input-padding-rtl, 10px 14px 10px 10px));
-      }
-
-      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container.has-clear-control {
-        padding: var(--select-input-padding-with-clear-rtl-flow, var(--select-input-padding-with-clear-rtl, 10px 14px 10px 14px));
-      }
-
-      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container.has-clear-control::after {
-        left: var(--select-separator-position-with-clear, calc(var(--select-clear-button-right, 8px) + var(--select-clear-button-size, 26px) + 8px + var(--select-arrow-width, 42px)));
-      }
-
-      /* Clear remains overlay-positioned. Reserve its physical RTL action
-         width in the single-select flex flow so a static/relative arrow sits
-         beside it instead of overlapping it. */
-      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .input-container.input-container--single.has-clear-control .dropdown-arrow-container.with-clear-control {
-        margin-left: calc(var(--select-clear-button-size, 26px) + var(--select-clear-button-right, 8px));
-      }
-
-      /* The with-clear offset is for an absolute arrow. In flow, flex placement
-         and the reserved action area already position it beside the clear button. */
-      :host([data-smilodon-arrow-in-flow][dir="rtl"]) .dropdown-arrow-container.with-clear-control {
-        left: 0;
-        right: auto;
-      }
-
-      .input-container.input-container--multi > .select-input,
-      .input-container.input-container--multi > input.select-input,
-      .input-container.input-container--multi > .select-input[type="text"] {
-        width: auto;
-        min-width: var(--select-multi-input-min-width, 96px);
-        flex: 1 0 var(--select-multi-input-min-width, 96px);
-      }
-
-      .input-container.input-container--single > .select-input,
-      .input-container.input-container--single > input.select-input,
-      .input-container.input-container--single > .select-input[type="text"] {
-        width: var(--select-input-width, 100%);
-        min-width: 0;
-        flex: 1 1 auto;
-      }
-      
-      .select-input:disabled {
-        background-color: var(--select-disabled-bg, #f5f5f5);
-        cursor: not-allowed;
-        opacity: var(--select-input-disabled-opacity);
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Dropdown Panel — Elegant floating container
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      .select-dropdown {
-        position: absolute;
-        scroll-behavior: var(--select-dropdown-scroll-behavior);
-        top: var(--select-dropdown-top);
-        bottom: auto;
-        left: 0;
-        right: 0;
-        max-height: var(--select-dropdown-max-height, 320px);
-        overflow: hidden;
-        box-sizing: border-box;
-        background: var(--select-dropdown-bg, var(--select-surface));
-        border:
-          var(--select-dropdown-border-width, 1px)
-          var(--select-dropdown-border-style, solid)
-          var(--select-dropdown-border, var(--select-border));
-        border-radius: var(--select-dropdown-border-radius, var(--select-radius-lg));
-        box-shadow: var(--select-dropdown-shadow, var(--select-shadow-lg));
-        z-index: var(--select-dropdown-z-index, 1000);
-        transform-origin: var(--select-dropdown-transform-origin);
-        animation: var(--select-dropdown-animation);
-      }
-
-      .select-dropdown[data-placement="top"] {
-        top: auto;
-        bottom: var(--select-dropdown-bottom, calc(100% + 6px));
-        transform-origin: var(--select-dropdown-top-transform-origin, bottom center);
-      }
-
-      .select-dropdown[data-placement="top"] {
-        --select-dropdown-enter-from-transform: var(--select-dropdown-top-enter-from-transform, translateY(8px) scale(0.98));
-        --select-dropdown-exit-to-transform: var(--select-dropdown-top-exit-to-transform, translateY(8px) scale(0.98));
-      }
-
-      /* A closed popup stays visually mounted for exit, but cannot be interacted with. */
-      .select-dropdown[data-motion="closing"] {
-        animation: var(--select-dropdown-exit-animation);
-        pointer-events: none;
-      }
-
-      @keyframes dropdownExit {
-        from {
-          opacity: var(--select-dropdown-exit-from-opacity);
-          transform: var(--select-dropdown-exit-from-transform);
-        }
-        to {
-          opacity: var(--select-dropdown-exit-to-opacity);
-          transform: var(--select-dropdown-exit-to-transform);
-        }
-      }
-
-      @keyframes dropdownEnter {
-        0% {
-          opacity: var(--select-dropdown-enter-from-opacity);
-          transform: var(--select-dropdown-enter-from-transform);
-        }
-        100% {
-          opacity: var(--select-dropdown-enter-to-opacity);
-          transform: var(--select-dropdown-enter-to-transform);
-        }
-      }
-      
-      .options-container {
-        position: relative;
-        max-height: var(--select-options-max-height, 320px);
-        overflow: auto;
-        box-sizing: border-box;
-        padding: var(--select-options-padding, var(--select-dropdown-padding, 6px));
-        background: var(--select-options-bg, var(--select-dropdown-bg, var(--select-surface)));
-        
-        /* Custom scrollbar styling */
-        scrollbar-width: thin;
-        scrollbar-color: var(--select-border) transparent;
-      }
-      
-      .options-container::-webkit-scrollbar {
-        width: var(--select-scrollbar-width);
-      }
-      
-      .options-container::-webkit-scrollbar-track {
-        background: transparent;
-      }
-      
-      .options-container::-webkit-scrollbar-thumb {
-        background: var(--select-border);
-        border-radius: var(--select-scrollbar-thumb-radius);
-      }
-      
-      .options-container::-webkit-scrollbar-thumb:hover {
-        background: var(--select-text-muted);
-      }
-
-      /* ─────────────────────────────────────────────────────────────────────────
-         Group Headers — Refined section dividers
-       ───────────────────────────────────────────────────────────────────────── */
-
-      .group-header {
-        padding: var(--select-group-header-padding, 10px 12px 8px 12px);
-        margin: var(--select-group-header-margin, 0 calc(var(--select-options-padding, 6px) * -1));
-        font-weight: var(--select-group-header-weight, 600);
-        color: var(--select-group-header-color, var(--select-text-muted));
-        background: var(--select-group-header-bg, #f3f4f6);
-        text-align: var(--select-group-header-text-align, start);
-        font-size: var(--select-group-header-font-size, 0.7333em);
-        text-transform: var(--select-group-header-text-transform, uppercase);
-        letter-spacing: var(--select-group-header-letter-spacing, 0.08em);
-        position: var(--select-group-header-position, sticky);
-        top: var(--select-group-header-top, calc(var(--select-options-padding, 6px) * -1));
-        left: 0;
-        right: 0;
-        z-index: var(--select-group-header-z-index, 100);
-        border: var(--select-group-header-border, none);
-        border-bottom: var(--select-group-header-border-bottom, 1px solid rgba(0, 0, 0, 0.08));
-        border-radius: var(--select-group-header-border-radius, 0);
-        box-shadow: var(--select-group-header-shadow, 0 1px 2px rgba(0, 0, 0, 0.04));
-        /* Force solid background to prevent option bleed-through */
-        isolation: isolate;
-      }
-      
-      .group-header:not(:first-child) {
-        margin-top: calc(
-          var(--select-group-header-separator-margin-top, 0px) +
-          var(--select-group-header-separator-padding-top, 0px)
-        );
-        border-top: var(--select-group-header-separator-border-top);
-      }
-
-      /* ─────────────────────────────────────────────────────────────────────────
-         Options — Elegant hover and selection states
-       ───────────────────────────────────────────────────────────────────────── */
-
-      .option {
-        position: relative;
-        z-index: var(--select-option-z-index, auto);
-        padding: var(--select-option-padding, 10px 14px);
-        cursor: pointer;
-        color: var(--select-option-color, var(--select-text));
-        background: var(--select-option-bg, transparent);
-        border: var(--select-option-border, none);
-        box-sizing: border-box;
-        text-align: var(--select-option-text-align, start);
-        transition: var(--select-option-transition, 
-          background var(--select-transition-fast),
-          color var(--select-transition-fast),
-          outline-color var(--select-transition-fast),
-          box-shadow var(--select-transition-fast)
-        );
-        user-select: none;
-        font-size: var(--select-option-font-size, inherit);
-        font-weight: var(--select-option-font-weight);
-        line-height: var(--select-option-line-height, 1.5);
-        border-radius: var(--select-option-border-radius, var(--select-radius-sm));
-        margin: var(--select-option-margin);
-      }
-
-      .option:hover:not(.disabled):not(.smilodon-option--disabled),
-      .option.smilodon-option--disabled-hoverable:hover {
-        background: var(--select-option-hover-bg, var(--select-surface-elevated));
-        /* Hover decoration must not resize or translate the pointer hit target. */
-        outline: var(--select-option-hover-border, none);
-        outline-offset: -1px;
-        color: var(--select-option-hover-color, var(--select-text));
-      }
-
-      .option.selected {
-        background: var(--select-option-selected-bg, linear-gradient(135deg, rgba(15, 52, 96, 0.08) 0%, rgba(15, 52, 96, 0.04) 100%));
-        border: var(--select-option-selected-border, var(--select-option-border, none));
-        color: var(--select-option-selected-color, var(--select-accent));
-        font-weight: var(--select-option-selected-weight, 550);
-      }
-      
-      .option.selected::before {
-        content: var(--select-option-selected-indicator-content, '');
-        display: var(--select-option-selected-indicator-display, block);
-        position: absolute;
-        left: var(--select-option-selected-indicator-left);
-        top: var(--select-option-selected-indicator-top);
-        transform: var(--select-option-selected-indicator-transform);
-        width: var(--select-option-selected-indicator-width);
-        height: var(--select-option-selected-indicator-height);
-        background: var(--select-option-selected-indicator-bg);
-        border-radius: var(--select-option-selected-indicator-radius);
-        animation: var(--select-option-selected-indicator-animation);
-      }
-
-      :host([dir="rtl"]) .option.selected::before {
-        left: auto;
-        right: var(--select-option-selected-indicator-right, var(--select-option-selected-indicator-left));
-        border-radius: var(--select-option-selected-indicator-radius-rtl, 2px 0 0 2px);
-      }
-      
-      @keyframes selectedIndicator {
-        0% {
-          height: var(--select-option-selected-indicator-from-height);
-          opacity: var(--select-option-selected-indicator-from-opacity);
-        }
-        100% {
-          height: var(--select-option-selected-indicator-to-height);
-          opacity: var(--select-option-selected-indicator-to-opacity);
-        }
-      }
-
-      .option.selected:hover {
-        background: var(--select-option-selected-hover-bg, var(--select-option-selected-bg, linear-gradient(135deg, rgba(15, 52, 96, 0.12) 0%, rgba(15, 52, 96, 0.06) 100%)));
-        outline: var(--select-option-selected-hover-border, var(--select-option-hover-border, none));
-        outline-offset: -1px;
-        color: var(--select-option-selected-hover-color, var(--select-option-selected-color, var(--select-accent)));
-      }
-
-      .option.active:not(.selected):not(.disabled):not(.smilodon-option--disabled),
-      .option.active.smilodon-option--disabled-focusable:not(.selected) {
-        background: var(--select-option-active-bg, var(--select-surface-elevated));
-        color: var(--select-option-active-color, var(--select-option-hover-color, var(--select-option-color, var(--select-text))));
-        border: var(--select-option-active-border, var(--select-option-hover-border, var(--select-option-border, none)));
-        outline: var(--select-option-active-outline, none);
-        outline-offset: var(--select-option-active-outline-offset);
-        box-shadow: var(--select-option-active-shadow, none);
-        transform: var(--select-option-active-transform, none);
-      }
-
-      .option.selected.active:not(.disabled):not(.smilodon-option--disabled),
-      .option.selected.active.smilodon-option--disabled-focusable {
-        background: var(--select-option-selected-active-bg, var(--select-option-selected-hover-bg, var(--select-option-selected-bg, linear-gradient(135deg, rgba(15, 52, 96, 0.12) 0%, rgba(15, 52, 96, 0.06) 100%))));
-        color: var(--select-option-selected-active-color, var(--select-option-selected-hover-color, var(--select-option-selected-color, var(--select-accent))));
-        border: var(--select-option-selected-active-border, var(--select-option-selected-hover-border, var(--select-option-selected-border, var(--select-option-border, none))));
-        outline: var(--select-option-selected-active-outline, var(--select-option-active-outline, none));
-        outline-offset: var(--select-option-selected-active-outline-offset);
-        box-shadow: var(--select-option-selected-active-shadow, var(--select-option-active-shadow, none));
-        transform: var(--select-option-selected-active-transform, var(--select-option-active-transform, none));
-      }
-
-      .option.disabled,
-      .option.smilodon-option--disabled {
-        background: var(--select-option-disabled-bg, var(--select-option-bg, transparent));
-        color: var(--select-option-disabled-color, var(--select-text-muted));
-        border: var(--select-option-disabled-border, var(--select-option-border, none));
-        opacity: var(--select-option-disabled-opacity, 0.5);
-        cursor: var(--select-option-disabled-cursor, not-allowed);
-        pointer-events: var(--select-option-disabled-pointer-events, auto);
-      }
-
-      .option.smilodon-option--disabled-interactive {
-        pointer-events: auto;
-      }
-
-      .option:active:not(.selected):not(.disabled):not(.smilodon-option--disabled),
-      .option.smilodon-option--disabled-selectable:active:not(.selected) {
-        background: var(--select-option-pressed-bg, rgba(15, 52, 96, 0.08));
-        transform: var(--select-option-pressed-transform);
-      }
-
-      .option.selected:active:not(.disabled):not(.smilodon-option--disabled),
-      .option.selected.smilodon-option--disabled-selectable:active {
-        transform: var(--select-option-selected-pressed-transform);
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Load More & Busy States — Refined feedback indicators
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      .load-more-container {
-        padding: var(--select-load-more-padding, 12px);
-        text-align: center;
-      }
-      
-      .load-more-button {
-        padding: var(--select-button-padding, 10px 20px);
-        border: var(--select-button-border, 1.5px solid var(--select-border));
-        background: var(--select-button-bg, transparent);
-        color: var(--select-button-color, var(--select-accent));
-        border-radius: var(--select-button-border-radius, var(--select-radius-md));
-        cursor: pointer;
-        font-size: var(--select-button-font-size, 0.8667em);
-        font-weight: var(--select-button-font-weight);
-        letter-spacing: var(--select-button-letter-spacing);
-        transition: 
-          background var(--select-transition-fast),
-          border-color var(--select-transition-fast),
-          color var(--select-transition-fast),
-          transform var(--select-transition-bounce);
-      }
-      
-      .load-more-button:hover {
-        background: var(--select-button-hover-bg, var(--select-accent));
-        border-color: var(--select-accent);
-        color: var(--select-button-hover-color, white);
-        transform: var(--select-button-hover-transform);
-      }
-      
-      .load-more-button:active {
-        transform: var(--select-button-active-transform);
-      }
-      
-      .load-more-button:disabled {
-        opacity: var(--select-button-disabled-opacity, 0.5);
-        cursor: not-allowed;
-        transform: none;
-      }
-      
-      .busy-bucket {
-        display: flex;
-        flex-direction: column;
-        gap: var(--select-loader-gap, var(--select-busy-gap, 8px));
-        padding: var(--select-loader-padding, var(--select-busy-padding, 20px));
-        text-align: var(--select-loader-text-align, center);
-        color: var(--select-loader-color, var(--select-busy-color, var(--select-text-muted)));
-        background: var(--select-loader-bg, var(--select-busy-bg, transparent));
-        font-size: var(--select-loader-font-size, var(--select-busy-font-size, 0.8667em));
-        align-items: var(--select-loader-align-items, center);
-        justify-content: var(--select-loader-justify-content, center);
-      }
-
-      .busy-icon {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .busy-icon[hidden] {
-        display: none;
-      }
-
-      .busy-message {
-        text-align: center;
-      }
-
-      .busy-content[hidden] {
-        display: none;
-      }
-
-      .busy-bucket--replace .busy-icon,
-      .busy-bucket--replace .busy-message {
-        display: none;
-      }
-      
-      .spinner {
-        display: inline-block;
-        width: var(--select-spinner-size, 22px);
-        height: var(--select-spinner-size, 22px);
-        border: var(--select-spinner-border, 2px solid var(--select-border));
-        border-top-color: var(--select-spinner-active-color, var(--select-accent));
-        border-radius: 50%;
-        animation: var(--select-spinner-animation);
-      }
-      
-      @keyframes spin {
-        to { transform: rotate(360deg); }
-      }
-      
-      .empty-state {
-        padding: var(--select-empty-padding, 32px 24px);
-        text-align: center;
-        color: var(--select-empty-color, var(--select-text-muted));
-        font-size: var(--select-empty-font-size, 0.9333em);
-        background: var(--select-empty-bg, transparent);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--select-empty-gap);
-      }
-      
-      .searching-state {
-        padding: var(--select-loader-padding, var(--select-searching-padding, 32px 24px));
-        text-align: var(--select-loader-text-align, center);
-        color: var(--select-loader-color, var(--select-searching-color, var(--select-accent)));
-        font-size: var(--select-loader-font-size, var(--select-searching-font-size, 0.9333em));
-        background: var(--select-loader-bg, var(--select-searching-bg, transparent));
-        display: flex;
-        flex-direction: column;
-        align-items: var(--select-loader-align-items, center);
-        justify-content: var(--select-loader-justify-content, center);
-        gap: var(--select-loader-gap, var(--select-searching-gap, 8px));
-      }
-      
-      .searching-spinner {
-        display: inline-block;
-        width: var(--select-searching-spinner-size);
-        height: var(--select-searching-spinner-size);
-        border: var(--select-searching-spinner-border);
-        border-top-color: var(--select-searching-spinner-active-color);
-        border-radius: 50%;
-        animation: var(--select-searching-spinner-animation);
-        flex: 0 0 auto;
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Error States — Clear visual feedback
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      .select-input[aria-invalid="true"] {
-        border-color: var(--select-error-border, #e94560);
-      }
-      
-      .select-input[aria-invalid="true"]:focus {
-        border-color: var(--select-error-border, #e94560);
-        box-shadow: 0 0 0 3px var(--select-error-shadow, rgba(233, 69, 96, 0.15));
-      }
-      
-      /* ──────────────────────────────────────────────────��──────────────────────
-         Accessibility — Reduced motion & High contrast
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          animation-duration: var(--select-reduced-motion-duration) !important;
-          animation-iteration-count: var(--select-reduced-motion-iteration-count) !important;
-          transition-duration: var(--select-reduced-motion-duration) !important;
-        }
-        
-        .dropdown-arrow.open {
-          transform: var(--select-arrow-open-transform);
-        }
-      }
-      
-      @media (prefers-contrast: more) {
-        .input-container:focus-within {
-          outline: var(--select-high-contrast-focus-outline-width) solid var(--select-high-contrast-focus-outline-color);
-          outline-offset: 2px;
-        }
-        
-        .option.selected::before {
-          width: var(--select-high-contrast-indicator-width);
-        }
-      }
-      
-      /* Touch targets (WCAG 2.5.5) */
-      .load-more-button,
-      select-option {
-        min-height: var(--select-touch-target-min-height);
-      }
-      
-      /* ─────────────────────────────────────────────────────────────────────────
-         Dark Mode — Elegant dark theme
-       ───────────────────────────────────────────────────────────────────────── */
-      
-      :host(.dark-mode),
-      :host([dark-mode]),
-      :host([darkmode]),
-      :host([data-theme="dark"]),
-      :host([theme="dark"]),
-      :host-context(.dark-mode),
-      :host-context(.dark),
-      :host-context([dark-mode]),
-      :host-context([darkmode]),
-      :host-context([data-theme="dark"]),
-      :host-context([theme="dark"]) {
-        --select-primary: #e5e5e5;
-        --select-primary-light: #2a2a3e;
-        --select-accent: #6366f1;
-        --select-accent-hover: #f43f5e;
-        --select-surface: var(--select-dark-bg, #1a1a2e);
-        --select-surface-elevated: #252540;
-        --select-border: var(--select-dark-border, #3f3f5a);
-        --select-border-focus: #6366f1;
-        --select-text: var(--select-dark-text, #f5f5f5);
-        --select-text-muted: #9ca3af;
-        --select-text-placeholder: #6b7280;
-        --select-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-        --select-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-        --select-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
-        --select-shadow-focus: 0 0 0 3px rgba(99, 102, 241, 0.25);
-
-        --select-dropdown-bg: var(--select-dark-dropdown-bg, var(--select-surface));
-        
-        --select-arrow-color: var(--select-dark-arrow-color, #9ca3af);
-        --select-arrow-hover-color: var(--select-dark-arrow-hover-color, #f5f5f5);
-        --select-arrow-bg: var(--select-dark-arrow-bg, transparent);
-        --select-arrow-hover-bg: var(--select-dark-arrow-hover-bg, rgba(156, 163, 175, 0.15));
-        
-        --select-separator-bg: var(--select-dark-separator-bg, var(--select-separator-dark-bg));
-        --select-separator-width: var(--select-dark-separator-width, 1px);
-        
-        --select-badge-bg: var(--select-dark-badge-bg, rgba(99, 102, 241, 0.2));
-        --select-badge-color: var(--select-dark-badge-color, #e0e7ff);
-        --select-badge-border: var(--select-dark-badge-border, var(--select-badge-border, none));
-        --select-badge-hover-border: var(--select-dark-badge-hover-border, var(--select-badge-hover-border, var(--select-badge-border, none)));
-        --select-badge-active-border: var(--select-dark-badge-active-border, var(--select-badge-active-border, var(--select-badge-hover-border, var(--select-badge-border, none))));
-        
-        --select-group-header-bg: var(--select-group-header-dark-bg, #1a1a2e);
-        --select-group-header-color: var(--select-group-header-dark-color, #9ca3af);
-        
-        --select-empty-color: var(--select-dark-empty-color, #9ca3af);
-        
-        --select-option-bg: var(--select-dark-option-bg, transparent);
-        --select-option-color: var(--select-dark-option-color, var(--select-text));
-        --select-option-border: var(--select-dark-option-border, none);
-        --select-option-hover-bg: var(--select-dark-option-hover-bg, var(--select-surface-elevated));
-        --select-option-hover-color: var(--select-dark-option-hover-color, var(--select-text));
-        --select-option-hover-border: var(--select-dark-option-hover-border, var(--select-option-border, none));
-        --select-option-selected-bg: var(--select-dark-option-selected-bg, linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(99, 102, 241, 0.08) 100%));
-        --select-option-selected-color: var(--select-dark-option-selected-color, #a5b4fc);
-        --select-option-selected-border: var(--select-dark-option-selected-border, var(--select-option-border, none));
-        --select-option-selected-hover-bg: var(--select-dark-option-selected-hover-bg, var(--select-option-selected-bg));
-        --select-option-selected-hover-color: var(--select-dark-option-selected-hover-color, var(--select-option-selected-color));
-        --select-option-selected-hover-border: var(--select-dark-option-selected-hover-border, var(--select-option-selected-border, var(--select-option-hover-border, var(--select-option-border, none))));
-      }
-
-      :host(.dark-mode) .input-container,
-      :host([dark-mode]) .input-container,
-      :host([darkmode]) .input-container,
-      :host([data-theme="dark"]) .input-container,
-      :host([theme="dark"]) .input-container,
-      :host-context(.dark-mode) .input-container,
-      :host-context(.dark) .input-container,
-      :host-context([dark-mode]) .input-container,
-      :host-context([darkmode]) .input-container,
-      :host-context([data-theme="dark"]) .input-container,
-      :host-context([theme="dark"]) .input-container {
-        background: var(--select-surface);
-      }
-
-      :host(.dark-mode) .input-container:hover,
-      :host([dark-mode]) .input-container:hover,
-      :host([darkmode]) .input-container:hover,
-      :host([data-theme="dark"]) .input-container:hover,
-      :host([theme="dark"]) .input-container:hover,
-      :host-context(.dark-mode) .input-container:hover,
-      :host-context(.dark) .input-container:hover,
-      :host-context([dark-mode]) .input-container:hover,
-      :host-context([darkmode]) .input-container:hover,
-      :host-context([data-theme="dark"]) .input-container:hover,
-      :host-context([theme="dark"]) .input-container:hover {
-        border-color: var(--select-dark-input-hover-border, var(--select-input-hover-border, var(--select-dark-border-focus, var(--select-border-focus, #6366f1))));
-        box-shadow: var(--select-dark-input-hover-shadow, var(--select-input-hover-shadow, var(--select-shadow-sm), 0 0 0 1px rgba(99, 102, 241, 0.12)));
-      }
-
-      :host(.dark-mode) .input-container:focus-within,
-      :host([dark-mode]) .input-container:focus-within,
-      :host([darkmode]) .input-container:focus-within,
-      :host([data-theme="dark"]) .input-container:focus-within,
-      :host([theme="dark"]) .input-container:focus-within,
-      :host-context(.dark-mode) .input-container:focus-within,
-      :host-context(.dark) .input-container:focus-within,
-      :host-context([dark-mode]) .input-container:focus-within,
-      :host-context([darkmode]) .input-container:focus-within,
-      :host-context([data-theme="dark"]) .input-container:focus-within,
-      :host-context([theme="dark"]) .input-container:focus-within {
-        border-color: var(--select-dark-border-focus, var(--select-input-focus-border, var(--select-border-focus, #6366f1)));
-        box-shadow: var(--select-dark-shadow-focus, var(--select-shadow-focus, 0 0 0 3px rgba(99, 102, 241, 0.25))), var(--select-shadow-sm);
-      }
-
-      :host(.dark-mode) .input-container::after,
-      :host([dark-mode]) .input-container::after,
-      :host([darkmode]) .input-container::after,
-      :host([data-theme="dark"]) .input-container::after,
-      :host([theme="dark"]) .input-container::after,
-      :host-context(.dark-mode) .input-container::after,
-      :host-context(.dark) .input-container::after,
-      :host-context([dark-mode]) .input-container::after,
-      :host-context([darkmode]) .input-container::after,
-      :host-context([data-theme="dark"]) .input-container::after,
-      :host-context([theme="dark"]) .input-container::after {
-        background: var(--select-separator-dark-bg);
-      }
-
-      :host(.dark-mode) .select-dropdown,
-      :host([dark-mode]) .select-dropdown,
-      :host([darkmode]) .select-dropdown,
-      :host([data-theme="dark"]) .select-dropdown,
-      :host([theme="dark"]) .select-dropdown,
-      :host-context(.dark-mode) .select-dropdown,
-      :host-context(.dark) .select-dropdown,
-      :host-context([dark-mode]) .select-dropdown,
-      :host-context([darkmode]) .select-dropdown,
-      :host-context([data-theme="dark"]) .select-dropdown,
-      :host-context([theme="dark"]) .select-dropdown {
-        background: var(--select-dropdown-bg, var(--select-surface));
-      }
-
-      :host(.dark-mode) .options-container,
-      :host([dark-mode]) .options-container,
-      :host([darkmode]) .options-container,
-      :host([data-theme="dark"]) .options-container,
-      :host([theme="dark"]) .options-container,
-      :host-context(.dark-mode) .options-container,
-      :host-context(.dark) .options-container,
-      :host-context([dark-mode]) .options-container,
-      :host-context([darkmode]) .options-container,
-      :host-context([data-theme="dark"]) .options-container,
-      :host-context([theme="dark"]) .options-container {
-        background: var(--select-dropdown-bg, var(--select-surface));
-        scrollbar-color: var(--select-border) transparent;
-      }
-
-      :host(.dark-mode) .selection-badge,
-      :host([dark-mode]) .selection-badge,
-      :host([darkmode]) .selection-badge,
-      :host([data-theme="dark"]) .selection-badge,
-      :host([theme="dark"]) .selection-badge,
-      :host-context(.dark-mode) .selection-badge,
-      :host-context(.dark) .selection-badge,
-      :host-context([dark-mode]) .selection-badge,
-      :host-context([darkmode]) .selection-badge,
-      :host-context([data-theme="dark"]) .selection-badge,
-      :host-context([theme="dark"]) .selection-badge {
-        background: var(--select-dark-badge-bg, var(--select-badge-bg, var(--select-badge-dark-bg)));
-        color: var(--select-dark-badge-color, var(--select-badge-color, #e0e7ff));
-      }
-
-      :host(.dark-mode) .group-header:not(:first-child),
-      :host([dark-mode]) .group-header:not(:first-child),
-      :host([darkmode]) .group-header:not(:first-child),
-      :host([data-theme="dark"]) .group-header:not(:first-child),
-      :host([theme="dark"]) .group-header:not(:first-child),
-      :host-context(.dark-mode) .group-header:not(:first-child),
-      :host-context(.dark) .group-header:not(:first-child),
-      :host-context([dark-mode]) .group-header:not(:first-child),
-      :host-context([darkmode]) .group-header:not(:first-child),
-      :host-context([data-theme="dark"]) .group-header:not(:first-child),
-      :host-context([theme="dark"]) .group-header:not(:first-child) {
-        border-top-color: var(--select-border);
-      }
-
-      :host(.dark-mode) .group-header,
-      :host([dark-mode]) .group-header,
-      :host([darkmode]) .group-header,
-      :host([data-theme="dark"]) .group-header,
-      :host([theme="dark"]) .group-header,
-      :host-context(.dark-mode) .group-header,
-      :host-context(.dark) .group-header,
-      :host-context([dark-mode]) .group-header,
-      :host-context([darkmode]) .group-header,
-      :host-context([data-theme="dark"]) .group-header,
-      :host-context([theme="dark"]) .group-header {
-        color: var(--select-dark-group-header-color, var(--select-group-header-color, inherit));
-        background: var(--select-dark-group-header-bg, var(--select-group-header-bg, #1a1a2e));
-        border-bottom: var(--select-group-header-border-bottom, 1px solid rgba(255, 255, 255, 0.08));
-        box-shadow: var(--select-group-header-shadow, 0 1px 2px rgba(0, 0, 0, 0.3));
-      }
-
-      :host(.dark-mode) .group-header,
-      :host([dark-mode]) .group-header,
-      :host([darkmode]) .group-header,
-      :host([data-theme="dark"]) .group-header,
-      :host([theme="dark"]) .group-header {
-        color: var(--select-dark-group-header-color, var(--select-group-header-dark-color, #9ca3af));
-        background: var(--select-dark-group-header-bg, var(--select-group-header-dark-bg, #1a1a2e));
-        border-bottom: var(--select-group-header-border-bottom, 1px solid rgba(255, 255, 255, 0.08));
-        box-shadow: var(--select-group-header-shadow, 0 1px 2px rgba(0, 0, 0, 0.3));
-      }
-
-      :host(.dark-mode) .group-header:not(:first-child),
-      :host([dark-mode]) .group-header:not(:first-child),
-      :host([darkmode]) .group-header:not(:first-child),
-      :host([data-theme="dark"]) .group-header:not(:first-child),
-      :host([theme="dark"]) .group-header:not(:first-child) {
-        border-top-color: var(--select-border);
-      }
-
-      :host(.dark-mode) .option.selected::before,
-      :host([dark-mode]) .option.selected::before,
-      :host([darkmode]) .option.selected::before,
-      :host([data-theme="dark"]) .option.selected::before,
-      :host([theme="dark"]) .option.selected::before,
-      :host-context(.dark-mode) .option.selected::before,
-      :host-context(.dark) .option.selected::before,
-      :host-context([dark-mode]) .option.selected::before,
-      :host-context([darkmode]) .option.selected::before,
-      :host-context([data-theme="dark"]) .option.selected::before,
-      :host-context([theme="dark"]) .option.selected::before {
-        background: var(--select-accent);
-      }
-    `;
+    style.textContent = DEFAULT_ENHANCED_SELECT_STYLES;
     
     // Insert as first child to ensure styles are processed first
     if (this._shadow.firstChild) {
@@ -3960,17 +2004,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _attachEventListeners(): void {
-    this._shadow.addEventListener('pointerover', (event) => this._handleSelectedLabelPointerOver(event as PointerEvent));
-    this._shadow.addEventListener('pointerout', (event) => this._handleSelectedLabelPointerOut(event as PointerEvent));
-    this._shadow.addEventListener('focusin', (event) => this._handleSelectedLabelFocusIn(event as FocusEvent));
-    this._shadow.addEventListener('focusout', (event) => this._handleSelectedLabelFocusOut(event as FocusEvent));
-    this._shadow.addEventListener('keydown', (event) => {
+    // W1-R9B: the interactive listeners are declared here as descriptors and
+    // their acquisition/release is owned by `_interactiveEvents`. Handler logic
+    // stays in this component; the owner only holds the listener lifetime.
+    const bindings: EventBinding[] = [];
+
+    const shadow = this._shadow;
+    bindings.push({ target: shadow, type: 'pointerover', listener: (event) => this._chipPresenter.handlePointerOver(event as PointerEvent) });
+    bindings.push({ target: shadow, type: 'pointerout', listener: (event) => this._chipPresenter.handlePointerOut(event as PointerEvent) });
+    bindings.push({ target: shadow, type: 'focusin', listener: (event) => this._chipPresenter.handleFocusIn(event as FocusEvent) });
+    bindings.push({ target: shadow, type: 'focusout', listener: (event) => this._chipPresenter.handleFocusOut(event as FocusEvent) });
+    bindings.push({ target: shadow, type: 'keydown', listener: (event) => {
       const keyboardEvent = event as KeyboardEvent;
       if (keyboardEvent.key !== 'Escape' || this._selectedLabelTooltip.hidden) return;
       keyboardEvent.preventDefault();
       keyboardEvent.stopPropagation();
-      this._dismissSelectedLabelTooltip();
-    });
+      this._chipPresenter.dismiss();
+    } });
     // Arrow click handler
     if (this._arrowContainer) {
       this._boundArrowClick = (e: Event) => {
@@ -3986,26 +2036,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           this._handleOpen('pointer');
         }
       };
-      this._arrowContainer.addEventListener('click', this._boundArrowClick);
+      bindings.push({ target: this._arrowContainer, type: 'click', listener: this._boundArrowClick });
     }
 
     if (this._clearControl) {
-      this._clearControl.addEventListener('pointerdown', (e) => {
+      const clearControl = this._clearControl;
+      bindings.push({ target: clearControl, type: 'pointerdown', listener: (e) => {
         e.stopPropagation();
         e.preventDefault();
-      });
+      } });
 
-      this._clearControl.addEventListener('click', (e) => {
+      bindings.push({ target: clearControl, type: 'click', listener: (e) => {
         e.stopPropagation();
         e.preventDefault();
         this._handleClearControlClick();
-      });
+      } });
     }
 
     // Input container click - focus input and open dropdown
     // Prevent the original pointer event from bubbling/causing default focus behavior
     // which can interfere with option click handling when opening the dropdown
-    this._inputContainer.addEventListener('pointerdown', (e) => {
+    bindings.push({ target: this._inputContainer, type: 'pointerdown', listener: (e: PointerEvent) => {
       // Prevent propagation to document click listener but do NOT preventDefault.
       // Allow default so browser events (click) on newly opened options still fire.
       // e.stopPropagation(); // BUG: By stopping propagation here, the document click listener doesn't see it, which is fine for not closing it. But be very careful.
@@ -4066,9 +2117,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           // Some browsers may throw if element is not yet "connected"; ignore
         }
       }
-    });
+    } });
 
-    this._inputContainer.addEventListener('click', (e) => {
+    bindings.push({ target: this._inputContainer, type: 'click', listener: (e: MouseEvent) => {
       const isHorizontalMultiMode = this._config.selection.mode === 'multi'
         && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal';
 
@@ -4098,21 +2149,21 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
 
       this._applyFocusIntent('input', 'input-container-activation');
-    });
+    } });
 
-    this._inputContent.addEventListener('pointermove', (e) => {
+    bindings.push({ target: this._inputContent, type: 'pointermove', listener: (e: PointerEvent) => {
       this._updateMultiScrollDrag(e);
-    });
+    } });
 
-    this._inputContent.addEventListener('pointerup', (e) => {
+    bindings.push({ target: this._inputContent, type: 'pointerup', listener: (e: PointerEvent) => {
       this._endMultiScrollDrag(e.pointerId);
-    });
+    } });
 
-    this._inputContent.addEventListener('pointercancel', (e) => {
+    bindings.push({ target: this._inputContent, type: 'pointercancel', listener: (e: PointerEvent) => {
       this._endMultiScrollDrag(e.pointerId);
-    });
+    } });
 
-    this._inputContent.addEventListener('wheel', (e) => {
+    bindings.push({ target: this._inputContent, type: 'wheel', options: { passive: false }, listener: (e: WheelEvent) => {
       if (
         this._config.selection.mode === 'multi'
         && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal'
@@ -4123,25 +2174,25 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         }
         e.preventDefault();
       }
-    }, { passive: false });
+    } });
     
     // Input container click - prevent event from reaching document listener
-    this._container.addEventListener('click', (e) => {
+    bindings.push({ target: this._container, type: 'click', listener: (e) => {
       e.stopPropagation();
-    });
+    } });
     
     // Input focus/blur
-    this._input.addEventListener('focus', () => {
+    bindings.push({ target: this._input, type: 'focus', listener: () => {
       this._runEngineEffects(this._engine.dispatch({ type: 'FOCUS_GAINED' }));
       this._handleOpen();
-    });
+    } });
     // When the input loses focus we normally close the dropdown, but
     // clicking an option will blur the input before the option's click
     // handler executes. To avoid the blur timer closing the dropdown
     // prematurely we use a short-lived flag that is set whenever we start
     // interacting with the options container. The close callback checks this
     // flag and skips closing if the user is about to click an option.
-    this._input.addEventListener('blur', (e) => {
+    bindings.push({ target: this._input, type: 'blur', listener: (e) => {
       this._runEngineEffects(this._engine.dispatch({ type: 'FOCUS_LOST' }));
       const related = (e as FocusEvent).relatedTarget as Node | null;
       if (related && (this._shadow.contains(related) || this._container.contains(related))) {
@@ -4162,17 +2213,15 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
         this._handleClose('blur');
       }, 150);
-    });
+    } });
     
     // Input search
-    this._input.addEventListener('input', (e) => {
+    bindings.push({ target: this._input, type: 'input', listener: (e) => {
       if (!this._config.searchable) return;
       const query = (e.target as HTMLInputElement).value;
-      if (this._selectedLabelTooltipDismissedTrigger === this._input) {
-        this._selectedLabelTooltipDismissedTrigger = null;
-      }
+      this._chipPresenter.clearDismissedInput();
       this._handleSearch(query);
-    });
+    } });
 
     const findOptionElement = (event: Event): Element | null => {
       const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
@@ -4197,7 +2246,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
     // Keep the input focused when a blocked disabled option is pressed. This
     // prevents the delayed blur-close path from racing the delegated click.
-    this._optionsContainer.addEventListener('pointerdown', (event) => {
+    bindings.push({ target: this._optionsContainer, type: 'pointerdown', listener: (event) => {
       this._suppressBlurClose = true;
       this._setLifecycleTimeout(() => {
         this._suppressBlurClose = false;
@@ -4209,7 +2258,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (!resolved || !resolved.record.disabled) return;
       if (this._getDisabledOptionBehavior().selectable) return;
       event.preventDefault();
-    });
+    } });
 
     // Delegated click listener for improved event handling (robust across shadow DOM)
     const handleOptionEvent = (e: MouseEvent | PointerEvent) => {
@@ -4229,11 +2278,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       });
     };
 
-    this._optionsContainer.addEventListener('click', handleOptionEvent);
+    bindings.push({ target: this._optionsContainer, type: 'click', listener: handleOptionEvent });
     
     // Keyboard navigation
-    this._input.addEventListener('keydown', (e) => this._handleKeydown(e));
-    
+    bindings.push({ target: this._input, type: 'keydown', listener: (e: KeyboardEvent) => this._handleKeydown(e) });
+
+    this._interactiveEvents.bind(bindings);
   }
 
   private _initializeObservers(): void {
@@ -4292,30 +2342,28 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (!this._config.serverSide.fetchSelectedItems || !this._config.serverSide.initialSelectedValues) {
       return;
     }
-    
-    this._setBusy(true);
-    const generation = ++this._asyncGeneration;
-    
-    try {
-      const items = await this._config.serverSide.fetchSelectedItems(
-        this._config.serverSide.initialSelectedValues
-      );
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
+    // Display-only resolution: no render/emit/scroll (the connect path renders
+    // after all initial loads settle).
+    await this._selectedResolver.resolve(this._config.serverSide.initialSelectedValues, {
+      context: 'initial selected items',
+      render: false,
+      updateInputDisplay: true,
+      emitChange: false,
+      scrollToSelected: false,
+    });
+  }
 
-      const fetchedRegistry = createItemRegistry(items, this._itemAdapter, {
-        duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
-      });
-      this._requestSelectionReplacement(fetchedRegistry.records, 'external-value-sync', 'initial selected items');
-      
-      this._updateInputDisplay();
-    } catch (error) {
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
-      this._handleError(error as Error);
-    } finally {
-      if (generation === this._asyncGeneration && this.isConnected) {
-        this._setBusy(false);
-      }
-    }
+  /**
+   * Materialize fetched selected items into the registry and request selection
+   * replacement (which performs the SelectedRecordCache retention ordering).
+   * Called by the resolver so this collaborator doesn't depend on registry
+   * internals; the resolver only sequences the lifecycle around it.
+   */
+  private _buildSelectedRegistryAndReplace(items: unknown[], context: string): void {
+    const fetchedRegistry = createItemRegistry(items, this._itemAdapter, {
+      duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
+    });
+    this._requestSelectionReplacement(fetchedRegistry.records, 'external-value-sync', context);
   }
 
   private _runEngineEffects(effects: ReturnType<SelectEngineBridge['dispatch']>): void {
@@ -4361,14 +2409,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         return index === undefined ? null : this._getOptionElementByIndex(index);
       },
     });
-    this._syncSelectedLabelTooltipDescription();
-  }
-
-  private _selectedLabelTriggerFromTarget(target: EventTarget | null): HTMLElement | null {
-    if (!(target instanceof HTMLElement)) return null;
-    if (target === this._input) return target;
-    const label = target.closest<HTMLElement>('.selection-badge-label');
-    return label && this._inputContent.contains(label) ? label : null;
+    this._chipPresenter.refreshMeasurements();
   }
 
   private _getSelectedLabelForTrigger(trigger: HTMLElement): string | null {
@@ -4451,170 +2492,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     return availableWidth > 0 && contentWidth > availableWidth + 1;
   }
 
-  private _handleSelectedLabelPointerOver(event: PointerEvent): void {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('.selected-label-tooltip') === this._selectedLabelTooltip) {
-      this._selectedLabelTooltipPointerInside = true;
-      this._clearSelectedLabelTooltipHideTimer();
-      return;
-    }
-    const trigger = this._selectedLabelTriggerFromTarget(target);
-    if (!trigger || (event.relatedTarget instanceof Node && trigger.contains(event.relatedTarget))) return;
-    this._selectedLabelTooltipPointerTrigger = trigger;
-    this._selectedLabelTooltipDismissedTrigger = null;
-    this._showSelectedLabelTooltip(trigger);
-  }
-
-  private _handleSelectedLabelPointerOut(event: PointerEvent): void {
-    const target = event.target as HTMLElement | null;
-    if (target === this._selectedLabelTooltip || this._selectedLabelTooltip.contains(target)) {
-      if (event.relatedTarget instanceof Node && this._selectedLabelTooltip.contains(event.relatedTarget)) return;
-      this._selectedLabelTooltipPointerInside = false;
-      this._scheduleSelectedLabelTooltipHide();
-      return;
-    }
-    const trigger = this._selectedLabelTriggerFromTarget(target);
-    if (!trigger || (event.relatedTarget instanceof Node && trigger.contains(event.relatedTarget))) return;
-    if (this._selectedLabelTooltipPointerTrigger === trigger) {
-      this._selectedLabelTooltipPointerTrigger = null;
-      if (this._selectedLabelTooltipDismissedTrigger === trigger) {
-        this._selectedLabelTooltipDismissedTrigger = null;
-      }
-    }
-    if (event.relatedTarget === this._selectedLabelTooltip) {
-      this._selectedLabelTooltipPointerInside = true;
-      this._clearSelectedLabelTooltipHideTimer();
-      return;
-    }
-    this._scheduleSelectedLabelTooltipHide();
-  }
-
-  private _handleSelectedLabelFocusIn(event: FocusEvent): void {
-    const trigger = this._selectedLabelTriggerFromTarget(event.target);
-    if (!trigger) return;
-    this._selectedLabelTooltipFocusTrigger = trigger;
-    this._selectedLabelTooltipDismissedTrigger = null;
-    this._showSelectedLabelTooltip(trigger);
-  }
-
-  private _handleSelectedLabelFocusOut(event: FocusEvent): void {
-    const trigger = this._selectedLabelTriggerFromTarget(event.target);
-    if (!trigger || this._selectedLabelTooltipFocusTrigger !== trigger) return;
-    this._selectedLabelTooltipFocusTrigger = null;
-    if (this._selectedLabelTooltipDismissedTrigger === trigger) {
-      this._selectedLabelTooltipDismissedTrigger = null;
-    }
-    this._scheduleSelectedLabelTooltipHide();
-  }
-
-  private _showSelectedLabelTooltip(trigger: HTMLElement): void {
-    if (this._selectedLabelTooltipDismissedTrigger === trigger) return;
-    if (!trigger.isConnected || !this._isSelectedLabelVisibleInViewport(trigger)) {
-      if (this._selectedLabelTooltipTrigger === trigger) this._hideSelectedLabelTooltip();
-      return;
-    }
-    const content = this._getSelectedLabelTooltipContent(trigger);
-    if (content === null || !this._isSelectedLabelTooltipContentTruncated(trigger, content)) {
-      if (trigger.classList.contains('selection-badge-label')) trigger.tabIndex = -1;
-      if (this._selectedLabelTooltipTrigger === trigger) this._hideSelectedLabelTooltip();
-      return;
-    }
-
-    if (trigger.classList.contains('selection-badge-label')) trigger.tabIndex = 0;
-    if (this._selectedLabelTooltipTrigger !== trigger) {
-      this._removeSelectedLabelTooltipDescription(this._selectedLabelTooltipTrigger);
-      this._selectedLabelTooltipTrigger = trigger;
-    }
-    this._selectedLabelTooltip.textContent = content.text;
-    this._selectedLabelTooltip.hidden = false;
-    this._positionSelectedLabelTooltip(trigger);
-    this._syncSelectedLabelTooltipDescription();
-    this._clearSelectedLabelTooltipHideTimer();
-  }
-
-  private _positionSelectedLabelTooltip(trigger: HTMLElement): void {
-    if (this._selectedLabelTooltip.hidden || !trigger.isConnected) return;
-    const triggerRect = trigger.getBoundingClientRect();
-    const tooltip = this._selectedLabelTooltip;
-    tooltip.style.maxWidth = `min(24rem, calc(100vw - 16px))`;
-    tooltip.style.direction = getComputedStyle(trigger).direction;
-    const tooltipRect = tooltip.getBoundingClientRect();
-    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
-    const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
-    const rtl = getComputedStyle(trigger).direction === 'rtl';
-    const desiredLeft = rtl ? triggerRect.right - tooltipRect.width : triggerRect.left;
-    const left = Math.max(8, Math.min(desiredLeft, viewportWidth - tooltipRect.width - 8));
-    const above = triggerRect.top - tooltipRect.height - 6;
-    const top = above >= 8 ? above : Math.min(triggerRect.bottom + 6, viewportHeight - tooltipRect.height - 8);
-    tooltip.style.left = `${left}px`;
-    tooltip.style.top = `${Math.max(8, top)}px`;
-  }
-
-  private _syncSelectedLabelTooltipDescription(): void {
-    const trigger = this._selectedLabelTooltipTrigger;
-    this._removeSelectedLabelTooltipDescription(trigger);
-    if (trigger && !this._selectedLabelTooltip.hidden) {
-      const ids = new Set((trigger.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
-      ids.add(this._selectedLabelTooltip.id);
-      trigger.setAttribute('aria-describedby', [...ids].join(' '));
-    }
-  }
-
-  private _removeSelectedLabelTooltipDescription(trigger: HTMLElement | null): void {
-    if (!trigger) return;
-    const ids = (trigger.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
-    const remaining = ids.filter((id) => id !== this._selectedLabelTooltip.id);
-    if (remaining.length) trigger.setAttribute('aria-describedby', remaining.join(' '));
-    else trigger.removeAttribute('aria-describedby');
-  }
-
-  private _dismissSelectedLabelTooltip(): void {
-    this._selectedLabelTooltipDismissedTrigger = this._selectedLabelTooltipFocusTrigger
-      ?? this._selectedLabelTooltipTrigger
-      ?? this._selectedLabelTooltipPointerTrigger;
-    this._hideSelectedLabelTooltip();
-  }
-
-  private _hideSelectedLabelTooltip(clearInteractionState = false): void {
-    this._clearSelectedLabelTooltipHideTimer();
-    this._removeSelectedLabelTooltipDescription(this._selectedLabelTooltipTrigger);
-    this._selectedLabelTooltipTrigger = null;
-    this._selectedLabelTooltip.hidden = true;
-    this._selectedLabelTooltipTextMeasure.textContent = '';
-    if (clearInteractionState) {
-      this._selectedLabelTooltipPointerTrigger = null;
-      this._selectedLabelTooltipFocusTrigger = null;
-      this._selectedLabelTooltipPointerInside = false;
-      this._selectedLabelTooltipDismissedTrigger = null;
-    }
-  }
-
-  private _clearSelectedLabelTooltipHideTimer(): void {
-    if (this._selectedLabelTooltipHideTimer === null) return;
-    window.clearTimeout(this._selectedLabelTooltipHideTimer);
-    this._lifecycleTimers.delete(this._selectedLabelTooltipHideTimer);
-    this._selectedLabelTooltipHideTimer = null;
-  }
-
-  private _scheduleSelectedLabelTooltipHide(): void {
-    this._clearSelectedLabelTooltipHideTimer();
-    this._selectedLabelTooltipHideTimer = this._setLifecycleTimeout(() => {
-      this._selectedLabelTooltipHideTimer = null;
-      if (this._selectedLabelTooltipPointerInside) return;
-      const trigger = this._selectedLabelTooltipTrigger;
-      if (trigger && (this._selectedLabelTooltipFocusTrigger === trigger
-        || this._selectedLabelTooltipPointerTrigger === trigger)) return;
-      const focusedTrigger = this._selectedLabelTooltipFocusTrigger;
-      if (focusedTrigger && focusedTrigger !== this._selectedLabelTooltipDismissedTrigger
-        && focusedTrigger.isConnected
-        && this._isSelectedLabelVisibleInViewport(focusedTrigger)) {
-        this._showSelectedLabelTooltip(focusedTrigger);
-        return;
-      }
-      this._hideSelectedLabelTooltip();
-    }, 180);
-  }
-
   private _isSelectedLabelVisibleInViewport(trigger: HTMLElement): boolean {
     if (!trigger.classList.contains('selection-badge-label')) return true;
     const viewport = this._inputContent;
@@ -4632,69 +2509,14 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       && triggerRect.bottom > top && triggerRect.top < bottom;
   }
 
-  private _observeSelectedLabelTooltipTargets(): void {
-    if (typeof ResizeObserver === 'undefined') return;
+
+  // W1-R12A: whether the input is a tooltip observation target. Faithful to the
+  // former `_observeSelectedLabelTooltipTargets` predicate.
+  private _shouldObserveSelectedLabelTooltipInput(): boolean {
     const hasSingleSelection = this._config.selection.mode === 'single'
       && this._getSelectedEntries().length > 0;
     const inputContent = this._getSelectedLabelTooltipContent(this._input);
-    const shouldObserveInput = hasSingleSelection || inputContent?.kind === 'search-query';
-    const chipLabels = this._getActiveChipBadges()
-      .map((badge) => badge.querySelector<HTMLElement>('.selection-badge-label'))
-      .filter((label): label is HTMLElement => label !== null);
-    if (!shouldObserveInput && chipLabels.length === 0) {
-      this._selectedLabelTooltipResizeObserver?.disconnect();
-      this._selectedLabelTooltipResizeObserver = null;
-      return;
-    }
-    if (!this._selectedLabelTooltipResizeObserver) {
-      this._selectedLabelTooltipResizeObserver = new ResizeObserver(() => this._scheduleSelectedLabelTooltipMeasure());
-    }
-    this._selectedLabelTooltipResizeObserver.disconnect();
-    if (shouldObserveInput) this._selectedLabelTooltipResizeObserver.observe(this._input);
-    chipLabels.forEach((label) => {
-      this._selectedLabelTooltipResizeObserver?.observe(label);
-    });
-  }
-
-  private _scheduleSelectedLabelTooltipMeasure = (): void => {
-    if (this._selectedLabelTooltipMeasureFrame !== null || !this.isConnected) return;
-    this._selectedLabelTooltipMeasureFrame = this._requestLifecycleFrame(() => {
-      this._selectedLabelTooltipMeasureFrame = null;
-      this._refreshSelectedLabelTooltipMeasurements();
-    });
-  };
-
-  private _refreshSelectedLabelTooltipMeasurements(): void {
-    this._getActiveChipBadges().forEach((badge) => {
-      const label = badge.querySelector<HTMLElement>('.selection-badge-label');
-      if (!label) return;
-      label.tabIndex = this._isSelectedLabelTruncated(label) ? 0 : -1;
-    });
-    const currentTrigger = this._selectedLabelTooltipTrigger;
-    if (currentTrigger?.classList.contains('selection-badge-label')
-      && !this._isSelectedLabelVisibleInViewport(currentTrigger)) {
-      if (this._selectedLabelTooltipPointerTrigger === currentTrigger) {
-        this._selectedLabelTooltipPointerTrigger = null;
-      }
-      this._hideSelectedLabelTooltip();
-    }
-    const trigger = this._selectedLabelTooltipTrigger
-      ?? this._selectedLabelTooltipFocusTrigger
-      ?? this._selectedLabelTooltipPointerTrigger;
-    if (!trigger) return;
-    if (!trigger.isConnected || !this._isSelectedLabelVisibleInViewport(trigger)) {
-      if (this._selectedLabelTooltipPointerTrigger === trigger) {
-        this._selectedLabelTooltipPointerTrigger = null;
-      }
-      if (this._selectedLabelTooltipTrigger === trigger) this._hideSelectedLabelTooltip();
-      return;
-    }
-    const content = this._getSelectedLabelTooltipContent(trigger);
-    if (content === null || !this._isSelectedLabelTooltipContentTruncated(trigger, content)) {
-      if (this._selectedLabelTooltipTrigger === trigger) this._hideSelectedLabelTooltip();
-      return;
-    }
-    this._showSelectedLabelTooltip(trigger);
+    return hasSingleSelection || inputContent?.kind === 'search-query';
   }
 
   private _syncListboxAccessibility(): void {
@@ -4779,9 +2601,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._runEngineEffects(effects);
 
     // Reopening during exit cancels the old finish callback and restores interactivity.
-    this._cancelDropdownExit();
-    this._dropdown.removeAttribute('inert');
-    this._dropdown.removeAttribute('aria-hidden');
+    this._popupPresentation.presentOpen();
     this._markOpenStart();
     this._scrollToSelectedConfigAtOpen = { ...this._config.scrollToSelected };
     this._openOptionsViewportAnchor = this._scrollToSelectedConfigAtOpen.onOpen === 'preserve'
@@ -4794,7 +2614,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       : null;
     this.setAttribute('data-open', 'true');
     this._liftStackingAncestors();
-    this._dropdown.style.display = 'block';
     this._updateArrowRotation();
 
     // Pointer opening must not turn the previous selection or stale active key
@@ -4828,11 +2647,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
     this.removeAttribute('data-open');
     this._restoreLiftedAncestors();
-    this._dropdown.setAttribute('data-placement', this._resolvedDropdownPlacement);
+    this._popupGeometry.applyPlacementAttribute();
     this._updateArrowRotation();
     // Engine + ARIA close immediately. Only the visual panel waits for exit.
     this._runEngineEffects(effects);
-    this._beginDropdownExit(reason === 'disconnect' || !this.isConnected);
+    this._popupPresentation.beginExit(reason === 'disconnect' || !this.isConnected);
 
     this._emit('close', {});
     this._config.callbacks.onClose?.();
@@ -4843,150 +2662,34 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
    * Defer the one automatic selected-option positioning operation until the
    * dropdown's own entrance geometry has settled. Logical active/ARIA state
    * remains synchronous in _setInitialActiveOption().
+   *
+   * W1-R11A: the deferred operation lifecycle (generation, entrance-settling
+   * scheduling, user-interaction/scroll cancellation, bounded cleanup) is owned
+   * by the OpenSelectedScrollController. This method only supplies the current
+   * opening config and delegates.
    */
   private _scheduleOpenSelectedScroll(): void {
-    this._cancelOpenSelectedScroll();
-    const openingConfig = this._scrollToSelectedConfigAtOpen;
-    if (!openingConfig.enabled) return;
-
-    const generation = this._openSelectedScrollGeneration;
-    const keyboardGeneration = this._keyboardActiveChangeGeneration;
-    const initialScrollTop = this._optionsContainer.scrollTop;
-    const animations: Animation[] = [];
-    const frameIds = new Set<number>();
-    let timerId: number | null = null;
-    let completed = false;
-
-    const isCurrent = () => generation === this._openSelectedScrollGeneration
-      && this._state.isOpen
-      && this.isConnected
-      && this._config.scrollToSelected.enabled
-      && keyboardGeneration === this._keyboardActiveChangeGeneration;
-
-    const removeListeners = () => {
-      this._optionsContainer.removeEventListener('wheel', cancelForUserInput);
-      this._optionsContainer.removeEventListener('touchstart', cancelForUserInput);
-      this._optionsContainer.removeEventListener('pointerdown', cancelForUserInput);
-      this._optionsContainer.removeEventListener('scroll', cancelForUserScroll);
-      for (const animation of animations) {
-        animation.removeEventListener('finish', onAnimationStateChange);
-        animation.removeEventListener('cancel', onAnimationStateChange);
-      }
-    };
-
-    const cleanup = () => {
-      removeListeners();
-      for (const id of frameIds) cancelAnimationFrame(id);
-      frameIds.clear();
-      if (timerId !== null) {
-        clearTimeout(timerId);
-        this._lifecycleTimers.delete(timerId);
-        timerId = null;
-      }
-      if (this._openSelectedScrollCleanup === cleanup) {
-        this._openSelectedScrollCleanup = null;
-      }
-    };
-
-    const cancelForUserInput = () => this._cancelOpenSelectedScroll();
-    const cancelForUserScroll = () => {
-      if (Math.abs(this._optionsContainer.scrollTop - initialScrollTop) > 1) {
-        this._cancelOpenSelectedScroll();
-      }
-    };
-
-    const finish = () => {
-      if (completed) return;
-      completed = true;
-      cleanup();
-      if (!isCurrent()) return;
-      const frameId = requestAnimationFrame(() => {
-        frameIds.delete(frameId);
-        cleanup();
-        if (!isCurrent()) return;
-        if (openingConfig.onOpen === 'preserve') {
-          this._restorePreservedOptionsViewport();
-        } else {
-          this._scrollToSelected({
-            onlyIfNeeded: openingConfig.onOpen === 'reveal',
-            setActive: false,
-            config: openingConfig,
-          });
-        }
-      });
-      frameIds.add(frameId);
-      this._openSelectedScrollCleanup = cleanup;
-    };
-
-    const onAnimationStateChange = () => {
-      if (animations.every((animation) =>
-        animation.playState === 'finished' || animation.playState === 'idle'
-      )) finish();
-    };
-
-    const begin = () => {
-      if (!isCurrent()) {
-        cleanup();
-        return;
-      }
-
-      const getAnimations = this._dropdown.getAnimations;
-      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      if (!reducedMotion && typeof getAnimations === 'function') {
-        for (const animation of getAnimations.call(this._dropdown)) {
-          const timing = animation.effect?.getComputedTiming();
-          if (!timing || timing.iterations === Infinity || animation.playState === 'finished'
-            || animation.playState === 'idle') continue;
-          animations.push(animation);
-        }
-      }
-
-      if (animations.length === 0) {
-        if (!reducedMotion && typeof getAnimations !== 'function') {
-          const fallbackWait = this._getDropdownEntranceFallbackDurationMs();
-          if (fallbackWait > 0) {
-            timerId = window.setTimeout(finish, fallbackWait + 34);
-            this._lifecycleTimers.add(timerId);
-            return;
-          }
-        }
-        finish();
-        return;
-      }
-
-      for (const animation of animations) {
-        animation.addEventListener('finish', onAnimationStateChange);
-        animation.addEventListener('cancel', onAnimationStateChange);
-      }
-
-      const remainingMs = Math.max(...animations.map((animation) => {
-        const timing = animation.effect?.getComputedTiming();
-        const endTime = Number(timing?.endTime);
-        const currentTime = Number(animation.currentTime ?? 0);
-        return Number.isFinite(endTime) ? Math.max(0, endTime - currentTime) : 0;
-      }));
-      const boundedWait = Math.min(10_000, remainingMs + 50);
-      timerId = window.setTimeout(finish, boundedWait);
-      this._lifecycleTimers.add(timerId);
-    };
-
-    this._optionsContainer.addEventListener('wheel', cancelForUserInput, { passive: true });
-    this._optionsContainer.addEventListener('touchstart', cancelForUserInput, { passive: true });
-    this._optionsContainer.addEventListener('pointerdown', cancelForUserInput, { passive: true });
-    this._optionsContainer.addEventListener('scroll', cancelForUserScroll, { passive: true });
-    this._openSelectedScrollCleanup = cleanup;
-
-    const frameId = requestAnimationFrame(() => {
-      frameIds.delete(frameId);
-      begin();
+    this._openSelectedScroll.schedule({
+      enabled: this._scrollToSelectedConfigAtOpen.enabled,
+      onOpen: this._scrollToSelectedConfigAtOpen.onOpen,
     });
-    frameIds.add(frameId);
   }
 
   private _cancelOpenSelectedScroll(): void {
-    this._openSelectedScrollGeneration += 1;
-    this._openSelectedScrollCleanup?.();
-    this._openSelectedScrollCleanup = null;
+    this._openSelectedScroll.cancel();
+  }
+
+  /** Executes the deferred scroll target in the current open-selected operation. */
+  private _runOpenSelectedScroll(onOpen: ScrollToSelectedConfig['onOpen']): void {
+    if (onOpen === 'preserve') {
+      this._restorePreservedOptionsViewport();
+    } else {
+      this._scrollToSelected({
+        onlyIfNeeded: onOpen === 'reveal',
+        setActive: false,
+        config: this._scrollToSelectedConfigAtOpen,
+      });
+    }
   }
 
   private _captureOptionsViewportAnchor(): OptionsViewportAnchor {
@@ -5008,15 +2711,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
     }
 
-    if (this._guardedVirtualizer && order.length > 0
-      && typeof this._guardedVirtualizer.computeWindow === 'function') {
+    const anchorVirtualizer = this._guarded.virtualizerInstance;
+    if (anchorVirtualizer && order.length > 0
+      && typeof anchorVirtualizer.computeWindow === 'function') {
       const viewportHeight = this._resolveGuardedViewportHeight();
-      const index = this._guardedVirtualizer.computeWindow(scrollTop, viewportHeight).startIndex;
+      const index = anchorVirtualizer.computeWindow(scrollTop, viewportHeight).startIndex;
       const key = order[index] ?? null;
       if (key !== null) {
         return {
           key,
-          offset: this._guardedVirtualizer.cumulativeOffset(index) - scrollTop,
+          offset: anchorVirtualizer.cumulativeOffset(index) - scrollTop,
           scrollTop,
           order,
         };
@@ -5052,17 +2756,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         const optionTop = option?.getBoundingClientRect().top;
         if (option && option.getBoundingClientRect().height > 0 && Number.isFinite(optionTop)) {
           targetScrollTop = scroller.scrollTop + optionTop! - viewportTop - anchor.offset;
-        } else if (this._guardedVirtualizer) {
-          targetScrollTop = this._guardedVirtualizer.cumulativeOffset(displayIndex) - anchor.offset;
+        } else if (this._guarded.virtualizerInstance) {
+          targetScrollTop = this._guarded.virtualizerInstance.cumulativeOffset(displayIndex) - anchor.offset;
         }
       }
     }
 
     if (targetScrollTop === null) targetScrollTop = anchor.scrollTop;
     let maxScrollTop = Number.POSITIVE_INFINITY;
-    if (this._guardedVirtualizer) {
+    if (this._guarded.virtualizerInstance) {
       maxScrollTop = Math.max(0,
-        this._guardedVirtualizer.cumulativeOffset(nextOrder.length) - viewportHeight);
+        this._guarded.virtualizerInstance.cumulativeOffset(nextOrder.length) - viewportHeight);
     } else if (scroller.scrollHeight > 0 && scroller.clientHeight > 0) {
       maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     }
@@ -5072,7 +2776,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // The coordinator owns this single restoration write. The virtualizer may
     // update its mounted window in response, but it must not issue a second
     // physical positioning correction for this transaction.
-    this._guardedVirtualScrollTop = targetScrollTop;
+    this._guarded.setScrollTop(targetScrollTop);
     scroller.scrollTop = targetScrollTop;
   }
 
@@ -5104,68 +2808,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     return Math.min(10_000, Math.max(maxAnimation, maxTransition));
   }
 
-  /** Stop an outstanding exit before reopening, disconnecting or starting another one. */
-  private _cancelDropdownExit(): void {
-    if (this._dropdownExitTimer !== null) {
-      window.clearTimeout(this._dropdownExitTimer);
-      this._dropdownExitTimer = null;
-    }
-    this._dropdown.removeEventListener('animationend', this._onDropdownExitAnimationEnd);
-    this._dropdown.removeAttribute('data-motion');
-  }
-
-  private _finishDropdownExit(): void {
-    if (this._state.isOpen || this._dropdown.getAttribute('data-motion') !== 'closing') return;
-    this._cancelDropdownExit();
-    this._dropdown.style.display = 'none';
-  }
-
-  private _beginDropdownExit(immediate: boolean): void {
-    this._cancelDropdownExit();
-    // Inert + aria-hidden apply at logical close, not at animation completion.
-    this._dropdown.setAttribute('inert', '');
-    this._dropdown.setAttribute('aria-hidden', 'true');
-    if (immediate || this._dropdown.style.display === 'none') {
-      this._dropdown.style.display = 'none';
-      return;
-    }
-    this._dropdown.setAttribute('data-motion', 'closing');
-    const duration = this._getDropdownExitDurationMs();
-    if (duration <= 0) {
-      this._finishDropdownExit();
-      return;
-    }
-    // animationend optimizes normal completion; timeout handles missing/cancelled events.
-    this._dropdown.addEventListener('animationend', this._onDropdownExitAnimationEnd);
-    this._dropdownExitTimer = window.setTimeout(() => this._finishDropdownExit(), duration + 34);
-  }
-
-  /** CSS animations may be disabled or customized by consumers; never wait forever. */
-  private _getDropdownExitDurationMs(): number {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0;
-    const style = getComputedStyle(this._dropdown);
-    const names = style.animationName.split(',').map((value) => value.trim());
-    if (!names.length || names.every((name) => !name || name === 'none')) return 0;
-    const toMs = (value: string): number => {
-      const trimmed = value.trim();
-      const parsed = Number.parseFloat(trimmed);
-      if (!Number.isFinite(parsed)) return 0;
-      return trimmed.endsWith('ms') ? parsed : trimmed.endsWith('s') ? parsed * 1000 : 0;
-    };
-    const durations = style.animationDuration.split(',');
-    const delays = style.animationDelay.split(',');
-    const counts = style.animationIterationCount.split(',');
-    const maximum = names.reduce((max, name, index) => {
-      if (!name || name === 'none') return max;
-      const duration = toMs(durations[index % durations.length] ?? '0s');
-      const delay = toMs(delays[index % delays.length] ?? '0s');
-      const count = Number.parseFloat(counts[index % counts.length] ?? '1');
-      const iterations = Number.isFinite(count) ? Math.max(0, count) : 1;
-      return Math.max(max, Math.max(0, duration * iterations + delay));
-    }, 0);
-    return Math.min(maximum, 10_000);
-  }
-
   private _updateDropdownVisibility(): void {
     if (this._state.isOpen) {
       this.setAttribute('data-open', 'true');
@@ -5181,60 +2823,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _liftStackingAncestors(): void {
-    this._restoreLiftedAncestors();
-
-    let ancestor = this.parentElement;
-    while (ancestor && ancestor !== document.body) {
-      if (this._createsStackingContext(ancestor)) {
-        const hadMarker = ancestor.hasAttribute('data-smilodon-open-ancestor');
-        this._liftedAncestors.push({
-          element: ancestor,
-          position: ancestor.style.position,
-          zIndex: ancestor.style.zIndex,
-          hadMarker,
-        });
-
-        if (getComputedStyle(ancestor).position === 'static') {
-          ancestor.style.position = 'relative';
-        }
-
-        ancestor.style.zIndex = 'var(--select-ancestor-open-z-index, var(--select-host-open-z-index, var(--select-dropdown-z-index, 1000)))';
-        ancestor.setAttribute('data-smilodon-open-ancestor', 'true');
-      }
-
-      ancestor = ancestor.parentElement;
-    }
+    // R10C: stacking-context ancestor promotion owned by PopupGeometryCoordinator.
+    this._popupGeometry.liftStackingAncestors();
   }
 
   private _restoreLiftedAncestors(): void {
-    for (const lifted of this._liftedAncestors) {
-      lifted.element.style.position = lifted.position;
-      lifted.element.style.zIndex = lifted.zIndex;
-
-      if (!lifted.hadMarker) {
-        lifted.element.removeAttribute('data-smilodon-open-ancestor');
-      }
-    }
-
-    this._liftedAncestors = [];
-  }
-
-  private _createsStackingContext(element: HTMLElement): boolean {
-    const style = getComputedStyle(element);
-
-    if (style.position === 'fixed' || style.position === 'sticky') return true;
-    if (style.zIndex !== 'auto' && style.position !== 'static') return true;
-    if (style.opacity !== '1') return true;
-    if (style.transform !== 'none') return true;
-    if (style.filter !== 'none') return true;
-    if ((style as CSSStyleDeclaration & { backdropFilter?: string }).backdropFilter && (style as CSSStyleDeclaration & { backdropFilter?: string }).backdropFilter !== 'none') return true;
-    if (style.perspective !== 'none') return true;
-    if (style.mixBlendMode !== 'normal') return true;
-    if (style.isolation === 'isolate') return true;
-    if (style.contain.includes('paint') || style.contain.includes('layout')) return true;
-    if (style.willChange.includes('transform') || style.willChange.includes('opacity') || style.willChange.includes('filter')) return true;
-
-    return false;
+    this._popupGeometry.restore();
   }
 
   private _updateArrowRotation(): void {
@@ -5344,76 +2938,23 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _handleSearch(query: string): void {
-    const previousQuery = this._acknowledgedPendingSearchQuery ?? this._state.searchQuery;
-    const queryPresenceChanged = Boolean(previousQuery) !== Boolean(query);
-    if (
-      this._dataRequestCoordinator
-      && (this._acknowledgedProjectionPending || this._acknowledgedProjectionSettling)
-    ) {
-      // Keep the committed query/generation stable until the accepted snapshot
-      // has been projected. Coalesce input as a latest-wins intent and dispatch
-      // exactly one new generation after recovery/projection succeeds.
-      this._acknowledgedPendingSearchQuery = query;
-      this._input.value = query;
-      this._syncClearControlState();
-      if (queryPresenceChanged) this._observeSelectedLabelTooltipTargets();
-      this._refreshSelectedLabelTooltipMeasurements();
-      return;
-    }
+    // W1-R6A: acknowledged branches are owned by the request controller, which
+    // preserves latest-wins coalescing, deferred re-dispatch and the local
+    // acknowledged setQuery path. Legacy/local-only behavior stays below.
+    if (this._acknowledged.handleSearchIntent(query)) return;
 
-    if (
-      this._dataLoadingConfig.protocol === 'acknowledged'
-      && (this._dataLoadingConfig.searchMode === 'remote' || this._dataLoadingConfig.searchMode === 'hybrid')
-    ) {
-      const wasEligible = Array.from(this._state.searchQuery.trim()).length
-        >= this._dataLoadingConfig.minSearchCharacters;
-      const isEligible = Array.from(query.trim()).length >= this._dataLoadingConfig.minSearchCharacters;
-      if (wasEligible && !isEligible) this._cancelBusyPresentation();
-      this._state.searchQuery = query;
-      this._syncClearControlState();
-      if (queryPresenceChanged) this._observeSelectedLabelTooltipTargets();
-      this._refreshSelectedLabelTooltipMeasurements();
-      this._state.lastNotifiedQuery = query;
-      this._state.lastNotifiedResultCount = 0;
-      if (this._dataRequestCoordinator) {
-        const beforeSnapshot = this._dataRequestCoordinator.getSnapshot();
-        const actions = this._dataRequestCoordinator.setQuery(query);
-        if (this._acknowledgedReady) this._dispatchAcknowledgedActions(actions);
-        const startsRequest = actions.some((action) => action.type === 'request');
-        if (this._acknowledgedReady && !startsRequest) {
-          const snapshot = this._dataRequestCoordinator.getSnapshot();
-          const restoredDataChanged = beforeSnapshot.items.length !== snapshot.items.length
-            || beforeSnapshot.items.some((item, index) => item !== snapshot.items[index])
-            || beforeSnapshot.hasMore !== snapshot.hasMore
-            || JSON.stringify(beforeSnapshot.nextEligiblePosition) !== JSON.stringify(snapshot.nextEligiblePosition);
-          this._state.isBusy = snapshot.busy || this._acknowledgedProjectionPending;
-          this._state.isSearching = snapshot.activeRequest?.kind === 'search';
-          this._syncListboxAccessibility();
-          if (actions.some((action) => action.type === 'cancel') || restoredDataChanged) {
-            void this._projectAcknowledgedSnapshot(snapshot, null, false);
-          } else {
-            this._renderOptions();
-          }
-        } else if (!this._acknowledgedReady) {
-          this._renderOptions();
-        }
-      } else if (!this._state.isOpen) {
-        this._handleOpen();
-      } else {
-        this._renderOptions();
-      }
-      return;
-    }
+    const previousQuery = this._state.searchQuery;
+    const queryPresenceChanged = Boolean(previousQuery) !== Boolean(query);
 
     this._state.searchQuery = query;
     this._syncClearControlState();
-    if (queryPresenceChanged) this._observeSelectedLabelTooltipTargets();
-    this._refreshSelectedLabelTooltipMeasurements();
+    if (queryPresenceChanged) this._chipPresenter.observeTargets();
+    this._chipPresenter.refreshMeasurements();
 
-    if (this._dataLoadingConfig.protocol === 'acknowledged' && this._dataRequestCoordinator) {
+    if (this._dataLoadingConfig.protocol === 'acknowledged') {
       // Local acknowledged search has no remote request, but pagination still
       // belongs to the coordinator's current query generation.
-      this._dispatchAcknowledgedActions(this._dataRequestCoordinator.setQuery(query));
+      this._acknowledged.dispatchLocalSearchQuery(query);
     }
 
     if (query.length > 0) {
@@ -5422,7 +2963,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     } else {
       this._pendingSearchRenderMark = false;
     }
-    
+
     // Clear previous search timeout
     if (this._searchTimeout) {
       clearTimeout(this._searchTimeout);
@@ -5431,7 +2972,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // Search immediately - no debouncing for better responsiveness
     // Users expect instant feedback as they type
     this._state.isSearching = false;
-    
+
     // Ensure dropdown is open when searching
     if (!this._state.isOpen) {
       this._handleOpen();
@@ -5439,22 +2980,22 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       // Filter and render options immediately
       this._renderOptions();
     }
-    
+
     // PERF: Use optimized filter function
     const filteredItems = this._filterItemsByQuery(this._state.loadedItems, query);
     const count = filteredItems.length;
-    
+
     // Announce search results for accessibility
     const trimmedQuery = query.trim();
     if (trimmedQuery) {
       this._announce(`${count} result${count !== 1 ? 's' : ''} found for "${query}"`);
     }
-    
+
     // Only notify if query or result count changed to prevent infinite loops
     if (query !== this._state.lastNotifiedQuery || count !== this._state.lastNotifiedResultCount) {
       this._state.lastNotifiedQuery = query;
       this._state.lastNotifiedResultCount = count;
-      
+
       // Use setTimeout to avoid synchronous state updates during render
       this._setLifecycleTimeout(() => {
         this._emit('search', { query, results: filteredItems, count });
@@ -5464,120 +3005,74 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _handleKeydown(e: KeyboardEvent): void {
-    if (e.key === 'Escape' && !this._selectedLabelTooltip.hidden) {
-      e.preventDefault();
-      e.stopPropagation();
-      this._dismissSelectedLabelTooltip();
+    const decision = resolveKeyboardIntent({
+      key: e.key,
+      modifiers: {
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+      },
+      enabled: this._config.enabled,
+      isOpen: this._state.isOpen,
+      searchable: this._config.searchable === true,
+      selectionMode: this._config.selection.mode,
+      targetIsInput: e.target === this._input,
+      tooltipVisible: !this._selectedLabelTooltip.hidden,
+    });
+
+    if (decision.stopPropagation) e.stopPropagation();
+    if (decision.preventDefault) e.preventDefault();
+
+    const intent = decision.intent;
+    if (!intent) return;
+
+    const toggleKey = e.ctrlKey || e.metaKey;
+    const shiftKey = e.shiftKey;
+
+    // W1-R11B: intent dispatch is owned by NavigationExecutor; the pre-execution
+    // tooltip dismissal stays here (it is not a navigation effect). Native Space
+    // is intentionally inert (the keydown was shielded from ancestors above).
+    if (intent.type === 'dismiss-tooltip') {
+      this._chipPresenter.dismiss();
       return;
     }
-    if (!this._config.enabled) return;
+    this._navigationExecutor.execute(intent, { shiftKey, toggleKey });
+  }
 
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        if (!this._state.isOpen) {
-          this._handleOpen();
-        } else {
-          this._moveActive(1, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        if (!this._state.isOpen) {
-          this._handleOpen();
-        } else {
-          this._moveActive(-1, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
-        break;
-      case 'Home':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          if (this._usesSelectedFirstVisualOrder()) {
-            this._moveToVisualBoundary('first', { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-            break;
-          }
-          const selectableIndices = this._getSelectableOptionIndices();
-          const firstIndex = selectableIndices[0];
-          if (firstIndex === undefined) break;
-          this._setActive(firstIndex);
-          if (this._config.selection.mode === 'multi' && e.shiftKey) {
-            const targetKey = this._itemRegistry.indexToKey.get(firstIndex);
-            if (targetKey !== undefined) this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !(e.ctrlKey || e.metaKey) });
-          }
-        }
-        break;
-      case 'End':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          if (this._usesSelectedFirstVisualOrder()) {
-            this._moveToVisualBoundary('last', { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-            break;
-          }
-          const selectableIndices = this._getSelectableOptionIndices();
-          const lastIndex = selectableIndices[selectableIndices.length - 1];
-          if (lastIndex === undefined) break;
-          this._setActive(lastIndex);
-          if (this._config.selection.mode === 'multi' && e.shiftKey) {
-            const targetKey = this._itemRegistry.indexToKey.get(lastIndex);
-            if (targetKey !== undefined) this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !(e.ctrlKey || e.metaKey) });
-          }
-        }
-        break;
-      case 'PageDown':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          this._moveActive(10, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
-        break;
-      case 'PageUp':
-        e.preventDefault();
-        if (this._state.isOpen) {
-          this._moveActive(-10, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey });
-        }
-        break;
-      case 'Enter':
-      case ' ':
-        if (e.key === ' ' && this._config.searchable && e.target === this._input) {
-          // Preserve native editing but shield the composed Space keydown from
-          // ancestor shortcuts/triggers that could steal focus or close the popup.
-          // Do not preventDefault: the browser must insert Space and emit input.
-          e.stopPropagation();
-          break;
-        }
-        e.preventDefault();
-        if (!this._state.isOpen) {
-          this._handleOpen();
-        } else {
-          const activeKey = this._engine.state.activeKey;
-          const currentIndex = activeKey === null ? -1 : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
-          if (currentIndex >= 0) {
-            this._selectOption(currentIndex, { shiftKey: e.shiftKey, toggleKey: e.ctrlKey || e.metaKey, reason: 'keyboard' });
-          }
-        }
-        break;
-      case 'Escape':
-        e.preventDefault();
-        this._handleClose('escape');
-        break;
-      case 'Tab':
-        if (this._state.isOpen) {
-          this._handleClose();
-        }
-        break;
-      case 'a':
-      case 'A':
-        if ((e.ctrlKey || e.metaKey) && !e.altKey
-          && this._config.selection.mode === 'multi' && !this._config.searchable) {
-          e.preventDefault();
-          this._selectAll();
-        }
-        break;
-      default:
-        // Type-ahead search
-        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          this._handleTypeAhead(e.key);
-        }
-        break;
+  // W1-R11B: boundary execution (first/last). Restored verbatim from the former
+  // inline keydown switch case so navigation semantics are unchanged.
+  private _handleBoundaryIntent(
+    boundary: 'first' | 'last',
+    opts: { shiftKey: boolean; toggleKey: boolean },
+  ): void {
+    const { shiftKey, toggleKey } = opts;
+    if (this._usesSelectedFirstVisualOrder()) {
+      this._moveToVisualBoundary(boundary, { shiftKey, toggleKey });
+      return;
+    }
+    const selectableIndices = this._getSelectableOptionIndices();
+    const targetIndex = boundary === 'first'
+      ? selectableIndices[0]
+      : selectableIndices[selectableIndices.length - 1];
+    if (targetIndex === undefined) return;
+    this._setActive(targetIndex);
+    if (this._config.selection.mode === 'multi' && shiftKey) {
+      const targetKey = this._itemRegistry.indexToKey.get(targetIndex);
+      if (targetKey !== undefined) {
+        this._selectKeyboardRange(this._rangeAnchorKey ?? targetKey, targetKey, { clear: !toggleKey });
+      }
+    }
+  }
+
+  // W1-R11B: activation execution. Restored verbatim from the former inline
+  // keydown switch case so activation semantics are unchanged.
+  private _handleActivateIntent(opts: { shiftKey: boolean; toggleKey: boolean }): void {
+    const { shiftKey, toggleKey } = opts;
+    const activeKey = this._engine.state.activeKey;
+    const currentIndex = activeKey === null ? -1 : this._itemRegistry.keyToIndex.get(activeKey) ?? -1;
+    if (currentIndex >= 0) {
+      this._selectOption(currentIndex, { shiftKey, toggleKey, reason: 'keyboard' });
     }
   }
 
@@ -5756,7 +3251,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._ensureRegistryCurrent();
     const record = this._getRecordByIndex(index);
     let option = this._getOptionElementByIndex(index);
-    if (!option && record && this._guardedVirtualizer) {
+    if (!option && record && this._guarded.hasVirtualizer) {
       this._materializeGuardedVirtualKey(record.key);
       option = this._getOptionElementByIndex(index);
     }
@@ -5822,7 +3317,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _getSelectableOptionIndices(): number[] {
-    if (this._guardedVirtualizer) {
+    if (this._guarded.hasVirtualizer) {
       return this._renderPlan.filteredKeys.flatMap((key) => {
         const record = this._itemRegistry.keyToRecord.get(key);
         return record && !record.disabled ? [record.index] : [];
@@ -6126,70 +3621,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _getActiveChipBadges(): HTMLSpanElement[] {
-    return Array.from(this._inputContent.querySelectorAll<HTMLSpanElement>('.selection-badge'))
-      .filter((badge) => badge.dataset.motion !== 'exiting' && !badge.hasAttribute('inert'));
+    // R10B: chip DOM realization order/visibility is owned by the presenter.
+    return this._chipPresenter.getActiveBadges(this._inputContent);
   }
 
   private _getActiveChipRemoveButtons(): HTMLButtonElement[] {
-    return this._getActiveChipBadges()
-      .map((badge) => badge.querySelector<HTMLButtonElement>('[part="chip-remove"]'))
-      .filter((button): button is HTMLButtonElement => button !== null && !button.disabled);
+    return this._chipPresenter.getActiveRemoveButtons(this._inputContent);
   }
 
   private _clearChipPresentation(): void {
-    const badges = new Set(this._chipElements.values());
-    const tooltipTriggers = [
-      this._selectedLabelTooltipTrigger,
-      this._selectedLabelTooltipPointerTrigger,
-      this._selectedLabelTooltipFocusTrigger,
-      this._selectedLabelTooltipDismissedTrigger,
-    ];
-    if (tooltipTriggers.some((trigger) => trigger !== null
-      && Array.from(badges).some((badge) => badge.contains(trigger)))) {
-      this._hideSelectedLabelTooltip(true);
+    // R10B: cancel exit resources + detach chip DOM via the presenter. The
+    // tooltip-trigger cleanup and placeholder reconciliation below remain
+    // component-owned (selected-label tooltip + placeholder authority).
+    const badges = new Set<HTMLSpanElement>();
+    for (const key of this._chipPresenter.mountedOrder(this._inputContent)) {
+      const badge = this._chipPresenter.getBadge(key);
+      if (badge) badges.add(badge);
     }
-    for (const [key, state] of this._chipExitStates) {
-      window.clearTimeout(state.timer);
-      this._chipExitStates.delete(key);
-      state.animations.forEach((animation) => animation.cancel());
+    if (this._chipPresenter.hasTriggerWithin(badges)) {
+      this._chipPresenter.hide(true);
     }
-    for (const badge of this._chipElements.values()) {
-      badge.removeAttribute('inert');
-      badge.remove();
-    }
-    this._chipExitStates.clear();
-    this._chipElements.clear();
-  }
-
-  private _cancelChipExit(key: SelectKey, badge: HTMLSpanElement): void {
-    const state = this._chipExitStates.get(key);
-    if (!state || state.badge !== badge) return;
-    window.clearTimeout(state.timer);
-    this._chipExitStates.delete(key);
-    state.animations.forEach((animation) => animation.cancel());
-    badge.removeAttribute('data-motion');
-    badge.removeAttribute('aria-hidden');
-    badge.removeAttribute('inert');
-    badge.setAttribute('part', 'chip');
-    const removeButton = badge.querySelector<HTMLButtonElement>('[part="chip-remove"]');
-    if (removeButton) removeButton.disabled = false;
-  }
-
-  private _finishChipExit(key: SelectKey, expected: HTMLSpanElement): void {
-    const state = this._chipExitStates.get(key);
-    if (!state || state.badge !== expected) return;
-    window.clearTimeout(state.timer);
-    this._chipExitStates.delete(key);
-    state.animations.forEach((animation) => {
-      if (animation.playState !== 'finished') animation.cancel();
-    });
-    this._chipElements.delete(key);
-    expected.remove();
-    if (this.isConnected) {
-      this._syncMultiSelectPlaceholderVisibility();
-      this._observeSelectedLabelTooltipTargets();
-      this._refreshSelectedLabelTooltipMeasurements();
-    }
+    this._chipPresenter.clear(this._inputContent);
   }
 
   private _moveFocusOutOfChip(badge: HTMLSpanElement): void {
@@ -6205,157 +3657,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     else this._input.focus({ preventScroll: true });
   }
 
-  private _beginChipExit(key: SelectKey, badge: HTMLSpanElement): void {
-    if (this._chipExitStates.has(key)) return;
-    this._moveFocusOutOfChip(badge);
-    const label = badge.querySelector<HTMLElement>('.selection-badge-label');
-    if (label) {
-      this._removeSelectedLabelTooltipDescription(label);
-      label.tabIndex = -1;
-      if (this._selectedLabelTooltipPointerTrigger === label) this._selectedLabelTooltipPointerTrigger = null;
-      if (this._selectedLabelTooltipFocusTrigger === label) this._selectedLabelTooltipFocusTrigger = null;
-      if (this._selectedLabelTooltipDismissedTrigger === label) this._selectedLabelTooltipDismissedTrigger = null;
-      if (this._selectedLabelTooltipTrigger === label) this._hideSelectedLabelTooltip();
-    }
-
-    badge.dataset.motion = 'exiting';
-    badge.setAttribute('aria-hidden', 'true');
-    badge.setAttribute('inert', '');
-    badge.setAttribute('part', 'chip-exiting');
-    const removeButton = badge.querySelector<HTMLButtonElement>('[part="chip-remove"]');
-    if (removeButton) removeButton.disabled = true;
-    // Force style resolution after the exiting part is exposed. This also
-    // verifies that a consumer keyframe is actually available across Shadow DOM.
-    badge.getBoundingClientRect();
-    const animations = (typeof badge.getAnimations === 'function' ? badge.getAnimations() : []).filter((animation) => {
-      const cssAnimation = animation as CSSAnimation;
-      return typeof cssAnimation.animationName === 'string'
-        && cssAnimation.animationName !== 'none'
-        && animation.playState !== 'idle';
-    });
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    if (reducedMotion || animations.length === 0) {
-      badge.removeAttribute('data-motion');
-      this._chipExitStates.set(key, { badge, animations: [], timer: 0 });
-      this._finishChipExit(key, badge);
-      return;
-    }
-
-    const endTimes = animations.map((animation) => Number(animation.effect?.getComputedTiming().endTime ?? 0));
-    const maxEndTime = Math.max(0, ...endTimes);
-    const fallbackDelay = Math.min(Number.isFinite(maxEndTime) ? maxEndTime + 100 : 1000, 5000);
-    const timer = window.setTimeout(() => this._finishChipExit(key, badge), fallbackDelay);
-    this._chipExitStates.set(key, { badge, animations, timer });
-    void Promise.allSettled(animations.map((animation) => animation.finished))
-      .then(() => this._finishChipExit(key, badge));
-  }
-
-  private _createChip(key: SelectKey): HTMLSpanElement {
-    const badge = document.createElement('span');
-    badge.className = 'selection-badge';
-    badge.setAttribute('part', 'chip');
-    const label = document.createElement('span');
-    label.className = 'selection-badge-label';
-    label.setAttribute('part', 'chip-label');
-    this._selectedLabelKeys.set(label, key);
-    badge.appendChild(label);
-    this._chipElements.set(key, badge);
-    return badge;
-  }
-
-  private _updateChip(key: SelectKey, index: number, item: unknown, badge: HTMLSpanElement): void {
-    const getLabel = this._config.serverSide.getLabelFromItem || ((value) => (value as any)?.label ?? String(value));
-    const labelText = getLabel(item);
-    badge.className = 'selection-badge';
-    if (this._config.styles.classNames?.badge) {
-      badge.classList.add(...this._config.styles.classNames.badge.split(' ').filter(Boolean));
-    }
-    badge.setAttribute('part', 'chip');
-    badge.removeAttribute('aria-hidden');
-    badge.removeAttribute('inert');
-    badge.removeAttribute('data-motion');
-    const label = badge.querySelector<HTMLElement>('.selection-badge-label')!;
-    label.className = 'selection-badge-label';
-    if (this._config.styles.classNames?.badgeLabel) {
-      label.classList.add(...this._config.styles.classNames.badgeLabel.split(' ').filter(Boolean));
-    }
-    label.textContent = labelText;
-    this._selectedLabelKeys.set(label, key);
-
-    const shouldShowRemove = this._config.selection.showRemoveButton !== false;
-    let removeButton = badge.querySelector<HTMLButtonElement>('[part="chip-remove"]');
-    if (!shouldShowRemove) {
-      removeButton?.remove();
-      return;
-    }
-    if (!removeButton) {
-      removeButton = document.createElement('button');
-      removeButton.type = 'button';
-      removeButton.addEventListener('pointerdown', (event) => {
-        event.stopPropagation();
-        event.preventDefault();
-      });
-      removeButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        event.preventDefault();
-        this._handleOptionRemove(index, key);
-      });
-      const removeIcon = document.createElement('span');
-      removeIcon.className = 'badge-remove-icon';
-      removeIcon.setAttribute('part', 'chip-remove-icon');
-      removeButton.appendChild(removeIcon);
-      badge.appendChild(removeButton);
-    }
-    removeButton.className = 'badge-remove';
-    if (this._config.styles.classNames?.removeButton) {
-      removeButton.classList.add(...this._config.styles.classNames.removeButton.split(' ').filter(Boolean));
-    }
-    if (this._config.styles.classNames?.badgeRemove) {
-      removeButton.classList.add(...this._config.styles.classNames.badgeRemove.split(' ').filter(Boolean));
-    }
-    removeButton.setAttribute('part', 'chip-remove');
-    removeButton.setAttribute('aria-label', `Remove ${labelText}`);
-    removeButton.disabled = false;
-    const removeIcon = removeButton.querySelector<HTMLElement>('[part="chip-remove-icon"]')!;
-    removeIcon.className = 'badge-remove-icon';
-    if (this._config.styles.classNames?.badgeRemoveIcon) {
-      removeIcon.classList.add(...this._config.styles.classNames.badgeRemoveIcon.split(' ').filter(Boolean));
-    }
-    this._setIconContent(removeIcon, this._config.selection.removeButtonIcon, '×');
-  }
-
   private _renderSelectedChips(entries: { key: SelectKey; index: number; item: unknown }[]): void {
-    const selectedKeys = new Set(entries.map(({ key }) => key));
-    for (const { key, index, item } of entries) {
-      let badge = this._chipElements.get(key);
-      if (!badge) badge = this._createChip(key);
-      this._cancelChipExit(key, badge);
-      this._updateChip(key, index, item, badge);
-    }
-
-    for (const [key, badge] of this._chipElements) {
-      if (!selectedKeys.has(key)) this._beginChipExit(key, badge);
-    }
-
-    // Do not move chips merely because another chip entered its exit period.
-    // That keeps the exiting chip in its original layout slot while the active
-    // sequence remains correct. Reorder only when selected-key order changed.
-    const desiredBadges = entries
-      .map(({ key }) => this._chipElements.get(key))
-      .filter((badge): badge is HTMLSpanElement => badge !== undefined);
-    const currentBadges = this._getActiveChipBadges();
-    const orderChanged = desiredBadges.length !== currentBadges.length
-      || desiredBadges.some((badge, index) => badge !== currentBadges[index]);
-    if (orderChanged) {
-      let nextSibling: Node = this._input;
-      for (let index = desiredBadges.length - 1; index >= 0; index -= 1) {
-        const badge = desiredBadges[index];
-        if (badge.nextSibling !== nextSibling) this._inputContent.insertBefore(badge, nextSibling);
-        nextSibling = badge;
-      }
-    }
-
-    this._syncMultiSelectPlaceholderVisibility();
+    // R10B: mount/update/exit/reorder of chip DOM lives in the presenter. The
+    // projected entries are supplied here; the presenter invokes the injected
+    // effects (label/class/remove/icon/label-key registration) and reconciles
+    // the placeholder on completion. Scroll generation stays component-owned
+    // and is handled by _updateInputDisplay around this call.
+    this._chipPresenter.render(this._inputContent, this._input, entries);
   }
 
   private _syncMultiSelectPlaceholderVisibility(): void {
@@ -6385,7 +3693,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       : null;
     const focusedBadge = focusedElement?.closest('.selection-badge') as HTMLSpanElement | null;
     const focusedChipKey = focusedBadge
-      ? Array.from(this._chipElements.entries()).find(([, badge]) => badge === focusedBadge)?.[0] ?? null
+      ? this._chipPresenter.keyForBadge(focusedBadge)
       : null;
     const focusedBadgeIndex = focusedBadge ? this._getActiveChipBadges().indexOf(focusedBadge) : -1;
     const selectedItems = selectedEntries.map(({ item }) => item);
@@ -6433,8 +3741,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (newlyAddedKey !== undefined) this._scheduleLatestChipScroll(newlyAddedKey);
     }
     this._syncClearControlState();
-    this._observeSelectedLabelTooltipTargets();
-    this._refreshSelectedLabelTooltipMeasurements();
+    this._chipPresenter.observeTargets();
+    this._chipPresenter.refreshMeasurements();
 
     if (focusedChipKey !== null && !nextKeys.has(focusedChipKey)) {
       const removeButtons = this._getActiveChipRemoveButtons();
@@ -6445,7 +3753,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         this._input.focus({ preventScroll: true });
       }
     } else if (focusedChipKey !== null && focusedElement && !focusedElement.isConnected) {
-      const badge = this._chipElements.get(focusedChipKey);
+      const badge = this._chipPresenter.getBadge(focusedChipKey);
       const removeButton = badge?.querySelector<HTMLButtonElement>('[part="chip-remove"]');
       if (removeButton && !removeButton.disabled) removeButton.focus({ preventScroll: true });
       else this._input.focus({ preventScroll: true });
@@ -6469,10 +3777,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         this._input.focus({ preventScroll: true });
       }
     }
-    if (this._selectedLabelTooltipFocusTrigger === this._input
-      || this._selectedLabelTooltipPointerTrigger === this._input) {
-      this._showSelectedLabelTooltip(this._input);
-    }
+    this._chipPresenter.showIfInputTrigger();
   }
 
   private _cancelLatestChipScroll(): void {
@@ -6589,7 +3894,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     // Resolve against the current eligible render plan first. A selected key
     // outside the filtered projection must never trigger materialization.
     let option = this._getOptionElementByIndex(targetIndex);
-    if (!option && this._guardedVirtualizer) {
+    if (!option && this._guarded.hasVirtualizer) {
       this._materializeGuardedVirtualKey(targetKey);
       option = this._getOptionElementByIndex(targetIndex);
     }
@@ -6702,7 +4007,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _setBusy(busy: boolean): void {
-    if (busy) this._beginBusyPresentation();
+    if (busy) this._busyPresentation.begin();
     this._state.isBusy = busy;
     this._syncListboxAccessibility();
     
@@ -7101,35 +4406,14 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
    */
   private async _loadSelectedItemsByValues(values: unknown[]): Promise<void> {
     if (!this._config.serverSide.fetchSelectedItems) return;
-    
-    this._setBusy(true);
-    const generation = ++this._asyncGeneration;
-    
-    try {
-      const items = await this._config.serverSide.fetchSelectedItems(values);
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
-
-      const fetchedRegistry = createItemRegistry(items, this._itemAdapter, {
-        duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
-      });
-      this._requestSelectionReplacement(fetchedRegistry.records, 'external-value-sync', 'fetched selected items');
-      
-      this._renderOptions();
-      this._updateInputDisplay();
-      this._emitChange();
-      
-      // Scroll to selected if configured
-      if (this._config.scrollToSelected.enabled) {
-        this._scrollToSelected();
-      }
-    } catch (error) {
-      if (generation !== this._asyncGeneration || !this.isConnected) return;
-      this._handleError(error as Error);
-    } finally {
-      if (generation === this._asyncGeneration && this.isConnected) {
-        this._setBusy(false);
-      }
-    }
+    // Full resolution: render + input display + emit, and scroll when configured.
+    await this._selectedResolver.resolve(values, {
+      context: 'fetched selected items',
+      render: true,
+      updateInputDisplay: true,
+      emitChange: true,
+      scrollToSelected: this._config.scrollToSelected.enabled,
+    });
   }
 
   /**
@@ -7166,8 +4450,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     this._renderOptions();
     this._syncClearControlState();
-    this._observeSelectedLabelTooltipTargets();
-    this._refreshSelectedLabelTooltipMeasurements();
+    this._chipPresenter.observeTargets();
+    this._chipPresenter.refreshMeasurements();
   }
 
   /**
@@ -7187,6 +4471,41 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   /**
    * Update component configuration
    */
+  // W1-R9C configuration reconciliation steps (bodies preserved from the former
+  // inline block in updateConfig; orchestration now lives in the coordinator).
+  private _reconcileInputState(): void {
+    if (this._input) {
+      this._input.readOnly = !this._config.searchable;
+      this._syncComboboxAccessibility();
+      if (this._config.selection.mode === 'multi') {
+        this._syncMultiSelectPlaceholderVisibility();
+      } else if (this._state.selectedIndices.size === 0) {
+        this._input.placeholder = this._config.placeholder || 'Select an option...';
+      }
+    }
+  }
+
+  private _reconcileClearControlAria(): void {
+    if (this._clearControl) {
+      this._clearControl.setAttribute('aria-label', this._config.clearControl.ariaLabel || 'Clear selection and search');
+    }
+  }
+
+  private _reconcileClearControlIcon(): void {
+    if (this._clearControlIcon) {
+      // Use config icon if provided, otherwise default SVG
+      if (this._config.clearControl.icon) {
+        this._clearControlIcon.textContent = this._config.clearControl.icon;
+      } else {
+        this._clearControlIcon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4L4 12M4 4L12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      }
+    }
+  }
+
+  private _reconcileInputDisplay(): void {
+    if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
+  }
+
   updateConfig(config: SelectInstanceConfig): void {
     this._invalidateGuardedMeasurements();
     const previousMode = this._config.selection.mode;
@@ -7292,108 +4611,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       });
     }
     
-    // Update input state based on new config
-    if (this._input) {
-      this._input.readOnly = !this._config.searchable;
-      this._syncComboboxAccessibility();
-      if (this._config.selection.mode === 'multi') {
-        this._syncMultiSelectPlaceholderVisibility();
-      } else if (this._state.selectedIndices.size === 0) {
-        this._input.placeholder = this._config.placeholder || 'Select an option...';
-      }
-    }
+    this._configurationLifecycle.reconcileConfiguration();
 
-    if (this._clearControl) {
-      this._clearControl.setAttribute('aria-label', this._config.clearControl.ariaLabel || 'Clear selection and search');
-    }
+    this._acknowledged.onConfigUpdated(previousDataLoadingConfig, searchEligibilityBecameInactive);
 
-    if (this._clearControlIcon) {
-      // Use config icon if provided, otherwise default SVG
-      if (this._config.clearControl.icon) {
-        this._clearControlIcon.textContent = this._config.clearControl.icon;
-      } else {
-        this._clearControlIcon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4L4 12M4 4L12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      }
-    }
-
-    this._syncStyleConfigVariables();
-    this._syncDropdownConfigInlineStyles();
-
-    this._syncListboxAccessibility();
-
-    if (this.isConnected) {
-      this._syncDirectionConfig();
-      this._syncInputContainerMode();
-      this._syncMultiSelectDisplayConfig();
-      this._syncDropdownPlacement();
-      
-      // Re-initialize observers in case infinite scroll was enabled/disabled
-      this._initializeObservers();
-
-      this._syncClearControlState();
-      if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
-      
-      this._renderOptions();
-    } else {
-      this._syncInputContainerMode();
-      this._syncMultiSelectDisplayConfig();
-      this._syncClearControlState();
-      if (!this._isActivelyEditingSearchInput()) this._updateInputDisplay();
-    }
-
-    this._acknowledgedSearchMode = this._dataLoadingConfig.searchMode;
-    if (this._dataLoadingConfig.protocol === 'legacy') this._acknowledgedDeferredStart = false;
-    const coordinator = this._dataRequestCoordinator;
-    const switchesToLegacy = previousDataLoadingConfig.protocol === 'acknowledged'
-      && this._dataLoadingConfig.protocol === 'legacy';
-    const acknowledgedModeChanged = previousDataLoadingConfig.protocol !== this._dataLoadingConfig.protocol
-      || previousDataLoadingConfig.searchMode !== this._dataLoadingConfig.searchMode
-      || previousDataLoadingConfig.paginationMode !== this._dataLoadingConfig.paginationMode;
-    if (searchEligibilityBecameInactive) this._cancelBusyPresentation();
-
-    if (coordinator && switchesToLegacy) {
-      if (this._acknowledgedReady && !this._acknowledgedProjectionPending && !this._acknowledgedProjectionSettling) {
-        const update = coordinator.updateConfig(this._createCoordinatorConfig());
-        if (update.status === 'accepted') this._dispatchAcknowledgedActions(update.actions);
-      }
-      this._acknowledgedReady = false;
-      this._dispatchAcknowledgedActions(coordinator.disconnect());
-      if (this._acknowledgedProjectionPending || this._acknowledgedProjectionSettling) {
-        this._clearAcknowledgedCoordinatorAfterProjection = true;
-      } else {
-        this._dataRequestCoordinator = null;
-        this._acknowledgedSearchMode = null;
-        this._state.isBusy = false;
-        this._state.isSearching = false;
-        this._syncListboxAccessibility();
-        this._renderOptions();
-      }
-    } else if (coordinator && this._dataLoadingConfig.protocol === 'acknowledged') {
-      this._clearAcknowledgedCoordinatorAfterProjection = false;
-      if (this._acknowledgedProjectionPending || this._acknowledgedProjectionSettling) {
-        this._acknowledgedConfigUpdatePending = true;
-        this._acknowledgedDeferredModeChange ||= acknowledgedModeChanged;
-      } else if (this._acknowledgedReady) {
-        const update = coordinator.updateConfig(this._createCoordinatorConfig());
-        if (update.status === 'accepted') {
-          this._dispatchAcknowledgedActions(update.actions);
-          const snapshot = coordinator.getSnapshot();
-          this._state.isBusy = snapshot.busy;
-          this._state.isSearching = snapshot.activeRequest?.kind === 'search';
-          this._syncListboxAccessibility();
-          if (update.actions.every((action) => action.type !== 'request')) {
-            if (this._acknowledgedSnapshotDiffersFromLoadedItems(snapshot)) {
-              this._reconcileAcknowledgedSnapshot(snapshot);
-            } else {
-              this._renderOptions();
-            }
-          }
-        }
-      }
-    }
-
-    this._observeSelectedLabelTooltipTargets();
-    this._refreshSelectedLabelTooltipMeasurements();
+    this._chipPresenter.observeTargets();
+    this._chipPresenter.refreshMeasurements();
 
     if (configErrorDetail) {
       this._emit('dataLoadingConfigError', configErrorDetail);
@@ -7407,146 +4630,17 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   /** Open the acknowledged request lifecycle after the host has installed listeners. */
   startDataLoading(): void {
-    const projectionRecoveryOnly = Boolean(
-      this._dataRequestCoordinator && this._acknowledgedProjectionPending,
-    );
-    if (this._dataLoadingConfig.protocol !== 'acknowledged' && !projectionRecoveryOnly) return;
-
-    if (this._dataLoadingConfig.protocol === 'acknowledged' && !this._ensureDataRequestCoordinator()) return;
-    if (!this.isConnected) {
-      if (!this._hasEverConnected) this._acknowledgedDeferredStart = true;
-      return;
-    }
-    if (this._acknowledgedReady) return;
-    if (this._acknowledgedStartTask) {
-      // A reconnect can arrive while the previous readiness task is still
-      // unwinding an interrupted render. Preserve the restart request so the
-      // accepted projection is recovered as soon as that task settles.
-      this._acknowledgedDeferredStart = true;
-      return;
-    }
-
-    const task = this._startAcknowledgedDataLoading();
-    this._acknowledgedStartTask = task;
-    void task.finally(() => {
-      if (this._acknowledgedStartTask !== task) return;
-      this._acknowledgedStartTask = null;
-      if (this._acknowledgedDeferredStart && this.isConnected) {
-        this._acknowledgedDeferredStart = false;
-        this.startDataLoading();
-      }
-    }).catch((error) => this._handleError(error as Error));
+    this._acknowledged.start();
   }
 
   /** Return detached coordinator state without exposing its canonical item storage. */
   getDataLoadingState(): DataLoadingStateSnapshot {
-    const coordinator = this._dataRequestCoordinator;
-    if (!coordinator) {
-      const isRemote = this._dataLoadingConfig.searchMode === 'remote'
-        || this._dataLoadingConfig.searchMode === 'hybrid';
-      const nextEligiblePosition = this._dataLoadingConfig.paginationMode === 'cursor'
-        ? { mode: 'cursor' as const, ordinal: 1 }
-        : {
-          mode: 'page' as const,
-          page: isRemote
-            ? this._dataLoadingConfig.firstPage
-            : (this._config.infiniteScroll.initialPage ?? 1) + 1,
-        };
-      return {
-        status: 'idle',
-        connected: this.isConnected,
-        busy: false,
-        projectionPending: false,
-        queryGeneration: 0,
-        activeRequest: null,
-        hasMore: this._dataLoadingConfig.protocol === 'acknowledged'
-          && !isRemote
-          && (this._config.infiniteScroll.enabled || this._config.loadMore.enabled),
-        nextEligiblePosition,
-        error: null,
-        resourceLimit: null,
-      };
-    }
-
-    const snapshot = coordinator.getSnapshot();
-    const activeRequest = snapshot.activeRequest
-      ? {
-        ...snapshot.activeRequest,
-        position: { ...snapshot.activeRequest.position },
-      } as DataRequest
-      : null;
-    return {
-      status: snapshot.status,
-      connected: snapshot.connected,
-      busy: snapshot.busy || this._acknowledgedProjectionPending,
-      projectionPending: this._acknowledgedProjectionPending,
-      queryGeneration: snapshot.queryGeneration,
-      activeRequest,
-      hasMore: snapshot.hasMore,
-      nextEligiblePosition: { ...snapshot.nextEligiblePosition },
-      error: snapshot.error ? { ...snapshot.error } : null,
-      resourceLimit: snapshot.resourceLimit ? { ...snapshot.resourceLimit } : null,
-    };
+    return this._acknowledged.getDataLoadingState();
   }
 
   /** Synchronously accept/classify a host completion; DOM projection proceeds asynchronously. */
   completeDataRequest(completion: DataRequestCompletion): DataRequestCompletionResult {
-    const coordinator = this._dataRequestCoordinator;
-    if (!coordinator) {
-      const candidate = completion as unknown;
-      if (
-        candidate === null
-        || typeof candidate !== 'object'
-        || !('requestId' in candidate)
-        || typeof candidate.requestId !== 'string'
-        || candidate.requestId.length === 0
-        || !('queryGeneration' in candidate)
-        || !Number.isSafeInteger(candidate.queryGeneration)
-        || (candidate.queryGeneration as number) < 0
-        || !('status' in candidate)
-        || typeof candidate.status !== 'string'
-        || !['succeeded', 'empty', 'exhausted', 'failed', 'cancelled'].includes(candidate.status)
-      ) return 'invalid';
-      return 'unknown-request';
-    }
-
-    const snapshotBefore = coordinator.getSnapshot();
-    const completionRecord = completion && typeof completion === 'object'
-      ? completion as unknown as Record<string, unknown>
-      : null;
-    const activeRequest = snapshotBefore.activeRequest;
-    const request = activeRequest
-      && completionRecord?.requestId === activeRequest.requestId
-      && completionRecord?.queryGeneration === activeRequest.queryGeneration
-      ? activeRequest
-      : null;
-    const status = completionRecord?.status;
-    const advancesPosition = status === 'succeeded'
-      || status === 'exhausted'
-      || (status === 'empty' && completionRecord?.advance === 'next');
-    const result = coordinator.completeDataRequest(completion);
-
-    if (result === 'accepted' && request) {
-      this._acknowledgedLastRequest = request;
-      this._acknowledgedProjectionRequest = request;
-      this._acknowledgedProjectionAttempt = 0;
-      this._acknowledgedProjectionCommitsPosition = advancesPosition;
-      void this._projectAcknowledgedSnapshot(
-        coordinator.getSnapshot(),
-        request,
-        advancesPosition,
-      );
-    } else if (result === 'resource-limit') {
-      const resourceLimit = coordinator.getSnapshot().resourceLimit;
-      this._emit('diagnostic', {
-        timestamp: Date.now(),
-        source: 'event',
-        name: 'acknowledgedDataLoadingResourceLimit',
-        detail: resourceLimit,
-      });
-    }
-
-    return result;
+    return this._acknowledged.completeDataRequest(completion);
   }
 
   private _createCoordinatorConfig(): DataCoordinatorConfig {
@@ -7559,89 +4653,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     };
   }
 
-  private _ensureDataRequestCoordinator(): DataRequestCoordinator | null {
-    if (!this._dataRequestCoordinator) {
-      try {
-        this._dataRequestCoordinator = new DataRequestCoordinator({
-          config: this._createCoordinatorConfig(),
-          initialQuery: this._state.searchQuery,
-          initialItems: this._state.loadedItems,
-          hasMore: this._config.infiniteScroll.enabled || this._config.loadMore.enabled,
-        });
-      } catch (error) {
-        const detail: DataLoadingConfigErrorDetail = {
-          issues: [{
-            path: 'dataLoading',
-            code: 'invalid-value',
-            message: `Acknowledged data loading could not start: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-        };
-        this._emit('dataLoadingConfigError', detail);
-        try {
-          this._dataLoadingConfigErrorCallback?.(detail);
-        } catch (callbackError) {
-          this._handleError(callbackError as Error);
-        }
-        return null;
-      }
-    }
-    this._acknowledgedSearchMode = this._dataLoadingConfig.searchMode;
-    return this._dataRequestCoordinator;
+  private _ensureDataRequestCoordinator(): ReturnType<AcknowledgedRequestController['ensureCoordinator']> {
+    return this._acknowledged.ensureCoordinator();
   }
 
   private async _startAcknowledgedDataLoading(): Promise<void> {
-    const coordinator = this._dataRequestCoordinator;
-    const projectionRecoveryOnly = Boolean(coordinator && this._acknowledgedProjectionPending);
-    if (
-      !coordinator
-      || (this._dataLoadingConfig.protocol !== 'acknowledged' && !projectionRecoveryOnly)
-      || !this.isConnected
-    ) return;
-    if (this._acknowledgedReady) return;
-
-    if (this._acknowledgedProjectionPending) {
-      const interruptedProjection = this._acknowledgedProjectionTask;
-      if (interruptedProjection) await interruptedProjection;
-      if (!this.isConnected) return;
-      if (this._acknowledgedProjectionPending) {
-        await this._retryAcknowledgedProjection();
-      }
-      if (!this.isConnected || this._acknowledgedProjectionPending) return;
-    }
-
-    if (
-      this._dataLoadingConfig.protocol !== 'acknowledged'
-      || !this._dataRequestCoordinator
-    ) return;
-
-    if (this._acknowledgedPendingSearchQuery !== null) {
-      this._state.searchQuery = this._acknowledgedPendingSearchQuery;
-      this._input.value = this._acknowledgedPendingSearchQuery;
-      this._acknowledgedPendingSearchQuery = null;
-    }
-
-    const configUpdate = coordinator.updateConfig(this._createCoordinatorConfig());
-    if (configUpdate.status !== 'accepted') {
-      this._acknowledgedReady = false;
-      return;
-    }
-    this._acknowledgedConfigUpdatePending = false;
-    this._acknowledgedDeferredModeChange = false;
-    this._clearAcknowledgedCoordinatorAfterProjection = false;
-
-    this._acknowledgedReady = true;
-    this._initializeObservers();
-    const configActions = configUpdate.actions;
-    this._dispatchAcknowledgedActions(configActions);
-    const connectionActions = coordinator.connect(this._state.searchQuery);
-    this._dispatchAcknowledgedActions(connectionActions);
-    if (configActions.length === 0 && connectionActions.length === 0) this._renderOptions();
-    const readyRenderCycleId = this._renderCycleId;
-    const readyRenderCompleted = await this._waitForRenderCycle(readyRenderCycleId);
-    if (!readyRenderCompleted) {
-      this._acknowledgedReady = false;
-      throw new Error('Acknowledged readiness render was superseded before completion');
-    }
+    return this._acknowledged.runStartTask();
   }
 
   private _mergeConfig<T extends Record<string, any>>(target: T, source: Partial<T>): T {
@@ -7828,227 +4845,60 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     filteredIndices: readonly number[],
     groupedPresentation: EnhancedSelectRenderPlan['groupedPresentation'] = [],
   ): EnhancedSelectRenderPlan {
-    const sourceIndices = [...filteredIndices];
-    const sourceOrderedKeys = groupedPresentation.length > 0
-      ? groupedPresentation.flatMap((group) => group.orderedKeys)
-      : sourceIndices
-        .map((index) => this._itemRegistry.indexToKey.get(index))
-        .filter((key): key is SelectKey => key !== undefined);
-    const shouldProjectSelectedFirst = this._usesSelectedFirstVisualOrder()
-      && groupedPresentation.length === 0;
-    const selectedKeys = this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys;
-    const filteredKeys = shouldProjectSelectedFirst
-      ? projectSelectedOptionKeys(sourceOrderedKeys, selectedKeys, 'selected-first')
-      : sourceOrderedKeys;
-    const indices = filteredKeys
-      .map((key) => this._itemRegistry.keyToIndex.get(key))
-      .filter((index): index is number => index !== undefined);
-    const displayIndexByKey = new Map<SelectKey, number>();
-    const sourceIndexByKey = new Map<SelectKey, number>();
-    filteredKeys.forEach((key, displayIndex) => {
-      displayIndexByKey.set(key, displayIndex);
-      const sourceIndex = this._itemRegistry.keyToIndex.get(key);
-      if (sourceIndex !== undefined) sourceIndexByKey.set(key, sourceIndex);
-    });
-
-    return {
-      mode: 'legacy-full',
-      filteredIndices: indices,
-      filteredKeys,
-      intendedRenderKeys: filteredKeys.slice(),
-      displayIndexByKey,
-      sourceIndexByKey,
-      filteredIndexByKey: displayIndexByKey,
+    return buildLegacyRenderPlan({
+      filteredIndices,
       groupedPresentation,
-    };
+      indexToKey: this._itemRegistry.indexToKey,
+      keyToIndex: this._itemRegistry.keyToIndex,
+      selectedKeys: this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys,
+      projectSelectedFirst: this._usesSelectedFirstVisualOrder(),
+    });
   }
 
   private _createVirtualRenderPlan(startIndex: number, endIndex: number): EnhancedSelectRenderPlan {
-    const filteredKeys = this._renderPlan.filteredKeys.slice();
-    const intendedRenderKeys = computeWindowKeys(filteredKeys, startIndex, endIndex);
-    const filteredIndices = intendedRenderKeys
-      .map((key) => this._itemRegistry.keyToIndex.get(key))
-      .filter((index): index is number => index !== undefined);
-    const displayIndexByKey = new Map(this._renderPlan.displayIndexByKey);
-
-    return {
-      mode: 'virtual-window',
-      filteredIndices,
-      filteredKeys,
-      intendedRenderKeys,
-      displayIndexByKey,
-      sourceIndexByKey: new Map(this._renderPlan.sourceIndexByKey),
-      filteredIndexByKey: displayIndexByKey,
-      groupedPresentation: this._renderPlan.groupedPresentation,
-    };
+    return buildVirtualRenderPlan(this._renderPlan, startIndex, endIndex, this._itemRegistry.keyToIndex);
   }
-
-  private _ensureGuardedVirtualizer(filteredKeys: readonly SelectKey[]): Virtualizer {
-    const keysChanged = this._guardedVirtualizer !== null && (
-      filteredKeys.length !== this._guardedVirtualizerKeys.length
-      || filteredKeys.some((key, index) => !Object.is(key, this._guardedVirtualizerKeys[index]))
-    );
-    if (keysChanged) this._destroyGuardedVirtualizer(true);
-
-    if (!this._guardedVirtualizer) {
-      // The controller only calculates ranges and scroll intents. Give it a
-      // detached container so its internal styling never touches rendered UI.
-      this._guardedVirtualizer = new Virtualizer(
-        document.createElement('div'),
-        filteredKeys.length,
-        (index) => this._renderPlan.filteredKeys[index],
-        {
-          estimatedItemHeight: this._resolveGuardedEstimatedItemHeight(),
-          buffer: 0,
-          measurementThreshold: 0,
-        },
-      );
-      this._guardedVirtualScrollTop = this._optionsContainer.scrollTop;
-      this._guardedVirtualViewportHeight = this._resolveGuardedViewportHeight();
-      this._optionsContainer.addEventListener('scroll', this._onGuardedVirtualScroll, { passive: true });
-      this._guardedScrollListenerAttached = true;
-    }
-
-    this._guardedVirtualizerKeys = [...filteredKeys];
-    return this._guardedVirtualizer;
+  private _ensureGuardedVirtualizer(_filteredKeys: readonly SelectKey[]): ReturnType<GuardedVirtualizationController['ensureVirtualizer']> {
+    return this._guarded.ensureVirtualizer();
   }
 
   private _resolveGuardedEstimatedItemHeight(): number {
-    const configuredHeight = this._config.estimatedItemHeight;
-    if (typeof configuredHeight === 'number' && Number.isFinite(configuredHeight) && configuredHeight > 0) {
-      return configuredHeight;
-    }
-
-    const renderedOption = this._optionsContainer.querySelector<HTMLElement>('[part="option"]');
-    const measuredHeight = renderedOption?.getBoundingClientRect().height || renderedOption?.offsetHeight;
-    if (typeof measuredHeight === 'number' && Number.isFinite(measuredHeight) && measuredHeight > 0) {
-      return measuredHeight;
-    }
-
-    return 48;
+    return this._guarded.resolveEstimatedItemHeight();
   }
 
   private _resolveGuardedViewportHeight(): number {
-    const candidates = [
-      this._optionsContainer.clientHeight,
-      this._optionsContainer.getBoundingClientRect().height,
-    ];
-    return candidates.find((height) => Number.isFinite(height) && height > 0) ?? 0;
+    return this._guarded.resolveViewportHeight();
   }
 
   private _clampGuardedScrollPosition(itemCount: number, viewportHeight: number): number {
-    if (!this._guardedVirtualizer) return 0;
-
-    const totalHeight = this._guardedVirtualizer.cumulativeOffset(itemCount);
-    const maxScrollTop = Math.max(0, totalHeight - viewportHeight);
-    const scrollTop = Math.min(Math.max(0, this._guardedVirtualScrollTop), maxScrollTop);
-    this._guardedVirtualScrollTop = scrollTop;
-    if (this._optionsContainer.scrollTop !== scrollTop) {
-      this._optionsContainer.scrollTop = scrollTop;
-    }
-    return scrollTop;
-  }
-
-  private _createGuardedSpacer(position: 'top' | 'bottom', height: number): HTMLElement {
-    const spacer = document.createElement('div');
-    spacer.setAttribute('data-virtual-spacer', position);
-    spacer.setAttribute('aria-hidden', 'true');
-    spacer.setAttribute('role', 'presentation');
-    spacer.style.height = `${Number.isFinite(height) ? Math.max(0, height) : 0}px`;
-    spacer.style.minHeight = '0';
-    spacer.style.flex = '0 0 auto';
-    spacer.style.pointerEvents = 'none';
-    return spacer;
+    return this._guarded.clampScrollPosition(itemCount, viewportHeight);
   }
 
   private _appendGuardedTopSpacer(): void {
-    const virtualizer = this._guardedVirtualizer;
-    const window = this._guardedVirtualWindow;
-    if (!virtualizer || !window) return;
-
-    this._optionsContainer.appendChild(
-      this._createGuardedSpacer('top', virtualizer.cumulativeOffset(window.startIndex)),
-    );
+    this._guarded.appendTopSpacer();
   }
 
   private _appendGuardedBottomSpacer(): void {
-    const virtualizer = this._guardedVirtualizer;
-    const window = this._guardedVirtualWindow;
-    if (!virtualizer || !window) return;
-
-    const totalHeight = virtualizer.cumulativeOffset(this._renderPlan.filteredKeys.length);
-    const endOffset = virtualizer.cumulativeOffset(window.endIndex);
-    this._optionsContainer.appendChild(
-      this._createGuardedSpacer('bottom', Math.max(0, totalHeight - endOffset)),
-    );
-  }
-
-  private _resolveGuardedOverscan(): number {
-    return 2;
+    this._guarded.appendBottomSpacer();
   }
 
   private _applyGuardedWindowUpdate(
     update: { window: { startIndex: number; endIndex: number; windowSize: number }; scrollTop: number; viewportHeight: number },
     overscan = 0,
   ): boolean {
-    if (!this._guardedVirtualizer) return false;
-
-    this._guardedVirtualScrollTop = update.scrollTop;
-    this._guardedVirtualViewportHeight = update.viewportHeight;
-    const itemCount = this._renderPlan.filteredKeys.length;
-    const nextWindow = {
-      startIndex: Math.max(0, update.window.startIndex - overscan),
-      endIndex: Math.min(itemCount, update.window.endIndex + 1 + overscan),
-    };
-    const changed = this._guardedVirtualWindow?.startIndex !== nextWindow.startIndex
-      || this._guardedVirtualWindow?.endIndex !== nextWindow.endIndex;
-    this._guardedVirtualWindow = nextWindow;
-    return changed;
+    return this._guarded.applyWindowUpdate(update, overscan);
   }
 
   private _scheduleGuardedVirtualWindowUpdate(): void {
-    if (!this._guardedVirtualizer || this._guardedVirtualWindowRafId !== null) return;
-
-    this._guardedVirtualWindowRafId = this._requestLifecycleFrame(() => {
-      this._guardedVirtualWindowRafId = null;
-      const virtualizer = this._guardedVirtualizer;
-      if (!virtualizer) return;
-
-      const update = virtualizer.updateWindow(
-        this._optionsContainer.scrollTop,
-        this._resolveGuardedViewportHeight(),
-      );
-      this._guardedVirtualOverscan = this._resolveGuardedOverscan();
-      if (update && this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan)) {
-        this._renderOptions();
-      }
-    });
+    this._guarded.scheduleWindowUpdate();
   }
 
   private _cancelGuardedVirtualWindowUpdate(): void {
-    if (this._guardedVirtualWindowRafId === null) return;
-    cancelAnimationFrame(this._guardedVirtualWindowRafId);
-    this._lifecycleRafs.delete(this._guardedVirtualWindowRafId);
-    this._guardedVirtualWindowRafId = null;
+    this._guarded.cancelWindowUpdate();
   }
 
-  private _applyGuardedScrollResult(result: VirtualizerScrollResult | null): boolean {
-    if (!result || !this._guardedVirtualizer) return false;
-
-    this._guardedVirtualScrollTop = result.scrollTop;
-    this._optionsContainer.scrollTop = result.scrollTop;
-    const update = this._guardedVirtualizer.updateWindow(
-      this._guardedVirtualScrollTop,
-      this._guardedVirtualViewportHeight,
-    );
-    if (!update) return false;
-
-    this._guardedVirtualWindow = {
-      startIndex: update.window.startIndex,
-      endIndex: update.window.endIndex + 1,
-    };
-    this._guardedVirtualOverscan = 0;
-    return true;
+  private _applyGuardedScrollResult(result: Parameters<GuardedVirtualizationController['applyScrollResult']>[0]): boolean {
+    return this._guarded.applyScrollResult(result);
   }
 
   /** Test-only activation seam; deliberately absent from public config/types. */
@@ -8068,180 +4918,46 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       minSearchCharacters: dataLoading?.minSearchCharacters ?? 0,
       ...(dataLoading?.fetchLimit === undefined ? {} : { fetchLimit: dataLoading.fetchLimit }),
     };
-    this._acknowledgedSearchMode = config.dataLoading?.searchMode ?? 'local';
-    this._dataRequestCoordinator = new DataRequestCoordinator({
-      config,
-      initialQuery: this._state.searchQuery,
-      initialItems: this._state.loadedItems,
-      hasMore: options.hasMore,
-    });
-    this._acknowledgedReady = false;
-    if (this.isConnected) this._initializeObservers();
+    this._acknowledged.enableForTest(config, options);
   }
 
   /** Listener installation must precede this private test-only readiness gate. */
   private async _setAcknowledgedDataLoadingReadyForTest(): Promise<void> {
-    if (!this._dataRequestCoordinator) throw new Error('Enable acknowledged data loading before readiness');
-    if (!this.isConnected) throw new Error('Acknowledged readiness requires a connected test element');
-    if (this._acknowledgedReady) return;
-
-    if (this._acknowledgedProjectionPending) {
-      const interruptedProjection = this._acknowledgedProjectionTask;
-      if (interruptedProjection) await interruptedProjection;
-      if (this._acknowledgedProjectionPending) {
-        await this._retryAcknowledgedProjectionForTest();
-      }
-      if (this._acknowledgedProjectionPending) {
-        throw new Error('Acknowledged readiness cannot open while snapshot projection is pending');
-      }
-    }
-
-    if (this._acknowledgedPendingSearchQuery !== null) {
-      this._state.searchQuery = this._acknowledgedPendingSearchQuery;
-      this._input.value = this._acknowledgedPendingSearchQuery;
-      this._acknowledgedPendingSearchQuery = null;
-    }
-
-    this._acknowledgedReady = true;
-    this._initializeObservers();
-    const actions = this._dataRequestCoordinator.connect(this._state.searchQuery);
-    this._dispatchAcknowledgedActions(actions);
-    if (actions.length === 0) this._renderOptions();
-    const readyRenderCycleId = this._renderCycleId;
-    const readyRenderCompleted = await this._waitForRenderCycle(readyRenderCycleId);
-    if (!readyRenderCompleted) {
-      this._acknowledgedReady = false;
-      throw new Error('Acknowledged readiness render was superseded before completion');
-    }
+    return this._acknowledged.setReadyForTest();
   }
 
   private _dispatchAcknowledgedActions(actions: readonly DataCoordinatorAction[]): void {
-    for (const action of actions) {
-      if (action.type === 'cancel') {
-        this._cancelBusyPresentation();
-        const snapshot = this._dataRequestCoordinator?.getSnapshot();
-        if (snapshot) {
-          this._state.isBusy = snapshot.busy || this._acknowledgedProjectionPending;
-          this._state.isSearching = snapshot.activeRequest?.kind === 'search';
-          this._syncListboxAccessibility();
-        }
-        this._dispatchAcknowledgedEvent('dataRequestCancel', action.notification);
-        try {
-          this._dataRequestCancelCallback?.(action.notification);
-        } catch (error) {
-          this._handleError(error as Error);
-        }
-        continue;
-      }
-
-      const request = action.request;
-      const coordinator = this._dataRequestCoordinator;
-      if (!coordinator || !this._acknowledgedReady) continue;
-
-      if (request.kind === 'loadMore') {
-        this._state.lastScrollPosition = this._optionsContainer.scrollTop;
-        this._acknowledgedProjectionScrollTop = this._state.lastScrollPosition;
-        this._state.preserveScrollPosition = true;
-        this._state.isSearching = false;
-      } else {
-        this._acknowledgedProjectionScrollTop = 0;
-        this._state.preserveScrollPosition = false;
-        this._state.isSearching = true;
-      }
-      this._beginBusyPresentation();
-      this._state.isBusy = true;
-      this._acknowledgedLastRequest = request;
-      this._syncListboxAccessibility();
-      this._renderOptions();
-      if (request.kind === 'loadMore') {
-        this._optionsContainer.scrollTop = this._state.lastScrollPosition;
-      }
-
-      if (!coordinator.markNotificationsDispatched(request.requestId)) continue;
-
-      if (request.kind === 'search') {
-        const detail = { query: request.query, results: [], count: 0, request };
-        this._dispatchAcknowledgedEvent('search', detail);
-        try {
-          const callback = this._config.callbacks.onSearch as unknown as
-            ((query: string, context: DataRequest) => void) | undefined;
-          callback?.(request.query, request);
-        } catch (error) {
-          this._handleError(error as Error);
-        }
-      } else {
-        const page = request.position.mode === 'page'
-          ? request.position.page
-          : request.position.ordinal;
-        const detail = { page, items: [], request };
-        this._dispatchAcknowledgedEvent('loadMore', detail);
-        try {
-          const callback = this._config.callbacks.onLoadMore as unknown as
-            ((page: number, context: DataRequest) => void) | undefined;
-          callback?.(page, request);
-        } catch (error) {
-          this._handleError(error as Error);
-        }
-      }
-    }
+    this._acknowledged.dispatchAcknowledgedActions(actions);
   }
 
   private _dispatchAcknowledgedEvent(name: string, detail: unknown): void {
-    this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
-    this._track('event', name, detail);
+    this._acknowledged.dispatchAcknowledgedEvent(name, detail);
   }
 
   /** Test-only completion seam; accepted snapshots are projected from coordinator state. */
   private async _completeDataRequestForTest(completion: unknown): Promise<string> {
-    const result = this.completeDataRequest(completion as DataRequestCompletion);
-    if (result !== 'accepted') return result;
-    await this._acknowledgedProjectionTask;
-    return result;
+    return this._acknowledged.completeForTest(completion);
   }
 
   private _failNextAcknowledgedProjectionForTest(stage: 'before-publish' | 'after-publish' = 'before-publish'): void {
-    this._acknowledgedProjectionFailureStageForTest = stage;
+    this._acknowledged.failNextProjection(stage);
   }
 
   /** Retries only from the canonical accepted coordinator snapshot, never a host payload. */
   private _retryAcknowledgedProjectionForTest(): Promise<void> {
-    return this._retryAcknowledgedProjection();
+    return this._acknowledged.retryProjectionForTest();
   }
 
   private _retryAcknowledgedProjection(): Promise<void> {
-    if (!this._dataRequestCoordinator || !this._acknowledgedProjectionPending) return Promise.resolve();
-    return this._projectAcknowledgedSnapshot(
-      this._dataRequestCoordinator.getSnapshot(),
-      this._acknowledgedProjectionRequest ?? this._acknowledgedLastRequest,
-      this._acknowledgedProjectionCommitsPosition,
-    );
+    return this._acknowledged.retryAcknowledgedProjection();
   }
 
   private _acknowledgedSnapshotDiffersFromLoadedItems(snapshot: DataCoordinatorSnapshot): boolean {
-    const loadedItems = this._state.loadedItems;
-    return loadedItems.length !== snapshot.items.length
-      || loadedItems.some((item, index) => item !== snapshot.items[index]);
+    return this._acknowledged.acknowledgedSnapshotDiffersFromLoadedItems(snapshot);
   }
 
   private _reconcileAcknowledgedSnapshot(snapshot: DataCoordinatorSnapshot): void {
-    if (!this._acknowledgedSnapshotDiffersFromLoadedItems(snapshot)) return;
-    const activeProjection = this._acknowledgedProjectionTask;
-    if (this._acknowledgedProjectionRunning && activeProjection) {
-      // Deferred config is reconciled from inside the current projection's
-      // settlement callback. Wait until that task releases its running guard,
-      // then project the coordinator's latest accepted snapshot.
-      void activeProjection.then(() => {
-        if (!this.isConnected) return;
-        const latestSnapshot = this._dataRequestCoordinator?.getSnapshot() ?? snapshot;
-        if (this._acknowledgedSnapshotDiffersFromLoadedItems(latestSnapshot)) {
-          void this._projectAcknowledgedSnapshot(latestSnapshot, null, false);
-        } else {
-          this._dispatchPendingAcknowledgedSearchIntent();
-        }
-      });
-      return;
-    }
-    void this._projectAcknowledgedSnapshot(snapshot, null, false);
+    this._acknowledged.reconcileAcknowledgedSnapshot(snapshot);
   }
 
   private _projectAcknowledgedSnapshot(
@@ -8249,149 +4965,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     request: DataRequest | null,
     commitPosition: boolean,
   ): Promise<void> {
-    if (this._acknowledgedProjectionRunning) {
-      return this._acknowledgedProjectionTask ?? Promise.resolve();
-    }
-
-    this._acknowledgedProjectionRequest = request ?? this._acknowledgedProjectionRequest;
-    this._acknowledgedProjectionAttempt += 1;
-    this._acknowledgedProjectionPending = true;
-    const items = Array.from(snapshot.items);
-    let stagedRegistry: ItemRegistry<unknown, SelectKey>;
-    let groupedItems: GroupedItem[];
-    try {
-      stagedRegistry = createItemRegistry(items, this._itemAdapter, {
-        duplicateKeyPolicy: this._getDuplicateKeyPolicy(),
-      });
-      groupedItems = this._groupItemsByProperty(items);
-      if (this._acknowledgedProjectionFailureStageForTest === 'before-publish') {
-        this._acknowledgedProjectionFailureStageForTest = null;
-        throw new Error('Injected acknowledged projection failure before publication');
-      }
-    } catch (error) {
-      this._syncListboxAccessibility();
-      this._recordAcknowledgedProjectionFailure(snapshot, request, error);
-      return Promise.resolve();
-    }
-
-    this._acknowledgedProjectionRunning = true;
-    const task = this._applyAcknowledgedSnapshot(snapshot, request, commitPosition, items, stagedRegistry, groupedItems);
-    const trackedTask = task.finally(() => {
-      if (this._acknowledgedProjectionTask === trackedTask) {
-        this._acknowledgedProjectionRunning = false;
-        this._acknowledgedProjectionTask = null;
-      }
-    });
-    this._acknowledgedProjectionTask = trackedTask;
-    return trackedTask;
+    return this._acknowledged.projectAcknowledgedSnapshot(snapshot, request, commitPosition);
   }
 
-  private async _applyAcknowledgedSnapshot(
+  private _applyAcknowledgedSnapshot(
     snapshot: DataCoordinatorSnapshot,
     request: DataRequest | null,
     commitPosition: boolean,
     items: unknown[],
-    stagedRegistry: ItemRegistry<unknown, SelectKey>,
+    stagedRegistry: import('../engine/item-registry.js').ItemRegistry<unknown, SelectKey>,
     groupedItems: GroupedItem[],
   ): Promise<void> {
-    let published = false;
-    try {
-      this._rebuildItemRegistry(items, stagedRegistry);
-      this._state.groupedItems = groupedItems;
-      if (commitPosition && request) {
-        this._state.currentPage = snapshot.lastCommittedPage
-          ?? (request.position.mode === 'page' ? request.position.page : request.position.ordinal);
-      }
-      this._state.isSearching = false;
-      this._state.isBusy = true;
-      this._state.lastScrollPosition = this._acknowledgedProjectionScrollTop;
-      this._state.preserveScrollPosition = request?.kind === 'loadMore';
-      published = true;
-
-      if (this._acknowledgedProjectionFailureStageForTest === 'after-publish') {
-        this._acknowledgedProjectionFailureStageForTest = null;
-        throw new Error('Injected acknowledged projection failure after publication');
-      }
-
-      if (
-        !this._state.searchQuery
-        && this._acknowledgedPendingSearchQuery === null
-        && !this._isActivelyEditingSearchInput()
-        && !(
-          this._dataLoadingConfig.protocol === 'acknowledged'
-          && (this._dataLoadingConfig.searchMode === 'remote' || this._dataLoadingConfig.searchMode === 'hybrid')
-          && this._dataLoadingConfig.minSearchCharacters > 0
-        )
-      ) {
-        this._updateInputDisplay();
-      }
-      this._syncListboxAccessibility();
-      this._renderOptions();
-      const renderCycleId = this._renderCycleId;
-      const completed = await this._waitForRenderCycle(renderCycleId);
-      if (!completed) throw new Error('Acknowledged snapshot render was superseded before completion');
-
-      this._state.isBusy = snapshot.busy;
-      if (!snapshot.busy) {
-        this._syncBusyPresentation();
-        const shouldReconcileEmptyState =
-          snapshot.status === 'exhausted'
-          && this._renderPlan.filteredKeys.length === 0;
-
-        if (shouldReconcileEmptyState) {
-          // The first projection rendered while logically busy, so the empty
-          // state was intentionally suppressed. Reconcile only this terminal
-          // empty case after settlement; keep any minimum-duration busy
-          // presentation and its timer intact.
-          this._renderOptions();
-          const emptyStateRenderCycleId = this._renderCycleId;
-          const emptyStateRenderCompleted = await this._waitForRenderCycle(emptyStateRenderCycleId);
-          if (!emptyStateRenderCompleted) {
-            throw new Error('Acknowledged empty-state render was superseded before completion');
-          }
-        } else {
-          if (!this._busyPresentationVisible) {
-            this._optionsContainer.querySelector('.busy-bucket')?.remove();
-          }
-          if (this._shouldRenderLoadMoreTrigger()) this._addLoadMoreTrigger();
-        }
-      }
-      this._optionsContainer.scrollTop = this._acknowledgedProjectionScrollTop;
-      this._syncListboxAccessibility();
-      this._syncRenderedOptionAccessibility();
-      this._syncLegacyActiveAria();
-      this._state.preserveScrollPosition = false;
-      this._acknowledgedProjectionPending = false;
-      this._acknowledgedProjectionDiagnostic = null;
-      this._acknowledgedProjectionSettling = true;
-      try {
-        this._dispatchDataProjectionNotification({
-          requestId: this._acknowledgedProjectionRequest?.requestId ?? request?.requestId ?? 'unknown',
-          queryGeneration: this._acknowledgedProjectionRequest?.queryGeneration ?? snapshot.queryGeneration,
-          attempt: this._acknowledgedProjectionAttempt,
-          status: 'complete',
-        });
-      } finally {
-        this._acknowledgedProjectionSettling = false;
-      }
-      if (this._clearAcknowledgedCoordinatorAfterProjection) {
-        this._dataRequestCoordinator = null;
-        this._acknowledgedSearchMode = null;
-        this._clearAcknowledgedCoordinatorAfterProjection = false;
-        this._acknowledgedProjectionRequest = null;
-      } else {
-        this._acknowledgedProjectionRequest = null;
-      }
-      this._finishAcknowledgedProjectionSettlement();
-    } catch (error) {
-      if (published) {
-        if (this.isConnected) this._state.isBusy = true;
-        this._state.isSearching = false;
-        this._syncListboxAccessibility();
-      }
-      this._acknowledgedProjectionPending = true;
-      this._recordAcknowledgedProjectionFailure(snapshot, request, error);
-    }
+    return this._acknowledged.applyAcknowledgedSnapshot(snapshot, request, commitPosition, items, stagedRegistry, groupedItems);
   }
 
   private _recordAcknowledgedProjectionFailure(
@@ -8399,366 +4984,49 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     request: DataRequest | null,
     error: unknown,
   ): void {
-    const message = error instanceof Error ? error.message : String(error);
-    const diagnostic = {
-      requestId: this._acknowledgedProjectionRequest?.requestId ?? request?.requestId ?? 'unknown',
-      queryGeneration: this._acknowledgedProjectionRequest?.queryGeneration ?? snapshot.queryGeneration,
-      message,
-    };
-    this._acknowledgedProjectionDiagnostic = diagnostic;
-    this._emit('diagnostic', {
-      timestamp: Date.now(),
-      source: 'event',
-      name: 'acknowledgedProjectionFailed',
-      detail: diagnostic,
-    });
-    if (diagnostic.requestId !== 'unknown') {
-      this._dispatchDataProjectionNotification({
-        requestId: diagnostic.requestId,
-        queryGeneration: diagnostic.queryGeneration,
-        attempt: this._acknowledgedProjectionAttempt,
-        status: 'failed',
-        error: { message },
-      });
-    }
+    this._acknowledged.recordAcknowledgedProjectionFailure(snapshot, request, error);
   }
 
   private _dispatchDataProjectionNotification(detail: DataProjectionEventDetail): void {
-    this._dispatchAcknowledgedEvent('dataProjection', detail);
-    try {
-      this._dataProjectionCallback?.(detail);
-    } catch (error) {
-      this._handleError(error as Error);
-    }
+    this._acknowledged.dispatchDataProjectionNotification(detail);
   }
 
   private _dispatchPendingAcknowledgedSearchIntent(): void {
-    const query = this._acknowledgedPendingSearchQuery;
-    if (query === null || !this._acknowledgedReady || !this.isConnected) return;
-
-    this._acknowledgedPendingSearchQuery = null;
-    this._handleSearch(query);
+    this._acknowledged.dispatchPendingAcknowledgedSearchIntent();
   }
 
   /** Apply config/query changes coalesced while an accepted snapshot projected. */
   private _finishAcknowledgedProjectionSettlement(): void {
-    const coordinator = this._dataRequestCoordinator;
-    const query = this._acknowledgedPendingSearchQuery;
-
-    if (this._dataLoadingConfig.protocol !== 'acknowledged' || !coordinator) {
-      this._acknowledgedConfigUpdatePending = false;
-      this._acknowledgedDeferredModeChange = false;
-      if (this._dataLoadingConfig.protocol === 'legacy' && query !== null && this.isConnected) {
-        this._acknowledgedPendingSearchQuery = null;
-        this._handleSearch(query);
-      } else {
-        this._dispatchPendingAcknowledgedSearchIntent();
-      }
-      return;
-    }
-
-    if (!this.isConnected || !this._acknowledgedReady) return;
-
-    if (this._acknowledgedConfigUpdatePending) {
-      const requiresSingleLatestQueryRequest = this._acknowledgedDeferredModeChange && query !== null;
-      if (requiresSingleLatestQueryRequest) {
-        // Apply the mode transition while disconnected, set the latest query,
-        // then reconnect once. This prevents an intermediate request for the
-        // pre-projection query from escaping before the coalesced latest one.
-        this._dispatchAcknowledgedActions(coordinator.disconnect());
-      }
-
-      const update = coordinator.updateConfig(this._createCoordinatorConfig());
-      if (update.status !== 'accepted') {
-        this._acknowledgedReady = false;
-        return;
-      }
-      this._acknowledgedConfigUpdatePending = false;
-      this._acknowledgedDeferredModeChange = false;
-
-      if (requiresSingleLatestQueryRequest && query !== null) {
-        this._acknowledgedPendingSearchQuery = null;
-        this._state.searchQuery = query;
-        this._input.value = query;
-        this._dispatchAcknowledgedActions(coordinator.setQuery(query));
-        this._dispatchAcknowledgedActions(coordinator.connect(query));
-        this._syncListboxAccessibility();
-        this._handleSearch(query);
-        return;
-      }
-
-      this._dispatchAcknowledgedActions(update.actions);
-      const state = coordinator.getSnapshot();
-      this._state.isBusy = state.busy;
-      this._state.isSearching = state.activeRequest?.kind === 'search';
-      this._syncListboxAccessibility();
-      if (
-        update.actions.every((action) => action.type !== 'request')
-        && this._acknowledgedSnapshotDiffersFromLoadedItems(state)
-      ) {
-        this._reconcileAcknowledgedSnapshot(state);
-        return;
-      }
-    }
-
-    this._dispatchPendingAcknowledgedSearchIntent();
+    this._acknowledged.finishAcknowledgedProjectionSettlement();
   }
 
   private _updateGuardedVirtualWindow(scrollTop: number, viewportHeight: number): boolean {
-    this._guardedVirtualizationRequested = true;
-    const virtualizer = this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
-    this._guardedVirtualScrollTop = scrollTop;
-    this._guardedVirtualViewportHeight = viewportHeight;
-    const update = virtualizer.updateWindow(scrollTop, viewportHeight);
-    if (!update) return false;
-
-    this._guardedVirtualOverscan = 0;
-    this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan);
-    this._optionsContainer.scrollTop = update.scrollTop;
-    return true;
+    return this._guarded.updateWindow(scrollTop, viewportHeight);
   }
 
   private _destroyGuardedVirtualizer(preserveRequestedMode = false): void {
-    this._cancelGuardedVirtualWindowUpdate();
-    this._guardedMeasurementGeneration += 1;
-    if (this._guardedScrollListenerAttached) {
-      this._optionsContainer.removeEventListener('scroll', this._onGuardedVirtualScroll);
-      this._guardedScrollListenerAttached = false;
-    }
-    this._guardedVirtualizer?.destroy();
-    this._guardedVirtualizer = null;
-    this._teardownGuardedOptionResizeObserver();
-    if (!preserveRequestedMode) this._guardedVirtualizationRequested = false;
-    this._guardedVirtualizerKeys = [];
-    this._guardedVirtualWindow = null;
-    this._guardedVirtualScrollTop = 0;
-    this._guardedVirtualViewportHeight = 0;
-    this._guardedVirtualOverscan = 0;
+    this._guarded.destroy(preserveRequestedMode);
   }
 
   private _invalidateGuardedMeasurements(): void {
-    if (this._guardedVirtualizer) this._destroyGuardedVirtualizer(true);
-  }
-
-  private _createGuardedOptionResizeObserver(generation: number): void {
-    if (typeof ResizeObserver === 'undefined') return;
-    this._guardedOptionResizeObserver = new ResizeObserver((entries) => {
-      if (
-        generation !== this._guardedMeasurementGeneration
-        || !this._guardedVirtualizer
-        || !this._guardedVirtualizationRequested
-        || !this.isConnected
-      ) return;
-
-      const virtualizer = this._guardedVirtualizer;
-      const scrollTop = this._optionsContainer.scrollTop;
-      const viewportHeight = this._resolveGuardedViewportHeight();
-      const anchor = this._captureGuardedScrollAnchor(virtualizer, scrollTop, viewportHeight);
-      let changed = false;
-
-      for (const entry of entries) {
-        const option = entry.target;
-        if (!(option instanceof HTMLElement) || !this._guardedObservedOptions.has(option)) continue;
-        if (!option.isConnected || !this._optionsContainer.contains(option)) continue;
-        const meta = this._guardedOptionMeasurements.get(option);
-        if (!meta || meta.generation !== generation) continue;
-        const dataIndex = Number(option.getAttribute('data-index'));
-        if (!Number.isInteger(dataIndex) || !Object.is(this._itemRegistry.indexToKey.get(dataIndex), meta.key)) continue;
-        const currentIndex = this._renderPlan.filteredIndexByKey.get(meta.key);
-        if (currentIndex === undefined || currentIndex !== meta.index) continue;
-
-        const reportedHeight = entry.borderBoxSize?.[0]?.blockSize;
-        const height = typeof reportedHeight === 'number' ? reportedHeight : entry.contentRect.height;
-        if (!Number.isFinite(height) || height <= 0) continue;
-        changed = virtualizer.measureItem(meta.index, height) || changed;
-      }
-
-      if (!changed) return;
-      if (anchor) {
-        const currentAnchorIndex = this._renderPlan.filteredIndexByKey.get(anchor.key);
-        if (currentAnchorIndex !== undefined) {
-          const anchoredScrollTop = Math.max(0, virtualizer.cumulativeOffset(currentAnchorIndex) + anchor.offset);
-          this._guardedVirtualScrollTop = anchoredScrollTop;
-          this._optionsContainer.scrollTop = anchoredScrollTop;
-        }
-      }
-      const update = virtualizer.updateWindow(this._optionsContainer.scrollTop, viewportHeight);
-      if (update) this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan);
-      this._renderOptions();
-    });
-  }
-
-  private _captureGuardedScrollAnchor(
-    virtualizer: Virtualizer,
-    scrollTop: number,
-    viewportHeight: number,
-  ): { key: SelectKey; offset: number } | null {
-    const viewportTop = this._optionsContainer.getBoundingClientRect().top + this._optionsContainer.clientTop;
-    const viewportBottom = viewportTop + viewportHeight;
-    const visible = Array.from(this._guardedObservedOptions)
-      .map((option) => ({ option, rect: option.getBoundingClientRect() }))
-      .filter(({ rect }) => rect.height > 0 && rect.bottom > viewportTop && rect.top < viewportBottom)
-      .sort((left, right) => left.rect.top - right.rect.top)[0];
-    const visibleMeta = visible ? this._guardedOptionMeasurements.get(visible.option) : undefined;
-    if (visibleMeta && visibleMeta.generation === this._guardedMeasurementGeneration) {
-      return {
-        key: visibleMeta.key,
-        offset: scrollTop - virtualizer.cumulativeOffset(visibleMeta.index),
-      };
-    }
-
-    if (this._renderPlan.filteredKeys.length === 0) return null;
-    const index = virtualizer.computeWindow(scrollTop, 0).startIndex;
-    const key = this._renderPlan.filteredKeys[index];
-    return key === undefined ? null : {
-      key,
-      offset: scrollTop - virtualizer.cumulativeOffset(index),
-    };
+    this._guarded.invalidateMeasurements();
   }
 
   private _syncGuardedOptionResizeTargets(): void {
-    const virtualizer = this._guardedVirtualizer;
-    if (!virtualizer || !this._guardedVirtualizationRequested || !this.isConnected) return;
-
-    const candidates: Array<{ option: HTMLElement; key: SelectKey; index: number }> = [];
-    for (const child of Array.from(this._optionsContainer.children)) {
-      if (!(child instanceof HTMLElement) || !child.hasAttribute('data-index')) continue;
-      const dataIndex = Number(child.getAttribute('data-index'));
-      if (!Number.isInteger(dataIndex)) continue;
-      const key = this._itemRegistry.indexToKey.get(dataIndex);
-      const index = key === undefined ? undefined : this._renderPlan.filteredIndexByKey.get(key);
-      if (key === undefined || index === undefined) continue;
-      candidates.push({ option: child, key, index });
-    }
-
-    const reusedTarget = candidates.some(({ option }) => this._guardedObserverSeenOptions.has(option));
-    if (reusedTarget && this._guardedOptionResizeObserver) {
-      this._guardedMeasurementGeneration += 1;
-      this._teardownGuardedOptionResizeObserver();
-    }
-    if (!this._guardedOptionResizeObserver) {
-      this._createGuardedOptionResizeObserver(this._guardedMeasurementGeneration);
-    }
-    const observer = this._guardedOptionResizeObserver;
-    if (!observer) return;
-
-    const current = new Set<HTMLElement>();
-    for (const { option, key, index } of candidates) {
-      current.add(option);
-      this._guardedOptionMeasurements.set(option, {
-        key,
-        index,
-        generation: this._guardedMeasurementGeneration,
-      });
-      if (!this._guardedObservedOptions.has(option)) {
-        observer.observe(option);
-        this._guardedObserverSeenOptions.add(option);
-      }
-    }
-
-    for (const previous of this._guardedObservedOptions) {
-      if (!current.has(previous)) observer.unobserve(previous);
-    }
-    this._guardedObservedOptions = current;
-  }
-
-  private _teardownGuardedOptionResizeObserver(): void {
-    for (const option of this._guardedObservedOptions) {
-      this._guardedOptionResizeObserver?.unobserve(option);
-    }
-    this._guardedObservedOptions.clear();
-    this._guardedObserverSeenOptions = new WeakSet();
-    this._guardedOptionResizeObserver?.disconnect();
-    this._guardedOptionResizeObserver = null;
-    this._guardedOptionMeasurements = new WeakMap();
+    this._guarded.syncOptionResizeTargets();
   }
 
   private _materializeGuardedVirtualKey(key: SelectKey): boolean {
-    if (!this._guardedVirtualizer) return false;
-
-    const targetIndex = this._renderPlan.filteredIndexByKey.get(key);
-    if (targetIndex === undefined) return false;
-
-    this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
-    const result = this._guardedVirtualizer.scrollToKey(
-      key,
-      (candidate) => this._renderPlan.filteredIndexByKey.get(candidate),
-    );
-    if (!this._applyGuardedScrollResult(result)) return false;
-    this._renderOptions();
-    return true;
+    return this._guarded.materializeKey(key);
   }
 
   private _refreshVirtualizationScope(filteredIndices: readonly number[]): void {
     this._virtualizationScope = this._deriveVirtualizationScope(filteredIndices);
   }
 
-  private _clearBusyPresentationHideTimer(): void {
-    if (this._busyPresentationHideTimer === null) return;
-    window.clearTimeout(this._busyPresentationHideTimer);
-    this._lifecycleTimers.delete(this._busyPresentationHideTimer);
-    this._busyPresentationHideTimer = null;
-  }
-
-  private _beginBusyPresentation(): void {
-    this._busyPresentationGeneration += 1;
-    this._clearBusyPresentationHideTimer();
-    this._busyPresentationVisible = this._config.busyBucket.enabled;
-    this._busyPresentationStartedAt = Date.now();
-  }
-
-  private _syncBusyPresentation(): void {
-    if (!this._config.busyBucket.enabled) {
-      this._cancelBusyPresentation();
-      return;
-    }
-
-    if (this._state.isBusy) {
-      if (!this._busyPresentationVisible || this._busyPresentationHideTimer !== null) {
-        this._beginBusyPresentation();
-      }
-      return;
-    }
-
-    if (!this._busyPresentationVisible || this._busyPresentationHideTimer !== null) return;
-
-    const configuredMinimum = Number(this._config.busyBucket.minDisplayTime ?? 0);
-    const minimum = Number.isFinite(configuredMinimum) ? Math.max(0, configuredMinimum) : 0;
-    if (this._busyPresentationStartedAt === null) this._busyPresentationStartedAt = Date.now();
-    const shownAt = this._busyPresentationStartedAt;
-    const remaining = minimum - Math.max(0, Date.now() - shownAt);
-    if (remaining <= 0) {
-      this._busyPresentationGeneration += 1;
-      this._busyPresentationVisible = false;
-      this._busyPresentationStartedAt = null;
-      return;
-    }
-
-    const generation = this._busyPresentationGeneration;
-    this._busyPresentationHideTimer = this._setLifecycleTimeout(() => {
-      if (generation !== this._busyPresentationGeneration || this._state.isBusy) return;
-      this._busyPresentationHideTimer = null;
-      this._busyPresentationVisible = false;
-      this._busyPresentationStartedAt = null;
-      this._busyBucket = undefined;
-      this._clearBusyBucketContentObserver();
-      this._renderOptions();
-    }, remaining);
-  }
-
   private _clearBusyBucketContentObserver(): void {
     this._busyBucketContentObserver?.disconnect();
     this._busyBucketContentObserver = undefined;
-  }
-
-  private _cancelBusyPresentation(): void {
-    this._busyPresentationGeneration += 1;
-    this._clearBusyPresentationHideTimer();
-    this._busyPresentationVisible = false;
-    this._busyPresentationStartedAt = null;
-    this._clearBusyBucketContentObserver();
-    this._busyBucket = undefined;
-    this._optionsContainer?.querySelector('.busy-bucket')?.remove();
   }
 
   private _hasAccessibleBusyContent(nodes: readonly Node[]): boolean {
@@ -8864,7 +5132,6 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _appendBusyBucket(): HTMLElement {
     const bucket = this._createBusyBucket();
     this._optionsContainer.appendChild(bucket);
-    if (this._busyPresentationStartedAt === null) this._busyPresentationStartedAt = Date.now();
     this._syncBusyBucketContent(bucket);
     return bucket;
   }
@@ -8893,17 +5160,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _renderOptions(): void {
-    this._syncBusyPresentation();
+    this._busyPresentation.sync();
     this._clearBusyBucketContentObserver();
     this._busyBucket = undefined;
     this._ensureRegistryCurrent();
     const scrollTopBeforeRender = this._optionsContainer.scrollTop;
-    this._renderCycleId += 1;
-    const renderCycleId = this._renderCycleId;
-    this._resolvePendingRenderCycles(false, renderCycleId);
-    if (this._guardedVirtualizer) {
-      this._guardedVirtualScrollTop = this._optionsContainer.scrollTop;
-    }
+    const { id: renderCycleId } = this._renderScheduler.begin();
+    this._guarded.captureScrollTop(this._optionsContainer.scrollTop);
     
     // Cleanup observer
     if (this._loadMoreTrigger && this._intersectionObserver) {
@@ -8952,34 +5215,21 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const query = this._acknowledgedSearchMode === 'remote'
       ? ''
       : this._state.searchQuery.toLowerCase();
-    if (this._guardedMeasurementQuery !== null && this._guardedMeasurementQuery !== query) {
+    if (this._guarded.measurementQuery !== null && this._guarded.measurementQuery !== query) {
       this._invalidateGuardedMeasurements();
     }
-    this._guardedMeasurementQuery = query;
+    this._guarded.setMeasurementQuery(query);
     
     // Handle Grouped Items Rendering (when no search query)
     if (this._state.groupedItems.length > 0 && !query) {
       this._destroyGuardedVirtualizer();
-      const groupedSource = this._state.groupedItems.map((group, groupIndex) => ({
-        group,
-        groupIndex,
-        orderedKeys: group.options
-          .map((item) => this._state.loadedItems.indexOf(item))
-          .filter((index) => index >= 0)
-          .map((index) => this._itemRegistry.indexToKey.get(index))
-          .filter((key): key is SelectKey => key !== undefined),
-      }));
-      const groupedOrder = this._usesSelectedFirstVisualOrder()
-        ? projectSelectedOptionGroups(
-          groupedSource.map(({ groupIndex, orderedKeys }) => ({ groupIdentity: groupIndex, orderedKeys })),
-          this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys,
-        )
-        : groupedSource.map(({ groupIndex, orderedKeys }) => ({ groupIdentity: groupIndex, orderedKeys }));
-      const groupedPresentation = groupedOrder.map(({ groupIdentity, orderedKeys }) => ({
-        group: this._state.groupedItems[groupIdentity],
-        groupIndex: groupIdentity,
-        orderedKeys,
-      }));
+      const groupedPresentation = buildGroupedSource(
+        this._state.groupedItems,
+        this._state.loadedItems,
+        this._itemRegistry.indexToKey,
+        this._selectedOptionsSelectionAtOpen ?? this._engine.state.selectedKeys,
+        this._usesSelectedFirstVisualOrder(),
+      );
       const groupedIndices = groupedPresentation.flatMap(({ orderedKeys }) => orderedKeys
         .map((key) => this._itemRegistry.keyToIndex.get(key))
         .filter((index): index is number => index !== undefined));
@@ -8988,30 +5238,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._registerShadowItems(filteredIndicesForScope);
       this._refreshVirtualizationScope(filteredIndicesForScope);
       this._renderPlan.groupedPresentation.forEach(({ group, groupIndex, orderedKeys }) => {
-        let header: HTMLElement;
-        if (this.groupHeaderRenderer) {
-          header = this.groupHeaderRenderer(group, groupIndex);
-          // make sure the returned element has the correct semantics so
-          // people can style it. we add the class/part even if the renderer
-          // returned something else to ensure backward compatibility.
-          if (!(header instanceof HTMLElement)) {
-            // fall back to default if API is misused
-            header = document.createElement('div');
-            header.textContent = String(group.label);
-          }
-        } else {
-          header = document.createElement('div');
-          header.textContent = group.label;
-        }
-
-        header.classList.add('group-header');
-        if (this._config.styles.classNames?.groupHeader) {
-          header.classList.add(...this._config.styles.classNames.groupHeader.split(' ').filter(Boolean));
-        }
-        if (!header.hasAttribute('role')) {
-          header.setAttribute('role', 'presentation');
-        }
-        header.setAttribute('part', 'group-header');
+        const header = buildGroupHeader(group, groupIndex, {
+          renderer: this.groupHeaderRenderer,
+          customClassName: this._config.styles.classNames?.groupHeader,
+        });
         this._optionsContainer.appendChild(header);
 
         orderedKeys.forEach((key) => {
@@ -9040,38 +5270,39 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._renderPlan = this._createLegacyRenderPlan(computedFilteredIndices);
       filteredIndicesForScope = this._renderPlan.filteredIndices;
       this._registerShadowItems(filteredIndicesForScope);
-      if (this._guardedVirtualizationRequested && !this._guardedVirtualizer) {
+      if (this._guarded.isActive && !this._guarded.hasVirtualizer) {
         this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
-        this._guardedVirtualViewportHeight = this._resolveGuardedViewportHeight();
+        this._guarded.setViewportHeight(this._resolveGuardedViewportHeight());
         // A data reorder/filter may have invalidated the old virtualizer, but
         // the physical position is still available before the DOM is cleared.
-        this._guardedVirtualScrollTop = scrollTopBeforeRender;
+        this._guarded.setScrollTop(scrollTopBeforeRender);
       }
-      if (this._guardedVirtualizer) {
-        const virtualizer = this._ensureGuardedVirtualizer(this._renderPlan.filteredKeys);
+      const guardedVirtualizer = this._guarded.virtualizerInstance;
+      if (guardedVirtualizer) {
         const measuredViewportHeight = this._resolveGuardedViewportHeight();
         if (measuredViewportHeight > 0) {
-          this._guardedVirtualViewportHeight = measuredViewportHeight;
+          this._guarded.setViewportHeight(measuredViewportHeight);
         }
         const scrollTop = this._clampGuardedScrollPosition(
           this._renderPlan.filteredKeys.length,
-          this._guardedVirtualViewportHeight,
+          this._guarded.virtualViewportHeight,
         );
         guardedScrollTopToRestore = scrollTop;
-        const update = virtualizer.updateWindow(
+        const update = guardedVirtualizer.updateWindow(
           scrollTop,
-          this._guardedVirtualViewportHeight,
+          this._guarded.virtualViewportHeight,
         );
         if (update) {
-          this._applyGuardedWindowUpdate(update, this._guardedVirtualOverscan);
+          this._applyGuardedWindowUpdate(update, this._guarded.currentOverscan);
         } else {
-          this._guardedVirtualWindow = null;
+          this._guarded.clearWindow();
         }
       }
-      if (this._guardedVirtualWindow) {
+      const guardedWindow = this._guarded.currentWindow;
+      if (guardedWindow) {
         this._renderPlan = this._createVirtualRenderPlan(
-          this._guardedVirtualWindow.startIndex,
-          this._guardedVirtualWindow.endIndex,
+          guardedWindow.startIndex,
+          guardedWindow.endIndex,
         );
       }
       const filteredIndices = this._renderPlan.filteredIndices;
@@ -9085,7 +5316,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         this._appendEmptyState(renderedEmptyStateContext);
       } else {
         const shouldIncrementalRender =
-          !this._guardedVirtualizer
+          !this._guarded.hasVirtualizer
           && this._config.virtualize !== false
           && this._state.groupedItems.length === 0
           && filteredIndices.length > 300;
@@ -9113,7 +5344,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           }
 
           const renderChunk = () => {
-            if (renderCycleId !== this._renderCycleId) {
+            if (!this._renderScheduler.isCurrent(renderCycleId)) {
               this._resolveRenderCycle(renderCycleId, false);
               return;
             }
@@ -9138,7 +5369,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
             if (cursor < filteredIndices.length) {
               if (
-                this._busyPresentationVisible
+                this._busyPresentation.visible
                 && this._config.busyBucket.enabled
                 && !this._optionsContainer.querySelector('.busy-bucket')
               ) {
@@ -9146,7 +5377,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
               }
               this._requestLifecycleFrame(renderChunk);
             } else {
-              if (renderCycleId !== this._renderCycleId) {
+              if (!this._renderScheduler.isCurrent(renderCycleId)) {
                 this._resolveRenderCycle(renderCycleId, false);
                 return;
               }
@@ -9174,7 +5405,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     
     this._refreshMountedVirtualizationScope();
-    if (this._busyPresentationVisible && this._config.busyBucket.enabled) {
+    if (this._busyPresentation.visible && this._config.busyBucket.enabled) {
       this._appendBusyBucket();
     }
     // The load-more trigger follows logical busy state, not any optional
@@ -9200,42 +5431,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   private _waitForRenderCycle(renderCycleId: number): Promise<boolean> {
-    if (renderCycleId < this._renderCycleId) return Promise.resolve(false);
-    if (renderCycleId <= this._completedRenderCycleId) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      this._renderCycleWaiters.set(renderCycleId, resolve);
-      const timeout = window.setTimeout(() => this._resolveRenderCycle(renderCycleId, false), 120_000);
-      this._renderCycleWaiterTimeouts.set(renderCycleId, timeout);
-    });
+    return this._renderScheduler.waitFor(renderCycleId);
   }
 
   private _resolveRenderCycle(renderCycleId: number, completed: boolean): void {
-    if (completed) this._completedRenderCycleId = Math.max(this._completedRenderCycleId, renderCycleId);
-    const resolve = this._renderCycleWaiters.get(renderCycleId);
-    const timeout = this._renderCycleWaiterTimeouts.get(renderCycleId);
-    if (timeout !== undefined) window.clearTimeout(timeout);
-    this._renderCycleWaiterTimeouts.delete(renderCycleId);
-    if (!resolve) return;
-    this._renderCycleWaiters.delete(renderCycleId);
-    resolve(completed);
+    this._renderScheduler.complete(renderCycleId, completed);
   }
 
   private _resolvePendingRenderCycles(completed: boolean, beforeCycleId = Number.POSITIVE_INFINITY): void {
-    for (const [renderCycleId, resolve] of this._renderCycleWaiters) {
-      if (renderCycleId >= beforeCycleId) continue;
-      const timeout = this._renderCycleWaiterTimeouts.get(renderCycleId);
-      if (timeout !== undefined) window.clearTimeout(timeout);
-      this._renderCycleWaiterTimeouts.delete(renderCycleId);
-      this._renderCycleWaiters.delete(renderCycleId);
-      resolve(completed);
-    }
+    this._renderScheduler.resolvePending(completed, beforeCycleId);
   }
-
   private _unobserveGuardedOptionResizeTargets(): void {
-    for (const option of this._guardedObservedOptions) {
-      this._guardedOptionResizeObserver?.unobserve(option);
-    }
-    this._guardedObservedOptions.clear();
+    this._guarded.unobserveOptionResizeTargets();
   }
 
   private _renderSingleOption(
@@ -9245,243 +5452,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     getLabel: (item: any) => string,
     targetContainer: Node = this._optionsContainer,
   ) {
-    const isSelected = this._state.selectedIndices.has(index);
-    const isDisabled = Boolean((item as any)?.disabled);
-    const disabledBehavior = this._getDisabledOptionBehavior();
-    const optionId = `${this._uniqueId}-option-${index}`;
-
-    if (this._optionRenderer) {
-      const rendered = this._optionRenderer(item, index, this._rendererHelpers);
-      // Ensure the returned element has the correct classes and listeners
-      const optionElement = this._normalizeCustomOptionElement(rendered, {
-        index,
-        value: getValue(item),
-        label: getLabel(item),
-        selected: isSelected,
-        active: this._state.activeIndex === index,
-        disabled: isDisabled,
-        disabledBehavior,
-        id: optionId,
-      });
-      optionElement.setAttribute('dir', this._config.direction ?? 'ltr');
-      targetContainer.appendChild(optionElement);
-      return;
-    }
-
-    const option = new SelectOption({
-      item,
-      index,
-      id: optionId,
-      selected: isSelected,
-      disabled: isDisabled,
-      disabledBehavior,
-      active: this._state.activeIndex === index,
-      getValue,
-      getLabel,
-      showRemoveButton: this._config.selection.mode === 'multi' && this._config.selection.showRemoveButton,
-      removeButtonIcon: this._config.selection.removeButtonIcon,
-      classMap: this.classMap,
-      className: this._config.styles?.classNames?.option,
-    });
-
-    if (this._config.styles?.classNames?.option) {
-      option.classList.add(...this._config.styles.classNames.option.split(' ').filter(Boolean));
-    }
-    option.setAttribute('dir', this._config.direction ?? 'ltr');
-    if (isSelected && this._config.styles?.classNames?.selectedOption) {
-      option.classList.add(...this._config.styles.classNames.selectedOption.split(' ').filter(Boolean));
-    }
-    if (this._state.activeIndex === index && this._config.styles?.classNames?.activeOption) {
-      option.classList.add(...this._config.styles.classNames.activeOption.split(' ').filter(Boolean));
-    }
-    if (isDisabled && this._config.styles.classNames?.disabledOption) {
-      option.classList.add(...this._config.styles.classNames.disabledOption.split(' ').filter(Boolean));
-    }
-
-    // Valid part attribute on the web component host itself
-    option.setAttribute('part', 'option');
-
-    option.dataset.index = String(index);
-    option.dataset.value = String(getValue(item));
-    // New standard attributes on Host
-    option.dataset.smIndex = String(index);
-    if (!option.hasAttribute('data-sm-selectable')) {
-        option.toggleAttribute('data-sm-selectable', true);
-    }
-    const val = getValue(item);
-    if (val != null) {
-        option.dataset.smValue = String(val);
-    }
-
-    option.id = option.id || optionId;
-
-    // Do NOT bind a native click listener here for SelectOption elements.
-    // Like custom rendered options, they are fully handled by the `handleOptionEvent` delegator 
-    // on `this._optionsContainer` (line 1221).
-    // Adding this listener causes the double-click toggle bug since both fire on selection!
-    
-    option.addEventListener('optionRemove', (event: Event) => {
-      const detail = (event as CustomEvent).detail as { index?: number } | undefined;
-      const targetIndex = detail?.index ?? index;
-      this._handleOptionRemove(targetIndex);
-    });
-
-    targetContainer.appendChild(option);
-
-    if (option instanceof SelectOption) {
-      option.ensureRendered();
-    }
+    this._optionRealizer.renderSingle({ item, index, getValue, getLabel }, targetContainer);
   }
 
   /** Keep custom option active classes aligned with the engine, including previous class maps. */
   private _syncCustomOptionActiveClasses(option: HTMLElement, active: boolean): void {
-    const mapped = (this.classMap?.active ?? 'active sm-active').split(/\s+/).filter(Boolean);
-    const styled = (this._config.styles.classNames?.activeOption ?? '').split(/\s+/).filter(Boolean);
-    const current = [...new Set([...mapped, ...styled, 'smilodon-option--active'])];
-    const previous = this._customOptionManagedActiveClasses.get(option) ?? [];
-    option.classList.remove(...new Set([...previous, ...current, 'active', 'sm-active', 'smilodon-option--active']));
-    if (active) option.classList.add(...current);
-    this._customOptionManagedActiveClasses.set(option, current);
-
-    const states = new Set((option.dataset.smState ?? '').split(/\s+/).filter(Boolean));
-    if (active) states.add('active');
-    else states.delete('active');
-    if (states.size) option.dataset.smState = [...states].join(' ');
-    else delete option.dataset.smState;
+    this._customOptions.syncActiveClasses(option, active);
   }
 
-  private _normalizeCustomOptionElement(element: HTMLElement | null | undefined, meta: {
-    index: number;
-    value: unknown;
-    label: string;
-    selected: boolean;
-    active: boolean;
-    disabled: boolean;
-    disabledBehavior: {
-      selectable: boolean;
-      hoverable: boolean;
-      focusable: boolean;
-    };
-    id: string;
-  }): HTMLElement {
-    const optionEl = element instanceof HTMLElement ? element : document.createElement('div');
-
-    // Add part attribute for styling
-    if (!optionEl.hasAttribute('part')) {
-      optionEl.setAttribute('part', 'option');
-    }
-
-    // Add both semantic namespaced classes and the legacy internal classes that CSS uses
-    optionEl.classList.add('smilodon-option', 'option');
-    if (this._config.styles.classNames?.option) {
-      optionEl.classList.add(...this._config.styles.classNames.option.split(' ').filter(Boolean));
-    }
-    
-    // Toggle state classes using classMap if available
-    const isSelected = meta.selected;
-    const isActive = meta.active;
-    const isDisabled = meta.disabled;
-    const isDisabledSelectable = isDisabled && meta.disabledBehavior.selectable;
-    const isDisabledHoverable = isDisabled && meta.disabledBehavior.hoverable;
-    const isDisabledFocusable = isDisabled && meta.disabledBehavior.focusable;
-    const isDisabledInteractive = isDisabled && (isDisabledSelectable || isDisabledHoverable);
-
-    // Resolve classes from classMap or defaults
-    const selectedClasses = (this.classMap?.selected ?? 'selected sm-selected').split(' ').filter(Boolean);
-    const disabledClasses = (this.classMap?.disabled ?? 'disabled sm-disabled').split(' ').filter(Boolean);
-
-    if (isSelected) {
-      optionEl.classList.add(...selectedClasses);
-      optionEl.classList.add('smilodon-option--selected');
-      if (this._config.styles.classNames?.selectedOption) {
-        optionEl.classList.add(...this._config.styles.classNames.selectedOption.split(' ').filter(Boolean));
-      }
-    } else {
-      optionEl.classList.remove(...selectedClasses);
-      optionEl.classList.remove('smilodon-option--selected');
-      if (this._config.styles.classNames?.selectedOption) {
-        optionEl.classList.remove(...this._config.styles.classNames.selectedOption.split(' ').filter(Boolean));
-      }
-    }
-
-    this._syncCustomOptionActiveClasses(optionEl, isActive);
-
-    if (isDisabled) {
-      optionEl.classList.add(...disabledClasses);
-      optionEl.classList.add('smilodon-option--disabled');
-      if (this._config.styles.classNames?.disabledOption) {
-        optionEl.classList.add(...this._config.styles.classNames.disabledOption.split(' ').filter(Boolean));
-      }
-    } else {
-      optionEl.classList.remove(...disabledClasses);
-      optionEl.classList.remove('smilodon-option--disabled');
-      if (this._config.styles.classNames?.disabledOption) {
-        optionEl.classList.remove(...this._config.styles.classNames.disabledOption.split(' ').filter(Boolean));
-      }
-    }
-
-    optionEl.classList.toggle('smilodon-option--disabled-interactive', isDisabledInteractive);
-    optionEl.classList.toggle('smilodon-option--disabled-hoverable', isDisabledHoverable);
-    optionEl.classList.toggle('smilodon-option--disabled-focusable', isDisabledFocusable);
-    optionEl.classList.toggle('smilodon-option--disabled-selectable', isDisabledSelectable);
-
-    // Data Attributes Contract
-    const state = [];
-    if (isSelected) state.push('selected');
-    if (isActive) state.push('active');
-    if (state.length) {
-      optionEl.dataset.smState = state.join(' ');
-    } else {
-      delete optionEl.dataset.smState;
-    }
-
-    // Legacy data attribute support
-    if (!optionEl.hasAttribute('data-selectable')) {
-      optionEl.setAttribute('data-selectable', '');
-    }
-    // New delegation attribute
-    if (!optionEl.hasAttribute('data-sm-selectable')) {
-        optionEl.setAttribute('data-sm-selectable', '');
-    }
-
-    optionEl.dataset.index = String(meta.index);
-    optionEl.dataset.value = String(meta.value);
-    // New standard attributes
-    optionEl.dataset.smIndex = String(meta.index);
-    if (meta.value != null) {
-        optionEl.dataset.smValue = String(meta.value);
-    } else {
-        delete optionEl.dataset.smValue;
-    }
-    
-    // Refresh component-generated IDs when a renderer reuses an option node,
-    // while preserving an ID that the renderer supplied itself.
-    const previousNormalizedId = this._customOptionNormalizedIds.get(optionEl);
-    if (!optionEl.id || (previousNormalizedId !== undefined && optionEl.id === previousNormalizedId)) {
-      optionEl.id = meta.id;
-      this._customOptionNormalizedIds.set(optionEl, meta.id);
-    } else {
-      this._customOptionNormalizedIds.delete(optionEl);
-    }
-
-    if (!optionEl.hasAttribute('tabindex')) {
-      optionEl.tabIndex = -1;
-    }
-
-    if (!this._customOptionBoundElements.has(optionEl)) {
-      // Intentionally NOT binding native option click listeners for custom options! 
-      // All option interactions are globally handled by _optionsContainer.addEventListener('click', handleOptionEvent);
-      // Re-attaching here causes the double-click toggle bug if a child component fails to stopPropagation.
-      
-      this._customOptionBoundElements.add(optionEl);
-    }
-
-    this._normalizeCustomOptionAccessibility(optionEl, {
-      label: meta.label,
-      disabled: meta.disabled,
-    });
-
-    return optionEl;
+  private _normalizeCustomOptionElement(element: HTMLElement | null | undefined, meta: CustomOptionMeta): HTMLElement {
+    return this._customOptions.normalizeElement(element, meta);
   }
 
   private _addLoadMoreTrigger(): void {

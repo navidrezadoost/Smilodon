@@ -1,0 +1,4 @@
+W1-R9B baseline — parent 3888abf (W1-R9A)
+date: 2026-11-30T14:15:59Z
+enhanced-select.ts lines: 6354
+sha256 enhanced-select.ts: 9c8a5a9d11b903afef8b59969f9cd381354b5e536bed5ced4ed1645749e47add

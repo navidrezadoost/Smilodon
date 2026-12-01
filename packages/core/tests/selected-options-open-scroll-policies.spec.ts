@@ -141,13 +141,13 @@ describe('selected-option open scroll policies (E3.3)', () => {
     select.updateConfig({ scrollToSelected: { onOpen: 'preserve' } });
     select.open();
     expect((select as any)._scrollToSelectedConfigAtOpen.onOpen).toBe('preserve');
-    const generation = (select as any)._openSelectedScrollGeneration;
+    const generation = (select as any)._openSelectedScroll.generation;
     select.updateConfig({ scrollToSelected: { onOpen: 'align' } });
     expect((select as any)._scrollToSelectedConfigAtOpen.onOpen).toBe('preserve');
-    expect((select as any)._openSelectedScrollGeneration).toBe(generation);
+    expect((select as any)._openSelectedScroll.generation).toBe(generation);
 
     select.updateConfig({ scrollToSelected: { enabled: false } });
-    expect((select as any)._openSelectedScrollGeneration).toBeGreaterThan(generation);
+    expect((select as any)._openSelectedScroll.generation).toBeGreaterThan(generation);
     expect((select as any)._openOptionsViewportAnchor).toBeNull();
   });
 });

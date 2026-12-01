@@ -1,0 +1,21 @@
+{
+  "pinnedSha": "bf1738746d1822897438a88ecd91fd3d67e1d222",
+  "branch": "codex/w1-r1-static-stylesheet-extraction",
+  "node": "v24.13.1",
+  "npm": "npm 11.8.0",
+  "coreVersion": "1.23.3",
+  "rootVersion": "1.23.3",
+  "stylesheet": {
+    "charLength": 71952,
+    "byteLength": 75786,
+    "sha256": "3c7670ab8fbbde414682ff161b70aeaa47cd3799733f34b57eb8fe0c928fa961"
+  },
+  "methodBoundaries": {
+    "open": 2400,
+    "contentStart": 2401,
+    "contentEnd": 3941,
+    "close": 3942,
+    "methodEnd": 3950
+  },
+  "enhancedSelectLines": 9587
+}

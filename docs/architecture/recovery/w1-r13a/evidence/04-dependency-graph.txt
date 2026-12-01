@@ -1,0 +1,53 @@
+FILES 67 EDGES 165 TYPEONLY 79 RUNTIME 86 UNRESOLVED 0
+
+CYCLES (runtime): 0
+
+CROSS-SUBSYSTEM DIRECTION:
+  components -> config 6
+  components -> data-loading 7
+  components -> engine 19
+  components -> platform 4
+  components -> renderers 3
+  components -> types.ts 9
+  components -> utils 8
+  config -> types 1
+  data-loading -> config 1
+  index.ts -> components 3
+  index.ts -> config 4
+  index.ts -> data-loading 2
+  index.ts -> engine 2
+  index.ts -> platform 1
+  index.ts -> renderers 1
+  index.ts -> types 1
+  index.ts -> types.ts 2
+  index.ts -> utils 11
+  native-types.ts -> config 1
+  platform -> engine 9
+  renderers -> types.ts 1
+  types.ts -> types 2
+  utils -> types 2
+
+UNRESOLVED RELATIVE IMPORTS:
+  (none)
+
+HIGH FAN-IN (runtime, top 12):
+  3 engine/item-registry.ts
+  3 utils/virtualizer.ts
+  3 components/select-option.ts
+  3 config/public-config.ts
+  2 components/enhanced/dom-realizer.ts
+  2 engine/virtualization.ts
+  2 config/global-config.ts
+  2 data-loading/public-config.ts
+  2 engine/item-adapter.ts
+  2 platform/web/select-engine-bridge.ts
+  2 platform/web/select-effect-runner.ts
+  2 utils/value-equality.ts
+
+RECONCILIATION (legacy regex -> AST):
+  legacy single-line regex EDGES: 135 (reproduce with DEPGRAPH_LEGACY=1)
+  AST per-statement EDGES       : 165
+  AST distinct from->to pairs   : 156
+  multi-line statements         : 30 (unique from->to pairs: 30)
+  => delta vs legacy is fully explained by multi-line imports/re-exports
+     the single-line regex dropped; NOT a new module or architecture change.

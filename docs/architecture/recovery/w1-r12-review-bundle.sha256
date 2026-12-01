@@ -1,0 +1,45 @@
+# W1-R12 review bundle — SHA-256 manifest (generated 2026-11-30T17:07:27Z)
+# Commit chain: 5064844 -> 933c633 (R12A) -> c2896d1 (R12B) -> a55d31e (R12C)
+# Consolidated report commit: b16c53f
+# Local archive worktree: /tmp/smilodon-w1r12c
+# Production modules + component:
+2770f1dd995ea043da8aa0f52845ff1a555c1501c6bf37fe9352d4002c2e41cf  packages/core/src/components/enhanced/selected-presentation.ts
+409130b0f509e23819d0b50a30845a0b945f5abdc1c2b647973279fc33fecf09  packages/core/src/components/enhanced/busy-presentation.ts
+627ebe9c8f30706feb2683f6e2964fce0159c522428eaad2cbe383a9defd900c  packages/core/src/components/enhanced-select.ts
+# Specs:
+cc8a90861c68c2d2df6818b84a4e2fafb27ab447fcad8ca3e8557d2882dae6b8  packages/core/tests/w1-r12b-pointer-interaction.spec.ts
+1453cce6e33c9b5d30b10509dc7192ff862cc50a8baa50d3d286cd8ba8c3bb09  packages/core/tests/w1-r12c-busy-presentation.spec.ts
+2b6e887e4836c77e1b13ee08b4de048e2ee99d38a517c2fd1cb3e6fb05392a20  packages/core/tests/busy-bucket-customization.spec.ts
+# R12A docs + evidence:
+e599ff78fd74f682f52fd05893d5e0147f9d87dada2b246ddf0a66b642bd5eef  docs/architecture/recovery/w1-r12a/evidence/00-baseline.txt
+2f0f592fcc5cbc132f1ca8af37e534fb26d09491251ad29d51d6bba65eb74c4a  docs/architecture/recovery/w1-r12a/evidence/00-core-tsc-ids.txt
+14fe8cd253d483d541b57c9d6d65557b156f2bc885f839d6e0568192416a787d  docs/architecture/recovery/w1-r12a/evidence/00-root-tsc-ids.txt
+1da23b71a940e5a96a70896c235d02a0bc6996b80e495aee276276598f0805ce  docs/architecture/recovery/w1-r12a/evidence/03-gates.txt
+9e25bf7f7acb88738d2e3210cda4032ff63c7fbc7c96c148730f4d3f45c962db  docs/architecture/recovery/w1-r12a/evidence/04-mutation.txt
+9b87096900087ffc4146f744687e742f5e014d4f6247cb5c28a418a1a4e178f0  docs/architecture/recovery/w1-r12a/evidence/05-e2e-baseline-vs-r12a.txt
+76bbd79e3ef00b044524f48235d1249e52056356cd5815ac177c94c3832869e2  docs/architecture/recovery/w1-r12a/evidence/06-perf-baseline.json
+23f5eb5478b34c44bb56e8323f432073cdfb6aa2d431187e8bf65ff19859de72  docs/architecture/recovery/w1-r12a/evidence/06-perf-r12a.json
+0167467aa35c648fad8d9aae491a3863b1333844ac8383914ab535031afd09c1  docs/architecture/recovery/w1-r12a/IMPLEMENTATION-REPORT.md
+# R12B docs + evidence:
+af00b01fb4927e0c2b97b266904cdd1be879c54d6d4bff93de8dc0eba414fc46  docs/architecture/recovery/w1-r12b/evidence/00-baseline.txt
+e8f6611eac9420387368ef27492e415d35a01a2f8a843080e2a052f60dc32eeb  docs/architecture/recovery/w1-r12b/evidence/03-gates.txt
+b91475e6e6d4eab33c7350daf9cccb9da2ec6c755eb17540501a256b300c24c6  docs/architecture/recovery/w1-r12b/NOT-APPLICABLE.md
+# R12C docs + evidence:
+926d3fac29a0edd5320a9623a12959a0c943dc997f9e50b81b2b9ccb3600262e  docs/architecture/recovery/w1-r12c/evidence/00-baseline.txt
+2f0f592fcc5cbc132f1ca8af37e534fb26d09491251ad29d51d6bba65eb74c4a  docs/architecture/recovery/w1-r12c/evidence/00-core-tsc-ids.txt
+14fe8cd253d483d541b57c9d6d65557b156f2bc885f839d6e0568192416a787d  docs/architecture/recovery/w1-r12c/evidence/00-root-tsc-ids.txt
+5b130274d0753cb38ff9ddd86aa18118743f2d2757ef70a28cdfa618d359048f  docs/architecture/recovery/w1-r12c/evidence/03-gates.txt
+f95778bfe8620817a02190649cd5847538010bcf608d5a500b064940e301f0bb  docs/architecture/recovery/w1-r12c/evidence/04-mutation.txt
+589af1e6495a6964f2251e8b80bdde83b554a42dfd0c35ac71f9d5f73f1c6477  docs/architecture/recovery/w1-r12c/evidence/05-e2e-baseline-vs-r12c.txt
+19cd676a08f0f26aa75acdfde5d32c900a4532d841167cac3019ce5670b2f183  docs/architecture/recovery/w1-r12c/evidence/06-perf-baseline.json
+e973d15a0c518e226bc7238bb35df2c3df536fa7db051b8c55bd66f2a9a8e6e0  docs/architecture/recovery/w1-r12c/evidence/06-perf-r12c.json
+45561b664f5a070b7fe285ef9c8260521ab1247f058f40f997dc6d5d03969779  docs/architecture/recovery/w1-r12c/evidence/07-open-time-snapshot-audit.txt
+62a849242a350df4241a93830d9c9dd9da7897b0e6f41d0f0bcd806713bef997  docs/architecture/recovery/w1-r12c/IMPLEMENTATION-REPORT.md
+# Consolidated report:
+fcbae251085cd55a0e960e50a7a4733ca68c85744356d1120540dc0ac5df890e  docs/architecture/recovery/w1-r12-consolidated-report.md
+#
+# Verification: sha256sum -c over the 29 file entries above => 29 OK / 0 FAIL.
+# Physical archive: /tmp/smilodon-w1r12-review-bundle.tar.gz
+# Archive size: 88K (30 members)
+# Archive checksum: see sidecar /tmp/smilodon-w1r12-review-bundle.tar.gz.sha256
+# Archive HEAD: b16c53f (chain 5064844 -> 933c633 -> c2896d1 -> a55d31e -> b16c53f)

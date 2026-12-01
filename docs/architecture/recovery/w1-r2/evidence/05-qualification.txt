@@ -1,0 +1,29 @@
+# W1-R2 Regression Qualification (@ W1-R2)
+Date: 2026-11-30  Node v24.13.1  npm 11.8.0
+
+| Gate | Baseline (c3509b7) | W1-R2 | Delta |
+|---|---|---|---|
+| ws:build:core | OK | OK | — |
+| core unit (vitest) | 1105 pass /1 skip (75 files) | 1125 pass /1 skip (76 files) | +20 (new spec) |
+| data-loading | 48 pass | 48 pass | 0 |
+| contracts (post full-build) | 73 pass /6 skip | 73 pass /6 skip | 0 |
+| full repo lint | 0 err /6 warn | 0 err /6 warn | 0 |
+| root tsc --noEmit | 31 errors (pre-existing, all test files) | 31 errors, NONE in W1-R2 files | 0 new |
+| real-Chromium W1-R2 spec | 3/3 pass | 3/3 pass | parity |
+| Playwright vanilla-chromium (playground) | FAILS (harness/env: component not rendering) | FAILS identically | pre-existing/environmental |
+| e2e preflight | webkit binary missing | webkit binary missing | environmental |
+
+## Key notes
+- The Playwright *playground* suite (webServer: dev:react) fails to render the
+  component in THIS sandbox on the UNCHANGED baseline commit c3509b7 exactly as
+  on W1-R2 (basic-selection: 7 failed / 1 passed on both). It is an
+  environment/harness limitation, not a W1-R2 regression. Documented, not omitted.
+- Because the playground harness is unusable here, real-browser evidence for
+  W1-R2 is supplied by a SELF-CONTAINED Chromium spec that loads the built UMD
+  directly (tests/e2e/scenarios/w1-r2-style-mirroring.spec.ts), run on BOTH
+  c3509b7 and W1-R2 with identical 3/3 pass:
+    1. global <style> mirrored + scoped + computed color applied (rgb(10,200,30))
+    2. dark theme projected onto .options-container and reverted (both directions)
+    3. no mirrored container duplication across 3x disconnect/reconnect
+- WebKit remains unavailable (pre-existing environmental block).
+- tsc: baseline after full-build = 31; W1-R2 = 31; error set touches no changed file.

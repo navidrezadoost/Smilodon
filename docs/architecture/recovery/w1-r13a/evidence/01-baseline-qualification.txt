@@ -1,0 +1,27 @@
+W1-R13A — Baseline Reproduce (against 96ce472, fresh)
+=====================================================
+Gates run in-worktree after symlinking node_modules and building all six packages
+(contracts require @smilodon/react|solid|vue|svelte|vanilla resolvable).
+
+npm run ws:build:core                       exit 0   core dist built
+npm run test:unit                           exit 0   102 files / 1477 passed / 1 skipped
+                                                     + data-loading 3 files / 48 passed
+npm run test:unit:data-loading               exit 0   3 files / 48 passed
+npm run test:contracts                       exit 0   7 files / 73 passed / 6 skipped  (after 6-pkg build)
+npx vitest run -c vitest.ssr.config.ts       exit 0   2 files / 10 passed
+npx vitest run -c vitest.engine.config.ts    exit 0   3 files / 122 passed
+npm run lint                                 exit 0   0 errors / 6 warnings
+npx tsc -p tsconfig.json --noEmit            exit 2   31 errors (INHERITED — see below)
+npx tsc -p packages/core/tsconfig.json --noEmit exit 2 53 errors (INHERITED — see below)
+
+INHERITED DIAGNOSTICS (not a pass):
+  Root and Core TypeScript checks FAIL with exit 2 due to inherited diagnostics.
+  Diagnostic identities (file + message, line:col stripped) are IDENTICAL to the
+  frozen R12 baselines (docs/architecture/recovery/w1-r12a/evidence/00-{core,root}-tsc-ids.txt).
+  Identities for this run are recorded in 00-core-tsc-ids.txt / 00-root-tsc-ids.txt.
+  => Recorded as FAILING WITH INHERITED DIAGNOSTICS; the candidate introduces no new identities.
+
+First-run contracts note: contracts initially failed ("Failed to resolve import
+@smilodon/react" ...) because adapter packages were not yet built; resolved by
+building react/solid/vue/svelte/vanilla. This is an environment precondition, not
+a source regression. react-native/src/generated/coreBundle.ts was reverted after build.

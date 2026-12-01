@@ -1,0 +1,57 @@
+# W1-R3A — Performance (Step 10)
+
+## Question
+Does extracting selection compatibility projection into a module (and routing
+`_syncLegacySelectionFromEngine`/`_getSelectedEntries` through it) change the cost
+of the projection path, or end-to-end selection updates?
+
+## Method (real Chromium, Playwright)
+- Variants: baseline = W1-R2 UMD (commit 32185ad); after = W1-R3A UMD (fused).
+- Harness: `tests/performance/w1-r3a-selection-projection-bench.spec.ts` +
+  `tests/performance/w1-r3a-perf.config.ts`. `W1R3A_UMD` selects the bundle.
+- Selection is installed via the public `setSelectedValues` API (engine authority is
+  `_engine.state.selectedKeys`; the state object has no setter, so it cannot be
+  poked directly — doing so silently no-ops).
+- Timers: each timed sample runs the target operation INNER=200 times; per-call ms =
+  sample/INNER (escapes `performance.now()` resolution). 9 samples/run, median per
+  run, then median across 8 independent runs per variant.
+- Cases: N = 100 / 1,000 / 10,000 records; small (2 selected) and large (50% selected).
+  Operations: projection (`_syncLegacySelectionFromEngine`) and entry resolution
+  (`_getSelectedEntries`). Plus end-to-end `setSelectedValues` (incl. render) at N=100/1k.
+- Consistency invariant checked on every run: engineKeys == legacyCount == entryCount
+  == requested selected count. TRUE for all 16 runs (8 base + 8 after).
+
+## Results (median of 8 runs; ms per call)
+| case                     | selected | base      | after     | ratio |
+|--------------------------|---------:|----------:|----------:|------:|
+| n100/small projection    | 2        | 0.0005    | 0.0005    | 1.00x |
+| n100/large projection    | 50       | 0.00275   | 0.00250   | 0.91x |
+| n1000/large projection   | 500      | 0.0195    | 0.0195    | 1.00x |
+| n10000/large projection  | 5000     | 0.30625   | 0.30975   | 1.01x |
+| n10000/large entries     | 5000     | 0.06125   | 0.05625   | 0.92x |
+| e2e setSelectedValues 100| 50       | 5.45      | 5.05      | 0.93x |
+| e2e setSelectedValues 1k | 500      | 33.55     | 31.60     | 0.94x |
+
+(Small-set projections at N>=1000 are below timer resolution at both variants: identical.)
+
+## Finding & resolution (honest record)
+An intermediate version of the extracted path (call `reconcile()` then
+`projectSelection()`) iterated `selectedKeys` THREE times (prune + refresh + project)
+vs the baseline's single loop, and measured a REPRODUCIBLE ~1.34x projection
+regression at n10000/large (base max 0.325ms < after min 0.398ms; 8 runs each,
+non-overlapping). This was NOT noise and was NOT accepted.
+
+Resolution: added `SelectedRecordCache.reconcileAndProject(selectedKeys, registry)`
+which prunes the retained cache then refreshes cache + builds indices/items in a
+SINGLE pass over `selectedKeys` — restoring single-pass parity with baseline while
+keeping `reconcile`/`projectSelection` available for standalone use and tests. The
+component now calls the fused method. After fusing, n10000/large projection is 1.01x
+(base 0.306 vs after 0.310, ranges overlap). Equivalence of the fused path with
+reconcile+project is pinned by two new unit tests (matching output, detached-key
+retention/pruning).
+
+## Conclusion
+No material regression. Projection cost is at parity with baseline (the fused path is
+semantically identical to reconcile+project but single-pass). Entry resolution and
+end-to-end selection updates are at parity or marginally faster (within noise). The
+extraction's per-sync cost is bounded by the same single pass as pre-extraction.

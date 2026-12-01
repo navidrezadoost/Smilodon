@@ -1,0 +1,8 @@
+# W1-R6A baseline (parent = W1-R5C)
+parent_full_sha: 6c97ebc7bfb1a5f53812c24ba8a59d7920898871
+parent_subject: refactor(core): isolate guarded virtualization lifecycle
+branch: codex/w1-r6a-request-coordination
+worktree: /tmp/smilodon-w1r6a
+core_version: 1.23.3
+core_unit: 87 files / 1285 passed / 1 skipped
+data_loading: 3 files / 48 passed

@@ -166,7 +166,8 @@ describe('busy bucket customization', () => {
     (select as any)._setBusy(true);
     expect(select.shadowRoot!.querySelector('.busy-bucket')).toBeTruthy();
 
-    (select as any)._cancelBusyPresentation();
+    // W1-R12C: cancellation is owned by the busy presentation owner.
+    (select as any)._busyPresentation.cancel();
     expect(select.shadowRoot!.querySelector('.busy-bucket')).toBeNull();
 
     (select as any)._setBusy(true);

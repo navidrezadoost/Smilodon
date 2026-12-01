@@ -1,0 +1,28 @@
+W1-R10B — Baseline (parent = W1-R10A HEAD 43ef69d)
+====================================================
+
+Worktree: /tmp/smilodon-w1r10b
+Branch:   codex/w1-r10b-selected-presentation
+Parent:   43ef69d  refactor(core): isolate component structure ownership
+          (parent chain: 43ef69d -> 2c164f2 (W1-R9 consolidated HEAD) -> ...)
+
+Source at baseline:
+  packages/core/src/components/enhanced-select.ts                   6150 lines
+  packages/core/src/components/enhanced/selected-presentation.ts    (absent)
+
+Baseline gates (R10A consolidated, unchanged at 43ef69d):
+  Core unit        96 files / 1378 pass / 1 skip
+  Data-loading     48 pass
+  SSR              10 pass
+  Contracts        73 pass / 6 skip
+  Root tsc         31 errors (identical identities)
+  Core tsc         53 errors (identical identities)
+  Lint             0 errors / 6 warnings
+  Build            clean
+
+Environment notes:
+  - Fresh worktree lacks node_modules/dist; node_modules symlinked from the
+    main checkout; framework packages (core/react/solid/vue/svelte/vanilla)
+    built in-worktree so contract aliases resolve ../../packages/*/dist.
+  - Core typecheck invocation: npx tsc -p packages/core/tsconfig.json --noEmit
+  - Root typecheck invocation: npx tsc -p tsconfig.json --noEmit

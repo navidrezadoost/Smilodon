@@ -1,0 +1,126 @@
+{
+  "tag": "#shadow",
+  "attrs": [],
+  "children": [
+    {
+      "tag": "DIV",
+      "attrs": [
+        "class=select-container"
+      ],
+      "children": [
+        {
+          "tag": "DIV",
+          "attrs": [
+            "part=button",
+            "class=input-container input-container--single"
+          ],
+          "children": [
+            {
+              "tag": "DIV",
+              "attrs": [
+                "class=input-content"
+              ],
+              "children": [
+                {
+                  "tag": "INPUT",
+                  "attrs": [
+                    "part=input",
+                    "class=select-input",
+                    "role=combobox"
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "tag": "BUTTON",
+              "attrs": [
+                "part=clear-button",
+                "class=clear-control-button"
+              ],
+              "children": [
+                {
+                  "tag": "SPAN",
+                  "attrs": [
+                    "part=clear-icon",
+                    "class=clear-control-icon"
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "tag": "DIV",
+              "attrs": [
+                "class=dropdown-arrow-container"
+              ],
+              "children": [
+                {
+                  "tag": "SLOT",
+                  "attrs": [],
+                  "children": [
+                    {
+                      "tag": "svg",
+                      "attrs": [
+                        "part=arrow"
+                      ],
+                      "children": [
+                        {
+                          "tag": "path",
+                          "attrs": [],
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "DIV",
+          "attrs": [
+            "part=listbox",
+            "class=select-dropdown",
+            "role=listbox"
+          ],
+          "children": [
+            {
+              "tag": "DIV",
+              "attrs": [
+                "class=options-container smilodon-mirrored-styles-scope"
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "DIV",
+      "attrs": [
+        "role=status"
+      ],
+      "children": []
+    },
+    {
+      "tag": "DIV",
+      "attrs": [],
+      "children": []
+    },
+    {
+      "tag": "DIV",
+      "attrs": [
+        "class=selected-label-tooltip",
+        "role=tooltip"
+      ],
+      "children": []
+    },
+    {
+      "tag": "SPAN",
+      "attrs": [],
+      "children": []
+    }
+  ]
+}

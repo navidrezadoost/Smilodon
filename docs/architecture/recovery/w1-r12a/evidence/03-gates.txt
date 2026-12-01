@@ -1,0 +1,28 @@
+# W1-R12A gate results (post-change, final tree)
+# Parent: 5064844a50f177367748b8c21469bd372e149821 (unchanged expected SAME)
+# Run in /tmp/smilodon-w1r12a (branch codex/w1-r12a-selected-tooltip)
+
+core unit      : 100 files / 1450 passed / 1 skipped   (baseline 1448; +2 new tooltip characterization tests)
+data-loading   : 48 passed                              (baseline 48)
+SSR            : 10 passed                              (baseline 10)
+contracts      : 73 passed / 6 skipped                  (baseline 73/6)
+root tsc       : 31 errors, identities IDENTICAL to baseline
+core tsc       : 53 errors, identities IDENTICAL to baseline
+lint           : 0 errors / 6 warnings                  (baseline 0/6)
+build (6 pkgs) : core react solid vue svelte vanilla — all OK
+
+e2e (vanilla-chromium, worktree-local aliased server serving this tree's dist):
+  selected-label-tooltip.spec.ts : 19 passed / 19
+  full suite (parallel)         : 3 failed, 138 passed, 5 skipped — the 3 are
+    pre-existing at parent (basic-selection close + keyboard; virtualization
+    under parallel load). Baseline full run at 5064844 failed 4 (incl. the same
+    set). R12A introduces no e2e regression. See 05-e2e-baseline-vs-r12a.txt.
+
+perf parity (real Chromium, UMD, median ms/sample; see 04/perf):
+  show path        : R12A 0.1533  vs baseline 0.1633  (within noise, slightly faster)
+  refreshMeasurements : R12A 0.00033 vs baseline 0.00033 (identical)
+
+LOC:
+  enhanced-select.ts            5845 -> 5610  (-235)
+  selected-presentation.ts       387 ->  750  (+363; now owns tooltip state machine)
+  net core src                   +418 / -290 across the two files
