@@ -42,29 +42,13 @@ jobs:
             core|react|react-native|vue|svelte|solid|vanilla) ;;
             *) echo "Unsupported package: $PACKAGE_NAME" >&2; exit 1 ;;
           esac
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const workspaces = ['core', 'react', 'react-native', 'vue', 'svelte', 'solid', 'vanilla'];
-          const manifests = workspaces.map((workspace) => {
-            const manifest = JSON.parse(fs.readFileSync(`packages/${workspace}/package.json`, 'utf8'));
-            if (manifest.name !== `@smilodon/${workspace}`) {
-              throw new Error(`${workspace}: unexpected package name ${manifest.name}`);
-            }
-            if (!manifest.version || manifest.publishConfig?.registry !== 'https://registry.npmjs.org/') {
-              throw new Error(`${manifest.name}: version or public npm registry declaration is missing`);
-            }
-            return manifest;
-          });
-          const core = manifests.find(({ name }) => name === '@smilodon/core');
-          const expectedCorePeer = `^${core.version}`;
-          for (const manifest of manifests.filter(({ name }) => name !== '@smilodon/core')) {
-            if (manifest.peerDependencies?.['@smilodon/core'] !== expectedCorePeer) {
-              throw new Error(`${manifest.name}: expected @smilodon/core ${expectedCorePeer}`);
-            }
-          }
-          console.log(`Validated ${manifests.length} package names, versions, npmjs manifest destinations, and Core peer ranges.`);
-          console.log(`This workflow explicitly overrides the manifest destination and publishes only to https://npm.pkg.github.com/.`);
-          NODE
+          # Validate package names, versions, npmjs manifest destinations, and
+          # that every adapter's @smilodon/core peer range is semantically
+          # satisfied by the current core version (see PEER-DEPENDENCY-
+          # COMPATIBILITY.md). The previous inline check compared the peer
+          # range as a strict string against `^${core.version}` and rejected
+          # semantically-compatible ranges such as `^1.23.0` at core 1.23.3.
+          node scripts/validate-core-peers.mjs
 
       - name: Build and pack package
         id: package
