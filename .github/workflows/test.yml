@@ -69,7 +69,7 @@ jobs:
 
   e2e-tests:
     name: E2E Tests - ${{ matrix.framework }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     strategy:
       fail-fast: false
@@ -120,7 +120,7 @@ jobs:
 
   e2e-critical:
     name: E2E Critical Path
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - uses: actions/checkout@v4
