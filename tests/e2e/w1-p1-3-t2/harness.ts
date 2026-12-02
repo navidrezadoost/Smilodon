@@ -237,10 +237,12 @@ export async function press(page: Page, key: string, sel = `#${DEFAULT_ID}`): Pr
  * Focus the combobox input, then programmatically close the popup.
  *
  * Rationale: in a real browser, focusing a never-focused combobox opens the
- * popup (and pre-activates the first option). To characterize the keyboard-OPEN
- * path from a genuinely closed state we first focus, then close, leaving a
- * focused-but-closed combobox. Observed 2026-11 (Chrome 156): a subsequent
- * `ArrowDown` reopens it.
+ * popup. Per decision D2 (#74) an UNselected control opens WITHOUT assigning an
+ * active option (K2: opening and activation are separate). To exercise the
+ * keyboard-open path from a genuinely closed state we first focus, then close,
+ * leaving a focused-but-closed combobox. Observed (Chrome 156): a subsequent
+ * `ArrowDown` reopens it without activating; the next ArrowDown establishes the
+ * first eligible option.
  */
 export async function focusThenClose(page: Page, sel = `#${DEFAULT_ID}`): Promise<void> {
   await input(page, sel).focus();
