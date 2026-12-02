@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { resolveCertificationExecutable } from '../w1-p1-3-t2/certification';
 
 // Local Playwright web-server probes must not be sent through the developer's
 // outbound HTTP proxy; proxy responses can make an unopened port look ready.
@@ -29,8 +30,7 @@ const DEFAULT_CHROMIUM = join(
   homedir(),
   '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome',
 );
-const executablePath = process.env.SMILODON_T2_CHROMIUM
-  ?? (existsSync(DEFAULT_CHROMIUM) ? DEFAULT_CHROMIUM : undefined);
+const executablePath = resolveCertificationExecutable(DEFAULT_CHROMIUM, existsSync);
 
 export default defineConfig({
   testDir: '.',

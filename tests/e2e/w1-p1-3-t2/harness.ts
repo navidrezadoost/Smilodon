@@ -17,11 +17,22 @@ import type { Page } from '@playwright/test';
 export const VANILLA_URL = 'http://localhost:5173/vanilla-demo.html';
 
 /**
- * Certification browser version. A run whose engine version does NOT match this
- * is treated as an override run and is flagged (not silently certified). This
- * keeps re-certification reproducible against the recorded Chromium build.
+ * Certification browser version + fail-closed identity validation.
+ *
+ * `CERTIFIED_CHROMIUM` (the exact recorded Chromium build) and the certification
+ * identity helpers now live in `./certification` so validation is shared by the
+ * T2 and T3 suites and fails closed (engine must be Chromium and the version must
+ * equal the recorded build; an exploratory override is clearly non-certified).
  */
-export const CERTIFIED_CHROMIUM = '156.0.8078.4';
+export {
+  CERTIFIED_CHROMIUM,
+  CERTIFICATION_OVERRIDE_ENV,
+  CERTIFICATION_EXPECTED_VERSION_ENV,
+  evaluateCertificationIdentity,
+  requireCertifiedChromium,
+  type CertificationIdentity,
+  type CertificationMode,
+} from './certification';
 
 export type Item = {
   id: string;

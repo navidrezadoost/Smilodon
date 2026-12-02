@@ -11,7 +11,7 @@
  *
  * Discovery basis: live probe in Chrome-for-Testing 156.0.8078.4 (2026-11-28).
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, chromium } from '@playwright/test';
 import {
   gotoDemo,
   mount,
@@ -22,6 +22,8 @@ import {
   comboboxAttr,
   focusThenClose,
   CERTIFIED_CHROMIUM,
+  evaluateCertificationIdentity,
+  requireCertifiedChromium,
   optionDomOrder,
   installEventLog,
   readEvents,
@@ -58,16 +60,22 @@ async function openMulti(page: any, opts: { items?: Item[]; config?: any } = {})
 
 test.describe('T3-00 browser harness (version certification)', () => {
   test('records and enforces the certified Chromium engine for T3', async ({ page }) => {
-    const version = page.context().browser()?.version() ?? '';
-    const override = process.env.SMILODON_T2_CHROMIUM;
+    const browser = page.context().browser();
+    expect(browser, 'a launched browser is required').toBeTruthy();
+    // Fail-closed certification identity (shared with T2): the running engine MUST
+    // be Chromium and the version MUST equal the recorded build exactly. An
+    // exploratory override (SMILODON_T2_CHROMIUM) is classified non-certified and
+    // cannot satisfy this gate; Firefox/WebKit are rejected regardless of version.
+    const identity = evaluateCertificationIdentity(browser!, chromium);
     // eslint-disable-next-line no-console
-    console.log(`[T3-00] Chromium engine version: ${version}${override ? ` (override: ${override})` : ''}`);
-    expect(version).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
-    if (!override) {
-      expect(version, 'certification requires the recorded Chromium build').toBe(CERTIFIED_CHROMIUM);
-    } else {
-      expect(version.startsWith('1'), 'override run reuses a Chromium-family build').toBe(true);
-    }
+    console.log(
+      `[T3-00] engine=${identity.engine} version=${identity.version} ` +
+        `mode=${identity.mode} expected=${identity.expectedVersion}` +
+        `${identity.overridePath ? ` override=${identity.overridePath}` : ''}`,
+    );
+    expect(identity.certified, 'engine must be Chromium and version must equal the recorded build').toBe(true);
+    requireCertifiedChromium(identity);
+    expect(identity.version).toBe(CERTIFIED_CHROMIUM);
   });
 });
 

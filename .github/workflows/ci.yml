@@ -51,3 +51,107 @@ jobs:
         run: |
           ls -lh dist/smilodon.js || true
           npm run size
+
+  # ---------------------------------------------------------------------------
+  # W1-P1.3 deterministic Chromium keyboard certification (R18E).
+  #
+  # The Task-2 / Task-3 keyboard suites run ONLY here, on the EXACT recorded
+  # Chrome for Testing build (156.0.8078.4). They are excluded from the general
+  # multi-engine E2E job above (see root playwright.config.ts testIgnore) because
+  # they are Chromium-156-only and rely on the CDP accessibility tree.
+  #
+  # The certified browser is fetched directly from the Chrome-for-Testing public
+  # bucket and its extracted binary is checksum-verified (fail-closed) before any
+  # test runs. Playwright's own installer cannot fetch this build (no Playwright
+  # revision pins 1248/156), so a direct download is required.
+  #
+  # No continue-on-error anywhere: certification failures fail this job. Results
+  # are emitted as machine-readable JSON and uploaded as an artifact.
+  # ---------------------------------------------------------------------------
+  chromium-keyboard-certification:
+    runs-on: ubuntu-24.04
+    env:
+      CERTIFIED_CHROMIUM_VERSION: '156.0.8078.4'
+      CERTIFIED_CHROMIUM_SHA256: '377a9fc07b495c3b8d0ab8ec1fdfd153641759f9756fea34d8dfce4de82f5025'
+      CERTIFIED_CHROMIUM_URL: 'https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4/linux64/chrome-linux64.zip'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install deps
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Download Chrome for Testing ${CERTIFIED_CHROMIUM_VERSION}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cft"
+          curl -fSL --retry 5 --retry-delay 3 -o "$RUNNER_TEMP/cft/chrome-linux64.zip" "$CERTIFIED_CHROMIUM_URL"
+          unzip -q "$RUNNER_TEMP/cft/chrome-linux64.zip" -d "$RUNNER_TEMP/cft"
+          echo "CFT_CHROME=$RUNNER_TEMP/cft/chrome-linux64/chrome" >> "$GITHUB_ENV"
+      - name: Verify certified Chromium provenance (fail-closed)
+        run: |
+          set -euo pipefail
+          actual="$(sha256sum "$CFT_CHROME" | awk '{print $1}')"
+          echo "certified chromium sha256: $actual"
+          if [ "$actual" != "$CERTIFIED_CHROMIUM_SHA256" ]; then
+            echo "::error::Certified Chromium checksum mismatch. expected=$CERTIFIED_CHROMIUM_SHA256 actual=$actual"
+            exit 1
+          fi
+          version_json="$( "$CFT_CHROME" --version )"
+          echo "certified chromium version: $version_json"
+          case "$version_json" in
+            *"$CERTIFIED_CHROMIUM_VERSION"*) : ;;
+            *) echo "::error::Certified Chromium version mismatch. $version_json"; exit 1 ;;
+          esac
+          chmod +x "$CFT_CHROME"
+      # Environment-integrity gate runs FIRST and hard-fails if the fail-closed
+      # identity checks do not pass on the downloaded build. No continue-on-error.
+      - name: Certification identity fail-closed gate (negative controls)
+        env:
+          SMILODON_CERTIFIED_CHROMIUM_PATH: ${{ env.CFT_CHROME }}
+        run: |
+          set -o pipefail
+          mkdir -p ci-diagnostics/certification
+          PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/certification/gate.json \
+            npx playwright test --config=tests/e2e/w1-p1-3-t2/playwright.config.ts \
+            --grep "certification gate" --reporter=list,json 2>&1 | tee ci-diagnostics/certification/gate.log
+      # The Task-2 / Task-3 suites always run (if: always()) so the full
+      # behavioral result is collected even if an earlier suite fails. Their
+      # failures are NOT masked (no continue-on-error): a failing assertion fails
+      # this step and therefore the job — this is the truthful certification
+      # signal, distinct from the environment-integrity gate above.
+      - name: Task 2 — keyboard & accessibility certification
+        if: always()
+        env:
+          SMILODON_CERTIFIED_CHROMIUM_PATH: ${{ env.CFT_CHROME }}
+        run: |
+          set -o pipefail
+          PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/certification/t2.json \
+            npx playwright test --config=tests/e2e/w1-p1-3-t2/playwright.config.ts \
+            --grep-invert "certification gate" --reporter=list,json 2>&1 | tee ci-diagnostics/certification/t2.log
+      - name: Task 3 — keyboard selection certification
+        if: always()
+        env:
+          SMILODON_CERTIFIED_CHROMIUM_PATH: ${{ env.CFT_CHROME }}
+        run: |
+          set -o pipefail
+          PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/certification/t3.json \
+            npx playwright test --config=tests/e2e/w1-p1-3-t3/playwright.config.ts \
+            --reporter=list,json 2>&1 | tee ci-diagnostics/certification/t3.log
+      - name: Summarize certification results (machine-readable)
+        if: always()
+        run: node scripts/summarize-certification-results.mjs ci-diagnostics/certification
+      - name: Upload certification diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-certification-diagnostics
+          path: |
+            ci-diagnostics/certification/
+            test-results/
+          if-no-files-found: warn
