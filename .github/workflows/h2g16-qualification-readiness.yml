@@ -139,6 +139,10 @@ jobs:
           cache: npm
       - name: Compare base and candidate suites
         run: node --test scripts/tests/h2g16-evidence-integrity.test.mjs
+      - name: Assertion-identity integrity regression tests
+        run: node --test scripts/tests/h2g16-assertion-identity.test.mjs
+      - name: Historical acceptance manifest fail-closed tests
+        run: node --test scripts/tests/h2g16-acceptance-manifest.test.mjs
       - name: Compare certified baseline and candidate suites
         run: node scripts/run-h2g16-assertion-comparison.mjs test-results/h2g16/assertions
       - name: Preserve test identity and outcome reports
