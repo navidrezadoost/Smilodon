@@ -119,7 +119,7 @@ jobs:
           mkdir -p ci-diagnostics/certification
           PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/certification/gate.json \
             npx playwright test --config=tests/e2e/w1-p1-3-t2/playwright.config.ts \
-            --grep "certification gate" --reporter=list,json 2>&1 | tee ci-diagnostics/certification/gate.log
+            --grep "certification gate" --reporter=json 2>&1 | tee ci-diagnostics/certification/gate.log
       # The Task-2 / Task-3 suites always run (if: always()) so the full
       # behavioral result is collected even if an earlier suite fails. Their
       # failures are NOT masked (no continue-on-error): a failing assertion fails
@@ -133,7 +133,7 @@ jobs:
           set -o pipefail
           PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/certification/t2.json \
             npx playwright test --config=tests/e2e/w1-p1-3-t2/playwright.config.ts \
-            --grep-invert "certification gate" --reporter=list,json 2>&1 | tee ci-diagnostics/certification/t2.log
+            --grep-invert "certification gate" --reporter=json 2>&1 | tee ci-diagnostics/certification/t2.log
       - name: Task 3 — keyboard selection certification
         if: always()
         env:
@@ -142,7 +142,7 @@ jobs:
           set -o pipefail
           PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/certification/t3.json \
             npx playwright test --config=tests/e2e/w1-p1-3-t3/playwright.config.ts \
-            --reporter=list,json 2>&1 | tee ci-diagnostics/certification/t3.log
+            --reporter=json 2>&1 | tee ci-diagnostics/certification/t3.log
       - name: Summarize certification results (machine-readable)
         if: always()
         run: node scripts/summarize-certification-results.mjs ci-diagnostics/certification
