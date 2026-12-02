@@ -102,6 +102,7 @@ async function holdLifecycleAnimationFrames(select: Locator) {
     window.cancelAnimationFrame = ((id: number) => {
       callbacks.delete(id);
     }) as typeof window.cancelAnimationFrame;
+    el.__pendingLifecycleAnimationFrames = () => callbacks.size;
     el.__flushLifecycleAnimationFrames = () => {
       let frameCount = 0;
       while (callbacks.size > 0 && frameCount < 10) {
@@ -275,20 +276,35 @@ test.describe('Basic Selection', () => {
     const select = page.locator('enhanced-select').first();
     const input = select.locator('input');
 
-    // Focusing the combobox opens it and marks the first option active.
+    // K1/K2 (passive open, two-stage keyboard interaction — R19B f8a9a72,
+    // superseding the pre-#74 "focus pre-activates the first option"
+    // expectation): focusing an unselected control opens it WITHOUT assigning
+    // an active option. No aria-activedescendant reference exists while open
+    // and inactive (K1 — no dangling idref), and selection is unchanged until
+    // an explicit selection action.
     await select.evaluate((el: any) => {
       const shadow = el.shadowRoot;
       const input = shadow?.querySelector('input');
       input?.focus();
     });
     await expect.poll(() => select.evaluate((el: any) => el._state?.isOpen)).toBe(true);
-    await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(0);
+    await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex ?? -1)).toBe(-1);
+    await expect.poll(() => select.evaluate((el: any) => el._input?.getAttribute('aria-activedescendant'))).toBeNull();
+    await expect.poll(() => select.evaluate((el: any) => el._state?.selectedItems?.size ?? 0)).toBe(0);
     await startKeyboardDiagnostics(select);
 
+    // The first ArrowDown while open establishes the first eligible option (K2).
+    await input.press('ArrowDown');
+    await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(0);
+    await expect.poll(() => select.evaluate((el: any) => el._input?.getAttribute('aria-activedescendant'))).toBeTruthy();
+
+    // Navigation moves by one eligible step; destinations are preserved (0 -> 1 -> 2).
     await input.press('ArrowDown');
     await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(1);
     await input.press('ArrowDown');
     await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(2);
+
+    // Selection occurs only on the explicit Enter action, not on open/navigation.
     await input.press('Enter');
     await attachKeyboardDiagnostics(select);
     await expect.poll(() => select.evaluate((el: any) => el._state?.selectedItems?.values().next().value?.label))
@@ -302,32 +318,66 @@ test.describe('Basic Selection', () => {
     const select = page.locator('enhanced-select').first();
     const input = select.locator('input');
 
+    // K1/K2 (passive open, two-stage interaction): focusing an unselected
+    // control opens it WITHOUT pre-activating the first option. The obsolete
+    // setup relied on focus pre-activating Apple and on Enter selecting that
+    // pre-active option; under K2, Enter on an open-inactive control is inert.
     await input.focus();
     await expect.poll(() => select.evaluate((el: any) => el._state?.isOpen)).toBe(true);
-    await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(0);
+    await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex ?? -1)).toBe(-1);
     await expect.poll(() => select.evaluate((el: any) => el._lifecycleRafs.size)).toBe(0);
     await startKeyboardDiagnostics(select);
 
-    // Establish a selected item, then close and reopen with ArrowDown. Reopening
-    // queues the component's double-RAF scroll-to-selection work.
-    await input.press('Enter');
+    // Invariant 1: establish a valid selected option through explicit keyboard
+    // navigation (K2: first navigation establishes the first eligible option)
+    // followed by an explicit Enter selection action.
+    await input.press('ArrowDown'); // active 0 = Apple
+    await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(0);
+    await input.press('Enter'); // select Apple + close
     await expect.poll(() => select.evaluate((el: any) => ({
       open: el._state?.isOpen,
       selected: el._state?.selectedItems?.values().next().value?.label ?? null,
     }))).toEqual({ open: false, selected: 'Apple' });
 
-    // Hold only lifecycle RAFs so keyboard navigation can occur before the
-    // deferred scroll callback. Then flush it to verify it cannot override the
-    // newer keyboard intent.
+    // Invariant 2: closing and reopening (ArrowDown) schedules the intended
+    // deferred selected-item positioning. Hold the patched animation frames so
+    // the deferred scroll callback cannot run before keyboard navigation can
+    // occur; the deferred scroll runs through the patched requestAnimationFrame.
     await holdLifecycleAnimationFrames(select);
+    // Reopen with ArrowDown. The deferred scroll does not overwrite keyboard
+    // intent (the invariant under test): keyboard navigation happened before
+    // the deferred scroll callback. Flushing only the deferred scroll callback
+    // verifies it cannot override the newer keyboard intent.
     await input.press('ArrowDown');
     await expect(select).toHaveAttribute('data-open', 'true');
+    await expect.poll(() => select.evaluate((el: any) => el._state?.isOpen)).toBe(true);
+    // Confirm the reopened session has actually scheduled its deferred
+    // selected-item positioning frame (held by the patched rAF) before any
+    // keyboard navigation occurs. This proves fixture readiness, not a fixed
+    // delay used as correctness evidence: the frame stays pending until flushed.
+    await expect.poll(() => select.evaluate((el: any) => el.__pendingLifecycleAnimationFrames()), {
+      timeout: 5000,
+    }).toBeGreaterThan(0);
+
+    // Record the deferred frame that is pending at the moment of keyboard
+    // navigation. Under invariant 6 the newer navigation must supersede the
+    // older deferred positioning; the deferred frame therefore either still
+    // executes as a no-op (its generation check fails) OR is correctly
+    // cancelled. Both are valid; overwriting the newer navigation is not.
+    const pendingBeforeNavigation = await select.evaluate((el: any) => el.__pendingLifecycleAnimationFrames());
+    expect(pendingBeforeNavigation).toBeGreaterThan(0);
+
+    // Invariant 3: keyboard navigation establishes a newer active identity.
     await input.press('ArrowDown');
     const afterKeyboardMove = await select.evaluate((el: any) => ({
       activeIndex: el._state?.activeIndex,
       activeKey: el._engine?.state?.activeKey,
       ariaActiveDescendant: el._input.getAttribute('aria-activedescendant'),
     }));
+
+    // Invariant 4: the deferred positioning executes or is correctly cancelled
+    // but does not overwrite keyboard intent (Invariant 6). Flush held frames.
+    const pendingAfterNavigation = await select.evaluate((el: any) => el.__pendingLifecycleAnimationFrames());
     const flushedFrames = await select.evaluate((el: any) => el.__flushLifecycleAnimationFrames());
     const afterDeferredScroll = await select.evaluate((el: any) => ({
       activeIndex: el._state?.activeIndex,
@@ -336,11 +386,24 @@ test.describe('Basic Selection', () => {
     }));
     await attachKeyboardDiagnostics(select);
 
+    // Invariant 5: active key, active index and ARIA identity remain consistent.
     expect(afterKeyboardMove.activeIndex).toBe(1);
+    expect(afterKeyboardMove.activeKey).toBe('banana');
+    expect(afterKeyboardMove.ariaActiveDescendant).toBeTruthy();
+    // Invariant 4 (disposition): the previously-pending deferred frame was
+    // either executed on flush (frameCount > 0) or cancelled by the newer
+    // navigation before flush (frameCount === 0 with the pending set already
+    // drained, pendingAfterNavigation === 0). Pending must fully drain either
+    // way so no orphan can fire later and overwrite newer intent.
+    const deferredFrameDisposition = flushedFrames.frameCount > 0
+      ? 'executed'
+      : pendingAfterNavigation === 0 ? 'cancelled' : null;
+    expect(['executed', 'cancelled']).toContain(deferredFrameDisposition);
     expect(flushedFrames.pendingCallbacks).toBe(0);
-    expect(flushedFrames.frameCount).toBeGreaterThan(0);
+    // Invariant 6: older positioning work cannot overwrite newer navigation intent.
     expect(afterDeferredScroll).toEqual(afterKeyboardMove);
 
+    // Continue navigation and confirm selection still uses the newer identity.
     await input.press('ArrowDown');
     await expect.poll(() => select.evaluate((el: any) => el._state?.activeIndex)).toBe(2);
     await input.press('Enter');
