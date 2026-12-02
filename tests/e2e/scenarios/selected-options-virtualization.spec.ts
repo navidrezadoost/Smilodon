@@ -7,7 +7,6 @@ test('selected-first guarded virtualization keeps visual and source indices alig
     const select = document.createElement('enhanced-select') as any;
     select.id = 'selected-options-virtualization-e1';
     select.updateConfig({ selectedOptions: { placement: 'selected-first' } });
-    select._guardedVirtualizationRequested = true;
     select.updateConfig({
       estimatedItemHeight: 24,
       selection: { mode: 'multi', closeOnSelect: false },
@@ -22,6 +21,13 @@ test('selected-first guarded virtualization keeps visual and source indices alig
 
     const scroller = select.shadowRoot.querySelector('.options-container') as HTMLElement;
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 120 });
+    // Activate guarded virtualization through the current private lifecycle seam
+    // (the historical `_guardedVirtualizationRequested` flag no longer exists;
+    // the GuardedVirtualizationController owns the requested state and is
+    // activated by priming the window update). Prime before opening so the
+    // initial render is bounded to the virtual window rather than the
+    // incremental first chunk.
+    select._updateGuardedVirtualWindow(0, 120);
     select.open();
     (window as any).__selectedOptionsVirtualization = { select, scroller };
   });
@@ -31,13 +37,16 @@ test('selected-first guarded virtualization keeps visual and source indices alig
   const result = await select.evaluate(() => {
     const { select: instance, scroller } = (window as any).__selectedOptionsVirtualization;
     const plan = instance._renderPlan;
-    const virtualizer = instance._guardedVirtualizer;
     const itemCount = plan.filteredKeys.length;
     const initialMounted = scroller.querySelectorAll('[part="option"]').length;
     const materialized = instance._materializeGuardedVirtualKey('option-5000');
     instance._setActive(5000);
     const option = scroller.querySelector('[data-value="option-5000"]') as HTMLElement | null;
     const input = instance.shadowRoot.querySelector('[part="input"]') as HTMLInputElement;
+    // Geometry is read from the live virtualizer after materialization: the
+    // controller may destroy and recreate the instance when filtered keys
+    // change, so a pre-mutation reference would observe a zeroed instance.
+    const virtualizer = instance._guardedVirtualizer;
     const windowRange = instance._guardedVirtualWindow;
     const topSpacer = Number((scroller.querySelector('[data-virtual-spacer="top"]') as HTMLElement).style.height.replace('px', ''));
     const bottomSpacer = Number((scroller.querySelector('[data-virtual-spacer="bottom"]') as HTMLElement).style.height.replace('px', ''));
