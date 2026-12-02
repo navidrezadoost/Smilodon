@@ -1,5 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/**
+ * General (cross-browser) E2E configuration.
+ *
+ * The historical W1-P1.3 keyboard certification suites (Task 2 / Task 3) are
+ * DETERMINISTIC Chromium-156-only suites that rely on the CDP accessibility
+ * tree and a pinned browser build. Running them under the general multi-engine
+ * projects here (chromium/firefox/webkit) is INVALID: the CDP session does not
+ * exist on Firefox/WebKit and the version gate cannot be satisfied off the
+ * recorded build (see tests/e2e/w1-p1-3-t2 and tests/e2e/w1-p1-3-t3, and their
+ * dedicated playwright.config.ts). They are therefore excluded from every
+ * general project below and run ONLY via their dedicated certification configs.
+ *
+ * This keeps generic cross-browser @critical coverage for all non-certification
+ * specs intact while removing the invalid project/spec combinations.
+ */
+const CERTIFICATION_SPEC_IGNORE = /w1-p1-3-t[23]\//;
+
 export default defineConfig({
   testDir: './tests/e2e',
   use: {
@@ -19,16 +36,19 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /.*\.spec\.ts/,
+      testIgnore: CERTIFICATION_SPEC_IGNORE,
     },
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'] },
       testMatch: /.*\.spec\.ts/,
+      testIgnore: CERTIFICATION_SPEC_IGNORE,
     },
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
       testMatch: /.*\.spec\.ts/,
+      testIgnore: CERTIFICATION_SPEC_IGNORE,
     },
   ],
   

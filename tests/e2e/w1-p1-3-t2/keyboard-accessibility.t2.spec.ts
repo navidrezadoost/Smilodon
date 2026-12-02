@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, chromium } from '@playwright/test';
 import {
   gotoDemo,
   mount,
@@ -18,6 +18,8 @@ import {
   resetTimeline,
   axByRole,
   CERTIFIED_CHROMIUM,
+  evaluateCertificationIdentity,
+  requireCertifiedChromium,
   type Item,
 } from './harness';
 
@@ -55,21 +57,22 @@ test.beforeEach(async ({ page }) => {
 // ===========================================================================
 test.describe('T2-01 browser harness', () => {
   test('records the Chromium engine version and renders a live combobox', async ({ page }) => {
-    const version = page.context().browser()?.version() ?? '';
-    const override = process.env.SMILODON_T2_CHROMIUM;
+    const browser = page.context().browser();
+    expect(browser, 'a launched browser is required').toBeTruthy();
+    // Fail-closed certification identity: the running engine MUST be Chromium and
+    // the version MUST equal the recorded build exactly. An exploratory override
+    // (SMILODON_T2_CHROMIUM) is classified as non-certified and cannot satisfy
+    // this gate. Firefox/WebKit are rejected regardless of their version string.
+    const identity = evaluateCertificationIdentity(browser!, chromium);
     // eslint-disable-next-line no-console
-    console.log(`[T2-01] Chromium engine version: ${version}${override ? ` (override: ${override})` : ''}`);
-    expect(version).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
-
-    // Reproducibility (T2-R): certification is pinned to the recorded build. A
-    // run on a different engine is only acceptable as an explicit override run
-    // (SMILODON_T2_CHROMIUM set), and must match the recorded version exactly to
-    // claim certification; otherwise the mismatch is surfaced here, not hidden.
-    if (!override) {
-      expect(version, 'certification requires the recorded Chromium build').toBe(CERTIFIED_CHROMIUM);
-    } else {
-      expect(version.startsWith('1'), 'override run still reuses a Chromium-family build').toBe(true);
-    }
+    console.log(
+      `[T2-01] engine=${identity.engine} version=${identity.version} ` +
+        `mode=${identity.mode} expected=${identity.expectedVersion}` +
+        `${identity.overridePath ? ` override=${identity.overridePath}` : ''}`,
+    );
+    expect(identity.certified, 'engine must be Chromium and version must equal the recorded build').toBe(true);
+    requireCertifiedChromium(identity);
+    expect(identity.version).toBe(CERTIFIED_CHROMIUM);
 
     const sel = await mount(page);
     await expect(input(page, sel)).toHaveCount(1);
