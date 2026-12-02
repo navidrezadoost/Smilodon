@@ -133,13 +133,10 @@ test.describe('Phase 4 actual-component guarded virtualization certification', (
         cumulativeOffsets: virtualizer && window ? {
           start: virtualizer.cumulativeOffset(window.startIndex),
           end: virtualizer.cumulativeOffset(window.endIndex),
-          total: virtualizer.cumulativeOffset(element._guardedVirtualizerKeys.length),
+          total: virtualizer.cumulativeOffset(element._renderPlan.filteredKeys.length),
         } : null,
-        measurementGeneration: element._guardedMeasurementGeneration ?? null,
-        renderCycleId: element._renderCycleId ?? null,
         pendingLifecycleRafs: element._lifecycleRafs?.size ?? null,
         pendingVirtualWindowRaf: Boolean(element._guardedVirtualWindowRafId),
-        observedOptionCount: element._guardedObservedOptions?.size ?? null,
       };
     });
     const spacerGeometryDifference = (sample: Awaited<ReturnType<typeof metrics>>) => Math.abs(

@@ -52,11 +52,32 @@ export default defineConfig({
     },
   ],
   
-  // Web server for vanilla demo
-  webServer: {
-    command: 'npm run dev:vanilla -w @smilodon/playground',
-    url: 'http://localhost:5173/vanilla-demo.html',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120 * 1000,
-  },
+  // Managed fixture servers.
+  //
+  // The general cross-browser run exercises two distinct fixtures:
+  //   1. the vanilla demo (port 5173) — most scenario suites, and
+  //   2. the adapter selected-options qualification fixture (port 5178) —
+  //      tests/e2e/scenarios/selected-options-adapter-{lifecycle,parity}.spec.ts.
+  //
+  // The adapter specs load http://localhost:5178/adapter-config-qualification.html
+  // (see their dedicated tests/e2e/adapter-parity.playwright.config.ts). Without
+  // this server the six adapter scenarios across every browser fail before any
+  // behavioral assertion runs (net::ERR_CONNECTION_REFUSED). Starting it here
+  // keeps those combinations executing under the general cross-browser run
+  // instead of silently dropping the coverage to the Chromium-only dedicated
+  // config.
+  webServer: [
+    {
+      command: 'npm run dev:vanilla -w @smilodon/playground',
+      url: 'http://localhost:5173/vanilla-demo.html',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120 * 1000,
+    },
+    {
+      command: 'npm run dev:adapter-parity -w @smilodon/playground',
+      url: 'http://localhost:5178/adapter-config-qualification.html',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120 * 1000,
+    },
+  ],
 });
