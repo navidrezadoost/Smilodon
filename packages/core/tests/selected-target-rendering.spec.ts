@@ -62,7 +62,7 @@ describe('selected-option scroll target resolution', () => {
     { mode: 'multi' as const, values: ['f', 'c'], target: 'last' as const, expected: 5, projected: false },
     { mode: 'multi' as const, values: ['f', 'c'], target: 'first' as const, expected: 2, projected: true },
     { mode: 'multi' as const, values: ['f', 'c'], target: 'last' as const, expected: 5, projected: true },
-  ])('uses configured $target target in $mode mode and preserves source identity', async ({ mode, values, target, expected, projected }) => {
+  ])('uses configured $target target in $mode mode with projected=$projected and preserves source identity', async ({ mode, values, target, expected, projected }) => {
     const result = await openAndCaptureTarget(values, target, mode, projected !== false);
 
     expect(result.sourceIndex).toBe(expected);

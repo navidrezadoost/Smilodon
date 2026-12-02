@@ -3,117 +3,22 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CERTIFIED_BASE_COMMIT, provenance } from './h2g16-provenance.mjs';
 import { compareInventories, readVitestReport, tapInventory, REPORTER_IDENTITY_EXCEPTIONS } from './compare-h2g16-assertions.mjs';
+import { loadManifest, toAcceptancePlan, applyAcceptancePlan } from './h2g16-acceptance-manifest.mjs';
 
 const root = process.cwd();
 const outputRoot = path.resolve(process.argv[2] ?? 'test-results/h2g16/assertions');
 const baselineRoot = path.join(path.dirname(outputRoot), 'baseline-worktree');
+const manifestPath = path.resolve(process.argv[3] ?? 'docs/architecture/h2g16/historical-acceptance-manifest.json');
 const reports = [
   ['core-unit', 'packages/core/vitest.config.ts'],
   ['data-loading', 'packages/core/vitest.data-loading.config.ts'],
   ['contracts', 'tests/contracts/vitest.config.ts'],
 ];
-const pendingReactReasons = {
-  clearsSearchOnClose: 'Close-time search persistence has no approved contract; Core currently retains the query on close.',
-  emitsLoadMoreEvent: 'A deterministic load-more trigger and expected callback payload have not been specified for this adapter contract.',
-  rendersLargeDatasetEfficiently: 'No accepted dataset size, environment, or render-time budget is defined for a pass/fail contract.',
-  handlesVirtualScrolling: 'Public virtualization is chunked rendering and does not bound mounted options to the viewport; no virtual-windowing pass is claimed.',
-  handlesInfiniteScrolling: 'The loading callback contract needs a deterministic scroll/response fixture before it can be certified here.',
-  searchesLargeDatasetQuickly: 'No accepted search-latency threshold or benchmark environment is defined for a pass/fail contract.',
-};
-const approvedCandidateChanges = [
-  ...[
-    'rendersWithGroupedItems',
-    'rendersInDisabledState',
-    'setsInitialValue',
-    'updatesValueProgrammatically',
-    'displaysSelectedItem',
-    'emitsOpenEvent',
-    'emitsCloseEvent',
-    'closesViaImperativeAPI',
-    'clearsViaImperativeAPI',
-    'updatesItemsViaAPI',
-  ].map((name) => ({
-    baselineIdentity: `contracts :: tests/contracts/react.contract.spec.ts :: React Adapter Contract Tests :: ${name} (not implemented yet)`,
-    candidateIdentity: `contracts :: tests/contracts/react.contract.spec.ts :: React Adapter Contract Tests :: ${name}`,
-    baselineStatus: 'skipped',
-    candidateStatus: 'passed',
-    reason: '178 fast-track P1 activates this previously skipped React contract with an individually reported assertion.',
-  })),
-  ...[
-    'updatesItemsReactively',
-    'updatesValueReactively',
-    'updatesPropsReactively',
-    'enablesSearchMode',
-    'filtersItemsBySearchQuery',
-    'emitsSearchEvent',
-    'opensDropdownWithEnter',
-    'opensDropdownWithSpace',
-    'opensDropdownWithArrowDown',
-    'closesDropdownWithEscape',
-    'navigatesWithArrowKeys',
-    'selectsWithEnterKey',
-    'jumpsToFirstWithHome',
-    'jumpsToLastWithEnd',
-    'rendersInErrorState',
-    'deselectsItemInMultiMode',
-    'respectsMaxSelections',
-    'preventsInteractionWhenDisabled',
-    'showsErrorStyling',
-    'showsRequiredIndicator',
-    'focusesViaImperativeAPI',
-    'rendersGroupHeaders',
-    'navigatesBetweenGroups',
-    'selectsFromDifferentGroups',
-    'hasCorrectAriaAttributes',
-    'managesFocusCorrectly',
-    'announcesChangesToScreenReaders',
-  ].map((name) => ({
-    baselineIdentity: `contracts :: tests/contracts/react.contract.spec.ts :: React Adapter Contract Tests :: ${name} (not implemented yet)`,
-    candidateIdentity: `contracts :: tests/contracts/react.contract.spec.ts :: React Adapter Contract Tests :: ${name}`,
-    baselineStatus: 'skipped',
-    candidateStatus: 'passed',
-    reason: 'Post-release qualification explicitly activates this previously skipped React contract; its identity and pass status are compared individually.',
-  })),
-  ...[
-    'clearsSearchOnClose',
-    'emitsLoadMoreEvent',
-    'rendersLargeDatasetEfficiently',
-    'handlesVirtualScrolling',
-    'handlesInfiniteScrolling',
-    'searchesLargeDatasetQuickly',
-  ].map((name) => ({
-    baselineIdentity: `contracts :: tests/contracts/react.contract.spec.ts :: React Adapter Contract Tests :: ${name} (not implemented yet)`,
-    candidateIdentity: `contracts :: tests/contracts/react.contract.spec.ts :: React Adapter Contract Tests :: ${name} (unqualified: ${pendingReactReasons[name]})`,
-    baselineStatus: 'skipped',
-    candidateStatus: 'skipped',
-    reason: '178 fast-track P1 retains this skipped React contract with an explicit qualification boundary; only its identity changed to state why it remains unqualified.',
-  })),
-  {
-    candidateIdentity: 'core-unit :: packages/core/tests/enhanced-select-accessibility-integration.spec.ts :: EnhancedSelect combobox accessibility integration :: synchronizes the input disabled property when enabled changes',
-    baselineStatus: 'missing',
-    candidateStatus: 'passed',
-    reason: 'Focused regression coverage for the observable enabled-to-input property synchronization fix.',
-  },
-  {
-    candidateIdentity: 'core-unit :: packages/core/tests/interaction.spec.ts :: Interaction & Accessibility :: preserves an actively cleared search when async items updates arrive',
-    baselineStatus: 'missing',
-    candidateStatus: 'passed',
-    reason: 'Regression coverage for preserving the active search input, including an empty query, while asynchronous items updates arrive.',
-  },
-  ...[
-    'mounts the custom element and synchronizes the provided items',
-    'synchronizes controlled values reactively',
-    'forwards selection callbacks with the selected item and index',
-    'renders grouped items from the groupedItems prop',
-    'exposes the ref handle for selection and imperative item updates',
-    'removes adapter event listeners when the Solid owner is disposed',
-  ].map((name) => ({
-    candidateIdentity: `contracts :: tests/contracts/solid.contract.spec.ts :: Solid Adapter Contract Tests :: ${name}`,
-    baselineStatus: 'missing',
-    candidateStatus: 'passed',
-    reason: '178 fast-track P1 adds a direct Solid adapter contract assertion.',
-  })),
-];
+// Historical acceptance is driven entirely by the version-controlled manifest
+// (docs/architecture/h2g16/historical-acceptance-manifest.json), loaded below and
+// applied by applyAcceptancePlan(). The former inline `approvedCandidateChanges`
+// array was migrated verbatim into the manifest's `legacyApprovedChanges` section.
+
 const workspaces = ['@smilodon/core', '@smilodon/react', '@smilodon/vue', '@smilodon/vanilla', '@smilodon/solid', '@smilodon/svelte'];
 const failures = [];
 const commands = [];
@@ -166,15 +71,11 @@ try {
   }
   const baselineForComparison = new Map(inventories.baseline);
   const candidateForComparison = new Map(inventories.candidate);
-  const acceptedCandidateChanges = [];
-  for (const expected of approvedCandidateChanges) {
-    const baselineStatus = expected.baselineIdentity ? baselineForComparison.get(expected.baselineIdentity) ?? 'missing' : 'missing';
-    const candidateStatus = candidateForComparison.get(expected.candidateIdentity) ?? 'missing';
-    if (baselineStatus !== expected.baselineStatus || candidateStatus !== expected.candidateStatus) continue;
-    if (expected.baselineIdentity) baselineForComparison.delete(expected.baselineIdentity);
-    candidateForComparison.delete(expected.candidateIdentity);
-    acceptedCandidateChanges.push({ ...expected, observedBaselineStatus: baselineStatus, observedCandidateStatus: candidateStatus });
-  }
+  const { manifest, validation } = await loadManifest(manifestPath);
+  const acceptancePlan = toAcceptancePlan(manifest);
+  const { acceptedLegacy, acceptedHistorical } = applyAcceptancePlan(baselineForComparison, candidateForComparison, acceptancePlan);
+  const acceptedCandidateChanges = [...acceptedLegacy, ...acceptedHistorical];
+  const expectedAcceptanceCount = acceptancePlan.legacy.length + acceptancePlan.historical.length;
   const differences = compareInventories(baselineForComparison, candidateForComparison);
   const prov = await provenance(root);
   const [baselineVitestPackage, candidateVitestPackage] = await Promise.all([
@@ -200,13 +101,21 @@ try {
       explicitIdentityExceptions: REPORTER_IDENTITY_EXCEPTIONS,
       exceptionStatusRule: 'statuses must still match exactly',
     },
+    acceptanceManifest: {
+      path: path.relative(root, manifestPath),
+      authorizedIdentitySetDigest: validation.authorizedDigest,
+      recordCount: validation.recordCount,
+      legacyCount: validation.legacyCount,
+      categoryCounts: validation.categoryCounts,
+      contractTransitions: acceptancePlan.transitions,
+    },
     acceptedCandidateChanges,
     acceptedCandidateChangeCount: acceptedCandidateChanges.length,
-    expectedCandidateChangeCount: approvedCandidateChanges.length,
+    expectedCandidateChangeCount: expectedAcceptanceCount,
     differences,
     commands,
     commandFailures: failures,
-    status: differences.length === 0 && failures.length === 0 && acceptedCandidateChanges.length === approvedCandidateChanges.length ? 'PASS' : 'FAIL',
+    status: differences.length === 0 && failures.length === 0 && acceptedCandidateChanges.length === expectedAcceptanceCount ? 'PASS' : 'FAIL',
   };
 } catch (error) {
   failures.push({ label: 'comparison', error: error.stack ?? error.message });
@@ -217,7 +126,7 @@ try {
   if (summary) {
     if (failures.length) { summary.commandFailures = failures; summary.status = 'FAIL'; }
     await writeFile(path.join(outputRoot, 'comparison.json'), `${JSON.stringify(summary, null, 2)}\n`);
-    console.log(JSON.stringify({ status: summary.status, baselineCommit: summary.baselineCommit, candidateCommit: summary.candidateCommit, candidateTreeHash: summary.candidateTreeHash, baselineAssertions: summary.baselineAssertions, candidateAssertions: summary.candidateAssertions, acceptedCandidateChangeCount: summary.acceptedCandidateChangeCount ?? 0, expectedCandidateChangeCount: summary.expectedCandidateChangeCount ?? 0, differenceCount: summary.differences?.length ?? null, commandFailureCount: summary.commandFailures?.length ?? 0, report: path.join(outputRoot, 'comparison.json') }, null, 2));
+    console.log(JSON.stringify({ status: summary.status, baselineCommit: summary.baselineCommit, candidateCommit: summary.candidateCommit, candidateTreeHash: summary.candidateTreeHash, baselineAssertions: summary.baselineAssertions, candidateAssertions: summary.candidateAssertions, acceptedCandidateChangeCount: summary.acceptedCandidateChangeCount ?? 0, expectedCandidateChangeCount: summary.expectedCandidateChangeCount ?? 0, acceptanceManifestDigest: summary.acceptanceManifest?.authorizedIdentitySetDigest ?? null, differenceCount: summary.differences?.length ?? null, commandFailureCount: summary.commandFailures?.length ?? 0, report: path.join(outputRoot, 'comparison.json') }, null, 2));
   }
 }
 if (summary?.status !== 'PASS') process.exitCode = 1;
