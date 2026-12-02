@@ -91,38 +91,58 @@ test.describe('T2-01 browser harness', () => {
 // T2-02 — Keyboard navigation: Arrow/Home/End/Page/Enter/Space
 // ===========================================================================
 test.describe('T2-02 keyboard navigation', () => {
-  test('ArrowDown on a closed+focused combobox opens it and activates the first option', async ({ page }) => {
+  test('ArrowDown on a closed+focused combobox opens it without activation; the next ArrowDown activates the first option', async ({ page }) => {
     const sel = await mount(page);
     await focusThenClose(page, sel);
     expect(await isOpen(page, sel)).toBe(false);
 
+    // K2 (two-stage keyboard interaction, supersedes the pre-#74 P1.3-D03
+    // "opening pre-activates" expectation): opening a closed unselected control
+    // does NOT assign an active option.
     await input(page, sel).press('ArrowDown');
     expect(await isOpen(page, sel)).toBe(true);
     expect(await comboboxAttr(page, 'aria-expanded', sel)).toBe('true');
-    // Observed in Chromium: keyboard-open assigns the first selectable option.
+    expect(await activeValue(page, sel)).toBeNull();
+    expect(await comboboxAttr(page, 'aria-activedescendant', sel)).toBeNull();
+
+    // The intermediate open-but-inactive state is intentional. The FIRST
+    // navigation while open establishes the first eligible option.
+    await input(page, sel).press('ArrowDown');
     expect(await activeValue(page, sel)).toBe('a');
+    expect(await comboboxAttr(page, 'aria-activedescendant', sel)).toBeTruthy();
   });
 
   test('ArrowDown/ArrowUp move one selectable step, skipping the disabled option', async ({ page }) => {
     const sel = await mount(page);
     await focusThenClose(page, sel);
-    await input(page, sel).press('ArrowDown'); // open -> a
+    await input(page, sel).press('ArrowDown'); // K2: open only (no active)
+    expect(await activeValue(page, sel)).toBeNull();
+    await input(page, sel).press('ArrowDown'); // first navigation -> a
     expect(await activeValue(page, sel)).toBe('a');
     await input(page, sel).press('ArrowDown'); // skip disabled b -> c
     expect(await activeValue(page, sel)).toBe('c');
     await input(page, sel).press('ArrowUp');   // skip disabled b -> a
     expect(await activeValue(page, sel)).toBe('a');
+    expect(await activeValue(page, sel)).not.toBe('b'); // disabled never active
   });
 
   test('ArrowDown/ArrowUp clamp at the last/first selectable option (no wrap)', async ({ page }) => {
     const sel = await mount(page);
     await focusThenClose(page, sel);
+    await input(page, sel).press('ArrowDown'); // K2: open only (no active)
+    expect(await activeValue(page, sel)).toBeNull();
     await input(page, sel).press('ArrowDown'); // a
-    await input(page, sel).press('ArrowDown'); // c
+    await input(page, sel).press('ArrowDown'); // c (skip disabled b)
     await input(page, sel).press('ArrowDown'); // d
     expect(await activeValue(page, sel)).toBe('d');
-    await input(page, sel).press('ArrowDown'); // clamp
+    await input(page, sel).press('ArrowDown'); // clamp at last eligible (d)
     expect(await activeValue(page, sel)).toBe('d');
+    // Clamp at the first eligible (a) on the opposite end (no wrap to d).
+    await input(page, sel).press('ArrowUp');   // c
+    await input(page, sel).press('ArrowUp');   // a (skip disabled b)
+    expect(await activeValue(page, sel)).toBe('a');
+    await input(page, sel).press('ArrowUp');   // clamp at a
+    expect(await activeValue(page, sel)).toBe('a');
   });
 
   test('Home / End jump to first / last selectable option', async ({ page }) => {
@@ -137,7 +157,10 @@ test.describe('T2-02 keyboard navigation', () => {
 
   test('PageDown / PageUp move by 10 selectable options', async ({ page }) => {
     const sel = await mount(page, { items: WIDE });
-    await input(page, sel).focus(); // opens at v0
+    await input(page, sel).focus(); // K2: opens without an active option
+    expect(await isOpen(page, sel)).toBe(true);
+    expect(await activeValue(page, sel)).toBeNull();
+    await input(page, sel).press('ArrowDown'); // establish first eligible
     expect(await activeValue(page, sel)).toBe('v0');
     await input(page, sel).press('PageDown');
     expect(await activeValue(page, sel)).toBe('v10');
@@ -149,15 +172,19 @@ test.describe('T2-02 keyboard navigation', () => {
 
   test('Enter activates the active option and closes; Space activates (non-searchable)', async ({ page }) => {
     const sel = await mount(page);
-    await input(page, sel).focus(); // opens with the first option pre-active
+    await input(page, sel).focus(); // K2: opens without an active option
+    expect(await activeValue(page, sel)).toBeNull();
+    await input(page, sel).press('ArrowDown'); // establish the first eligible
     expect(await activeValue(page, sel)).toBe('a');
     await input(page, sel).press('Enter');
     expect(await selectedValues(page, sel)).toEqual(['a']);
     expect(await isOpen(page, sel)).toBe(false);
 
-    // Fresh instance: Space activates the pre-active first option too.
+    // Fresh instance: Space activates an established first option too.
     const sel2 = await mount(page, { id: 't2-space' });
-    await input(page, sel2).focus(); // opens at a
+    await input(page, sel2).focus(); // opens inactive
+    await input(page, sel2).press('ArrowDown'); // establish 'a'
+    expect(await activeValue(page, sel2)).toBe('a');
     await input(page, sel2).press(' ');
     expect(await selectedValues(page, sel2)).toEqual(['a']);
   });
@@ -296,12 +323,23 @@ test.describe('T2-05 ARIA relationships', () => {
   test('aria-expanded reflects open/closed; aria-activedescendant resolves to an option', async ({ page }) => {
     const sel = await mount(page);
     expect(await comboboxAttr(page, 'aria-expanded', sel)).toBe('false');
+    // K1: opening an unselected control assigns no active option, so there is
+    // no aria-activedescendant reference (no dangling idref) on passive open.
     await input(page, sel).focus();
     expect(await comboboxAttr(page, 'aria-expanded', sel)).toBe('true');
+    expect(await comboboxAttr(page, 'aria-activedescendant', sel)).toBeNull();
+    // Navigation establishes the active option; the idref then resolves to a
+    // real role="option".
+    await input(page, sel).press('ArrowDown');
+    expect(await comboboxAttr(page, 'aria-activedescendant', sel)).toBeTruthy();
     const info = await activeOptionInfo(page, sel);
     expect(info).toBeTruthy();
     expect(info!.role).toBe('option');
     expect(info!.value).toBe('a');
+    // Closing clears the active descendant.
+    await input(page, sel).press('Escape');
+    expect(await comboboxAttr(page, 'aria-expanded', sel)).toBe('false');
+    expect(await comboboxAttr(page, 'aria-activedescendant', sel)).toBeNull();
   });
 
   test('accessibility tree exposes combobox (hasPopup listbox, controls) and listbox roles', async ({ page }) => {
@@ -353,7 +391,16 @@ test.describe('T2-07 selection policies (keyboard only)', () => {
   test('single mode: Enter selects the active option and closes', async ({ page }) => {
     const sel = await mount(page);
     await input(page, sel).focus();
-    await input(page, sel).press('Enter'); // active a
+    // K2: passive open has no active option; Enter on open-inactive is inert
+    // (nothing to activate) and leaves the popup open.
+    expect(await activeValue(page, sel)).toBeNull();
+    await input(page, sel).press('Enter');
+    expect(await selectedValues(page, sel)).toEqual([]);
+    expect(await isOpen(page, sel)).toBe(true);
+    // Establish an active option, then Enter activates and closes.
+    await input(page, sel).press('ArrowDown'); // active a
+    expect(await activeValue(page, sel)).toBe('a');
+    await input(page, sel).press('Enter');
     expect(await selectedValues(page, sel)).toEqual(['a']);
     expect(await isOpen(page, sel)).toBe(false);
   });
@@ -492,31 +539,45 @@ test.describe('T2-09 deviation candidates with browser evidence', () => {
     expect(busyTrue, 'a listbox AX node reports busy=true').toBe(true);
   });
 
-  test('P1.3-D03: opening pre-activates the first option across focus-, keyboard-, and pointer-open', async ({ page }) => {
-    // Task 1 (jsdom) observed NO initial active-descendant on open; the browser
-    // pre-activates the first selectable option. We characterize EACH open path
-    // separately rather than attributing the discrepancy to a single cause
-    // (T2-F02). All three observable open paths pre-activate the first option.
-    // (a) focus-triggered open (never-focused combobox, single mode)
+  test('P1.3-D03 (superseded by #74 / K2): opening an unselected control does NOT pre-activate; first navigation activates', async ({ page }) => {
+    // Historical record (preserved): P1.3-D03 observed that, BEFORE #74, all
+    // three open paths (focus, keyboard reopen, pointer) pre-activated the first
+    // selectable option. Decision D2 (#74, APPROVED) superseded that: opening an
+    // unselected control no longer assigns an active option, and K2 pins the
+    // two-stage keyboard interaction. This test keeps the SAME three open paths
+    // and asserts the approved current contract. The original observation is
+    // preserved in the W1-R19B reconciliation record.
+    //
+    // (a) focus-triggered open (never-focused combobox, single mode): passive,
+    //     no active option; no dangling aria-activedescendant.
     const s1 = await mount(page, { id: 't2-d03a' });
     await input(page, s1).focus(); // focusing opens
     expect(await isOpen(page, s1)).toBe(true);
+    expect(await activeValue(page, s1)).toBeNull();
+    expect(await comboboxAttr(page, 'aria-activedescendant', s1)).toBeNull();
+    await input(page, s1).press('ArrowDown'); // navigation establishes active
     expect(await activeValue(page, s1)).toBe('a');
 
-    // (b) closed-and-focused keyboard reopen (ArrowDown on a closed+focused box)
+    // (b) closed-and-focused keyboard reopen (ArrowDown on a closed+focused box):
+    //     opening is separate from activation (K2).
     const s2 = await mount(page, { id: 't2-d03b' });
     await focusThenClose(page, s2);
     expect(await activeValue(page, s2)).toBeNull(); // closed: no active
     await input(page, s2).press('ArrowDown');
     expect(await isOpen(page, s2)).toBe(true);
+    expect(await activeValue(page, s2)).toBeNull(); // open without activation
+    await input(page, s2).press('ArrowDown');
     expect(await activeValue(page, s2)).toBe('a');
 
-    // (c) pointer-triggered open (click the control). Clear prior hosts so the
-    // still-open (b) popup cannot intercept the pointer.
+    // (c) pointer-triggered open (click the control): K3 — pointer preserves
+    //     styling only and does NOT assign keyboard-active identity. Clear prior
+    //     hosts so the still-open popup cannot intercept the pointer.
     await page.evaluate(() => { document.body.innerHTML = ''; });
     const s3 = await mount(page, { id: 't2-d03c' });
     await page.locator(`${s3} [part="button"]`).click();
     expect(await isOpen(page, s3)).toBe(true);
+    expect(await activeValue(page, s3)).toBeNull(); // pointer: no keyboard-active
+    await input(page, s3).press('ArrowDown'); // keyboard navigation establishes it
     expect(await activeValue(page, s3)).toBe('a');
   });
 });
@@ -528,8 +589,10 @@ test.describe('T2-10 harness integrity', () => {
   test('keyboard flow drives state via public UI only (no private-method assertion helpers)', async ({ page }) => {
     // A complete open -> move -> select cycle entirely through real keyboard.
     const sel = await mount(page);
-    await input(page, sel).focus(); // single mode: opens at a
+    await input(page, sel).focus(); // single mode: opens without an active option (K2)
     expect(await isOpen(page, sel)).toBe(true);
+    expect(await activeValue(page, sel)).toBeNull();
+    await input(page, sel).press('ArrowDown'); // establish first eligible -> a
     expect(await activeValue(page, sel)).toBe('a');
     await input(page, sel).press('ArrowDown'); // move a -> c (skips disabled b)
     expect(await activeValue(page, sel)).toBe('c');

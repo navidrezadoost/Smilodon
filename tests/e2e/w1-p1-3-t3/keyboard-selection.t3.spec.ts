@@ -212,25 +212,102 @@ test.describe('T3-04 Ctrl/Cmd+A select-all payload', () => {
 });
 
 test.describe('T3-05 selected-first projection ordering', () => {
-  // Observed (Chrome 156): selectedOptions.placement='selected-first' does NOT
-  // reorder the DOM option list (stays registry order) and keyboard navigation
-  // follows registry order (open lands on the selected key, then moves through
-  // registry order). Recorded as observation P1.3-D06; NOT a visual reorder.
-  test('selected-first keeps DOM option order at registry order with a selection', async ({ page }) => {
-    const sel = await mount(page, {
-      items: SIX,
-      config: { selection: { mode: 'multi' }, selectedOptions: { placement: 'selected-first' } },
-    });
+  // Contract decisions P1/P2/P3 (see W1-R19B).
+  //
+  // P1 (selected-first): selected options are projected FIRST, as a stable
+  //   selected/unselected partition, while group/data/source identities are
+  //   unchanged. This is the shipped E3.2 / Core 1.20.0 behavior and is what a
+  //   user sees.
+  // P2 (navigation follows presentation): keyboard navigation follows the
+  //   VISUAL (rendered) order — open lands on the first selected option, then
+  //   moves through the projected order.
+  // P3 (identities preserved): presentation order does NOT replace source
+  //   indices / selection identity. The `select` event's `index` is the true
+  //   SOURCE index (not the visual position), and the `change` payload
+  //   (selectedIndices/selectedValues) is byte-identical to the same action
+  //   under `original` placement — no ordering contract is introduced.
+  //
+  // NOTE: change-payload order is engine INSERTION order (never ascending by
+  // contract — see W1-P1.2 T4 "change order follows selection insertion order").
+  test('selected-first projects selected values first, navigates visual order, preserves source identity', async ({
+    page,
+  }) => {
+    const cfg = {
+      selection: { mode: 'multi' as const },
+      selectedOptions: { placement: 'selected-first' as const },
+    };
+    const sel = await mount(page, { items: SIX, config: cfg });
     await page.locator(sel).evaluate((el: any) => el.setSelectedValues(['e', 'c']));
     await focusThenClose(page, sel);
+    await installEventLog(page, sel);
     await input(page, sel).press('ArrowDown');
-    expect(await optionDomOrder(page, sel)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
-    // navigation is registry order: open on c (first selected in registry order), then d, e
+
+    // P1/P2: DOM reordered to selected-first partition {c,e} then {a,b,d,f}.
+    expect(await optionDomOrder(page, sel)).toEqual(['c', 'e', 'a', 'b', 'd', 'f']);
+    // K3 + P2: keyboard open activates the first option in VISUAL order (c).
     expect(await activeValue(page, sel)).toBe('c');
-    await input(page, sel).press('ArrowDown');
-    expect(await activeValue(page, sel)).toBe('d');
-    await input(page, sel).press('ArrowDown');
-    expect(await activeValue(page, sel)).toBe('e');
+    // P1: getter stays source/registry-keyed (values c,e are selected; order of
+    // reported values follows insertion (c,e) — registry membership is what
+    // matters here, so compare as a set to avoid encoding an ordering contract).
+    expect([...(await selectedValues(page, sel))].sort()).toEqual(['c', 'e']);
+
+    // P2: ArrowDown follows visual order c -> e -> a -> b -> d -> f.
+    const trail: (string | null)[] = [];
+    for (let i = 0; i < 5; i++) {
+      await input(page, sel).press('ArrowDown');
+      trail.push(await activeValue(page, sel));
+    }
+    expect(trail).toEqual(['e', 'a', 'b', 'd', 'f']);
+
+    // ArrowUp from the visual-first option clamps at it (cannot go above c).
+    await focusThenClose(page, sel);
+    await input(page, sel).press('ArrowDown'); // reopen -> c
+    expect(await activeValue(page, sel)).toBe('c');
+    await input(page, sel).press('ArrowUp');
+    expect(await activeValue(page, sel)).toBe('c');
+
+    // P3: source identity preserved on selection. Move visually to `a`
+    // (visual position 2, after c,e) and select it: the select event's `index`
+    // MUST be the true source index 0, not the visual position 2.
+    await focusThenClose(page, sel);
+    await input(page, sel).press('ArrowDown'); // c
+    await input(page, sel).press('ArrowDown'); // e
+    await input(page, sel).press('ArrowDown'); // a
+    expect(await activeValue(page, sel)).toBe('a');
+    await resetEvents(page);
+    await input(page, sel).press('Enter');
+    const events = await readEvents(page);
+    const selectLine = events.find((e) => e.startsWith('select:'));
+    expect(selectLine, 'selecting under selected-first emits a select event').toBeTruthy();
+    const detail = JSON.parse(selectLine!.slice('select:'.length));
+    expect(detail.value).toBe('a');
+    expect(detail.index).toBe(0); // SOURCE index, NOT visual position (2)
+
+    // P3 (payload invariance): the change payload for a given selection action is
+    // identical under `selected-first` and `original` — selected-first is a pure
+    // PRESENTATION projection and must not alter indices/values/event semantics.
+    const runPayload = async (placement: 'selected-first' | 'original') => {
+      const s = await mount(page, {
+        items: SIX,
+        config: { selection: { mode: 'multi' }, selectedOptions: { placement } },
+      });
+      await page.locator(s).evaluate((el: any) => el.setSelectedValues(['e', 'c']));
+      await focusThenClose(page, s);
+      await installEventLog(page, s);
+      await input(page, s).press('ArrowDown');
+      await resetEvents(page);
+      await input(page, s).press('Control+a');
+      const pv = await readEvents(page);
+      return { indices: lastChangeIndices(pv), values: lastChangeValues(pv) };
+    };
+    const sfPayload = await runPayload('selected-first');
+    const origPayload = await runPayload('original');
+    expect(sfPayload).toEqual(origPayload); // presentation must not alter payload
+    // The change payload uses true source indices (a=0..f=5) — compare as sets,
+    // not ordered arrays: payload order is engine insertion order, never an
+    // ordering contract (see W1-P1.2 T4 "change order follows selection insertion order").
+    expect([...(sfPayload.values ?? [])].sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect([...(sfPayload.indices ?? [])].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   test('original placement also navigates registry order (baseline comparison)', async ({ page }) => {
