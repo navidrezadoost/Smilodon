@@ -13,7 +13,63 @@ if (!customElements.get('enhanced-select')) {
 
 type TestAnimation = Animation & { animationName: string };
 
-function makeAnimation(endTime = 300) {
+// Capture the pristine `getComputedStyle` before any spy is installed, so the
+// dispatch spy below never recurses into itself.
+const pristineGetComputedStyle = window.getComputedStyle.bind(window);
+
+// jsdom implements neither `Element.animate()` nor computed `animation-*`, so
+// the presenter-owned WAAPI lifecycle (read computed animation → suppress →
+// `animate()`) is exercised by:
+//   - a single global `getComputedStyle` spy that reports a declared
+//     `consumerChipExit` animation for any badge registered in `declaredExits`;
+//   - stubbing `badge.animate()` to return a controllable fake `Animation`.
+// A single shared spy (not one per badge) is required so several badges in one
+// test each resolve to their own declared animation without nesting spies.
+const declaredExits = new Map<Element, { animation: TestAnimation; endTime: number; finish: () => void }>();
+let computedStyleSpy: ReturnType<typeof vi.spyOn> | null = null;
+
+// The presenter materialises a declared animation by looking up its authored
+// `@keyframes` (in `document.styleSheets`) and parsing the rule. jsdom parses
+// `@keyframes` fine, but no such rule exists by default, so install a real one
+// once, alongside the computed-style spy, so `ownDeclaredAnimations` can resolve
+// it. Removed in `afterEach`.
+let keyframesStyleEl: HTMLStyleElement | null = null;
+function ensureKeyframesStyle() {
+  if (keyframesStyleEl) return;
+  keyframesStyleEl = document.createElement('style');
+  keyframesStyleEl.setAttribute('data-test-keyframes', '');
+  keyframesStyleEl.textContent =
+    '@keyframes consumerChipExit { from { opacity: 1; } to { opacity: 0; } }';
+  document.head.appendChild(keyframesStyleEl);
+}
+
+function ensureComputedStyleSpy() {
+  if (computedStyleSpy) return;
+  computedStyleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element: Element) => {
+    const entry = declaredExits.get(element);
+    if (entry) {
+      return {
+        animationName: 'consumerChipExit',
+        animationDuration: `${entry.endTime}ms`,
+        animationTimingFunction: 'linear',
+        animationDelay: '0s',
+        animationIterationCount: '1',
+        animationDirection: 'normal',
+        animationFillMode: 'both',
+        getPropertyValue: () => '',
+      } as unknown as CSSStyleDeclaration;
+    }
+    return pristineGetComputedStyle(element);
+  });
+}
+
+type DeclaredExit = {
+  animation: TestAnimation;
+  finish: () => void;
+  restore: () => void;
+};
+
+function stubDeclaredExit(badge: HTMLElement, endTime = 300): DeclaredExit {
   let finish!: () => void;
   const finished = new Promise<void>((resolve) => { finish = resolve; });
   const animation = {
@@ -23,8 +79,32 @@ function makeAnimation(endTime = 300) {
     finished,
     cancel: vi.fn(),
   } as unknown as TestAnimation;
-  return { animation, finish };
+
+  ensureComputedStyleSpy();
+  ensureKeyframesStyle();
+  declaredExits.set(badge, { animation, endTime, finish });
+
+  const restoreAnimate = badge.animate;
+  (badge as unknown as { animate: () => TestAnimation }).animate = vi.fn(() => animation) as unknown as typeof badge.animate;
+
+  return {
+    animation,
+    finish,
+    restore: () => {
+      declaredExits.delete(badge);
+      (badge as unknown as { animate: unknown }).animate = restoreAnimate;
+    },
+  };
 }
+
+afterEach(() => {
+  declaredExits.clear();
+  computedStyleSpy?.mockRestore();
+  computedStyleSpy = null;
+  keyframesStyleEl?.remove();
+  keyframesStyleEl = null;
+});
+
 
 describe('W1-R10B selected-value presentation — pure planning', () => {
   describe('planChipRender', () => {
@@ -213,10 +293,8 @@ describe('W1-R10B selected-value presentation — ChipPresenter unit', () => {
       { key: 'b', index: 1, item: { label: 'Beta' } },
     ]);
     const [badgeA, badgeB] = presenter.getActiveBadges(content);
-    const aExit = makeAnimation(100);
-    const bExit = makeAnimation(800);
-    Object.defineProperty(badgeA, 'getAnimations', { value: () => [aExit.animation] });
-    Object.defineProperty(badgeB, 'getAnimations', { value: () => [bExit.animation] });
+    const aExit = stubDeclaredExit(badgeA, 100);
+    const bExit = stubDeclaredExit(badgeB, 800);
 
     presenter.render(content, input, []);
     expect(presenter.pendingExitCount).toBe(2);
@@ -229,6 +307,8 @@ describe('W1-R10B selected-value presentation — ChipPresenter unit', () => {
     expect(badgeA.isConnected).toBe(false);
     expect(badgeB.isConnected).toBe(true);
     expect(presenter.pendingExitCount).toBe(1);
+    aExit.restore();
+    bExit.restore();
   });
 
   it('clear() cancels all exit resources and detaches chip DOM', () => {
@@ -236,14 +316,14 @@ describe('W1-R10B selected-value presentation — ChipPresenter unit', () => {
     const presenter = new ChipPresenter(makeEffects());
     presenter.render(content, input, [{ key: 'a', index: 0, item: { label: 'Alpha' } }]);
     const [badgeA] = presenter.getActiveBadges(content);
-    const exit = makeAnimation(1000);
-    Object.defineProperty(badgeA, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubDeclaredExit(badgeA, 1000);
     presenter.render(content, input, []);
     expect(presenter.pendingExitCount).toBe(1);
     presenter.clear(content);
     expect(presenter.pendingExitCount).toBe(0);
     expect(exit.animation.cancel).toHaveBeenCalled();
     expect(content.querySelectorAll('.selection-badge')).toHaveLength(0);
+    exit.restore();
   });
 });
 
@@ -337,8 +417,7 @@ describe('W1-R10B selected-value presentation — component integration', () => 
   it('keeps the placeholder hidden until the final chip exit completes', async () => {
     const select = await createSelect(['a']);
     const [alpha] = chips(select);
-    const exit = makeAnimation(400);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubDeclaredExit(alpha, 400);
 
     await select.setSelectedValues([]);
     // Exiting chip still present: placeholder must remain suppressed.
@@ -350,5 +429,6 @@ describe('W1-R10B selected-value presentation — component integration', () => 
     await Promise.resolve();
     await Promise.resolve();
     expect((select as any)._input.placeholder).toBe('Choose a product');
+    exit.restore();
   });
 });

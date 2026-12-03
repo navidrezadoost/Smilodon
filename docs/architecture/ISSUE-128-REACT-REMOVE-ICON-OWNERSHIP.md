@@ -91,9 +91,51 @@ failure identities and assertion results:
 
 The other four scenarios passed on both trees. These are reproducible Chrome
 133 baseline findings in the Issue #125 animation suite, not regressions from
-Issue #128. Their underlying cause is still unclassified; do not claim Chrome
-133 animation qualification. The earlier Chrome 156 run remains separate and
-does not substitute for this differential.
+Issue #128. Their underlying cause, formerly unclassified, is resolved in
+W1-R19C.6 (below). Chrome 133 animation qualification is not claimed by this
+Issue #128 record; the portable mechanism is qualified on the pinned Playwright
+Chromium and Firefox.
+
+### W1-R19C.6 — classification of the Chrome 133 cause and portable correction
+
+W1-R19C.6 reproduced the 4/8 result on the pinned Playwright Chromium and
+classified the cause precisely: **Chromium does not instantiate outer-tree
+`::part(chip)` / `::part(chip-exiting)` CSS animations on shadow-internal
+elements.** The consumer rule is present — `::part(chip-exiting){animation:NAME}`
+appears in the badge's computed `animationName` and static `::part(chip)` enter
+rules resolve — but `getAnimations()` returns `[]` and no `animationstart` fires,
+so the animation never runs. Firefox with identical rules runs the animation and
+fires the events. This is an engine differential in `::part()`-animation
+execution, not a state-machine or React defect, and it explains the identical
+`getAnimations() === []` / zero-`[part="chip-exiting"]` observations above.
+
+The correction is a backward-compatible mechanism in the chip presenter
+(W1-R19C.6): Core takes ownership of the chip's enter/exit motion through the
+Web Animations API. It reads the animation(s) declared for the part being
+presented, resolves the matching `@keyframes` (built-in `badgeEnter`/`badgeExit`
+from the shadow stylesheet, consumer names from the document), suppresses the
+engine animation with an inline `animation: none !important` (which outranks the
+outer-tree `::part()` rule), and runs one Core-owned `Animation` materialised
+from those keyframes. This makes the lifecycle deterministic on both engines
+(no pending-commit replay) and removes the engine differential entirely.
+Consumers keep authoring ordinary `::part` rules; no public API, config, or token
+changes. The animation remains purely presentational — it never becomes
+selection-state authority, and the exit node is removed by the first of the
+owned animation's completion or a bounded fallback. Owned animations are
+cancelled and released on exit completion, reselect, and teardown, so repeated
+cycles do not accumulate work. Regression coverage is
+`tests/e2e/scenarios/chip-enter-exit-animation.spec.ts` ("Core chip animation
+portable lifecycle (ANIM-01..16)", which observes the owned `Animation` objects
+directly since WAAPI fires no CSS animation events). See
+[`docs/STYLING.md`](../STYLING.md) for the consumer-facing portability note.
+
+Qualification (W1-R19C.6): the eight Issue #125 scenarios, the five
+`multiselect-final-chip-placeholder` scenarios, the three `phase-2f` scenarios,
+and the sixteen ANIM scenarios pass on both pinned Chromium and Firefox across
+repeated and three-consecutive runs each (chip spec: 120/120 at ×5, 240/240 at
+×10, 24/24 ×3 on both engines; passes inside full scenario sweeps). WebKit
+remains **BLOCKED** locally (missing `libicu74`/`libxml2`/`libflite1`; no
+substitution), so this record does not assert WebKit animation qualification.
 
 ### Older-Core guard
 
@@ -109,8 +151,12 @@ candidate is merged and released.
 ## Remaining limits
 
 Pinned Chromium, Firefox, and WebKit are not covered by this local comparison.
-The 4/8 Chrome 133 Issue #125 animation result is explained as baseline versus
-candidate parity, but its browser-specific cause remains open. No package version
+The 4/8 Chrome 133 Issue #125 animation result is baseline versus candidate
+parity; its browser-specific cause is now classified and corrected in W1-R19C.6
+(Chromium does not run outer-tree `::part()` chip animations on shadow-internal
+elements deterministically; Core now owns the chip animation via the Web
+Animations API, making them portable). WebKit animation qualification remains
+local-BLOCKED. No package version
 or peer range was changed in the original Issue #128 implementation commit.
 The release candidate now assigns Core `1.22.0` and React `1.14.0` with peer
 `@smilodon/core: ^1.22.0`; combined-release qualification is recorded in
