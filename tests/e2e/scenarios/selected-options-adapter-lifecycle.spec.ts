@@ -225,7 +225,17 @@ test('each adapter has one automatic scroll owner for an offscreen selected targ
     await select.evaluate((element: any) => element.open());
     await expect.poll(() => select.evaluate((element: any) => element._optionsContainer.scrollHeight
       > element._optionsContainer.clientHeight)).toBe(true);
-    await page.waitForTimeout(200);
+    // The deferred open-selected positioning waits for the entrance animation
+    // to finish (OpenSelectedScrollController awaits getAnimations() 'finish',
+    // with a bounded fallback) before running the single scroll. Sampling at a
+    // fixed delay shorter than the entrance animation is a timing race; wait
+    // for the positioning activity to be observable instead. The assertion
+    // intent (single owner, single scrollTop movement, at least one physical
+    // position) is unchanged — only the readiness signal is made deterministic.
+    await expect.poll(() => select.evaluate((element: any) => {
+      const m = element.__e34ScrollMetrics;
+      return m.scrollTo + m.scrollIntoView + m.scrollTopChanges;
+    }), { timeout: 5000 }).toBeGreaterThan(0);
 
     const metrics = await select.evaluate((element: any) => {
       element.close();

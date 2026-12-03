@@ -37,7 +37,19 @@ async function setup(page: Page, opts: { searchable?: boolean; multi?: boolean }
   }, opts);
 }
 
-/** Dispatch a keydown on the combobox input, returning PD/SP observations. */
+/**
+ * Dispatch a keydown on the combobox input, returning PD/SP observations.
+ *
+ * The synthetic event is built with `composed: true` to faithfully mirror a
+ * real user keydown (native keyboard events are composed and therefore may
+ * cross the shadow boundary). A non-composed synthetic event is NOT
+ * representative: Chromium refuses to let it leave the shadow tree (so it never
+ * reaches the document listener regardless of the component's behavior), while
+ * Firefox ignores `composed:false` on synthetic events (it reports composed
+ * and propagates). Encoding `composed:true` makes the probe engine-neutral and
+ * lets the `propagated` observation reflect the component's actual
+ * `stopPropagation` decision rather than an engine-specific artifact.
+ */
 async function key(page: Page, k: string, mods: { ctrl?: boolean; shift?: boolean } = {}) {
   return page.evaluate(({ k, mods }) => {
     const el = (window as any).__el;
@@ -46,7 +58,8 @@ async function key(page: Page, k: string, mods: { ctrl?: boolean; shift?: boolea
     const probe = () => { propagated = true; };
     document.addEventListener('keydown', probe);
     const ev = new KeyboardEvent('keydown', {
-      key: k, bubbles: true, cancelable: true, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift,
+      key: k, bubbles: true, cancelable: true, composed: true,
+      ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift,
     });
     input.dispatchEvent(ev);
     document.removeEventListener('keydown', probe);
@@ -71,11 +84,18 @@ async function state(page: Page) {
 }
 
 test.describe('W1-R4A keyboard (real Chromium)', () => {
-  test('ArrowDown on closed opens (PD true, not propagated)', async ({ page }) => {
+  test('ArrowDown on closed opens (PD true; propagates — not SP-stopped)', async ({ page }) => {
     await boot(page); await setup(page);
     const res = await key(page, 'ArrowDown');
+    // ArrowDown is default-prevented (PD true) so the page does not scroll, but
+    // the component intentionally does NOT stopPropagation for ArrowDown
+    // (keyboard-intents: decide(move/open, PD=true, SP=false)). With a faithful
+    // composed keydown the event therefore reaches ancestors (propagated:true)
+    // in BOTH engines. The earlier `propagated:false` expectation only held in
+    // Chromium because the synthetic event lacked `composed` and never crossed
+    // the shadow boundary — an engine artifact, not component behavior.
     expect(res.defaultPrevented).toBe(true);
-    expect(res.propagated).toBe(false);
+    expect(res.propagated).toBe(true);
     expect((await state(page)).open).toBe(true);
   });
 
