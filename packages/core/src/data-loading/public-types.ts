@@ -35,19 +35,30 @@ export type AcknowledgedCoreCallbacks =
   } & AcknowledgedCallbackAdditions;
 
 /**
- * Recursively marks every property of an object type as optional.
+ * Internal helper: recursively marks configuration object properties as optional.
  *
  * The runtime config contract (`_mergeConfig` / `deepMerge`) recursively deep-merges
- * partial objects onto the fully-populated default config. Therefore callers may supply
- * nested sections that are themselves partial (e.g. `{ selection: { allowDeselect: true } }`
- * without the required `selection.mode`). `DeepPartial` models that contract accurately
- * while still rejecting unknown keys and type-confused values.
+ * partial objects onto the fully-populated default config. Callers may therefore
+ * supply nested sections that are themselves partial (e.g.
+ * `{ selection: { allowDeselect: true } }` without the required `selection.mode`).
+ * This models that input contract accurately while still rejecting unknown keys and
+ * type-confused values.
  *
- * Arrays, functions, primitives, and dates are preserved as-is; only plain object
- * shapes are recursively made optional.
+ * Scope and guarantees (intentionally bounded):
+ * - Applies only to plain configuration object shapes.
+ * - Arrays and tuples (mutable `T[]`/`[A, B]` and `readonly T[]`/`readonly [A, B]`)
+ *   are preserved atomically: element types and tuple length/positions are retained,
+ *   not recursed into.
+ * - Functions, primitives, and literal-union members are preserved unchanged.
+ * - Class instances (e.g. `Date`) are NOT specially handled; this helper is defined
+ *   only for the plain configuration shapes used by `GlobalSelectConfig` and is not a
+ *   general-purpose utility.
+ *
+ * Intentionally NOT exported: `./data-loading/public-types.js` is re-exported with
+ * `export type *`, so exporting this helper would leak it into the public surface.
  */
-export type DeepPartial<T> = T extends (infer U)[]
-  ? U[]
+type DeepPartial<T> = T extends readonly unknown[]
+  ? T
   : T extends (...args: any[]) => any
     ? T
     : T extends object
