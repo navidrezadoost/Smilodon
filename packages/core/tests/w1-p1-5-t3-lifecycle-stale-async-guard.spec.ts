@@ -183,7 +183,8 @@ describe('W1-P1.5-T3 LIFECYCLE-005 stale async result guard', () => {
       const pending = installControlledLoader(select);
       const errors: unknown[] = [];
       const changes: string[][] = [];
-      select.addEventListener('error', (e) => errors.push((e as CustomEvent).detail));
+      // The `error` event is a CustomEvent; type as base `Event` to read detail.
+      select.addEventListener('error', (e: Event) => errors.push((e as CustomEvent).detail));
       select.addEventListener('change', (e) => changes.push((e as CustomEvent).detail.selectedValues));
 
       const first = select.setSelectedValues(['first']);

@@ -26,6 +26,7 @@ interface Harness {
     open(): void;
     setItems(items: unknown[]): void;
     getSelectedValues(): unknown[];
+    setSelectedValues(values: unknown[]): Promise<void>;
   };
   cmp: SmilodonSelectComponent;
 }

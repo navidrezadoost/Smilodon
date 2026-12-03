@@ -272,7 +272,9 @@ export type AxNode = {
   nodeId: string;
   role: string | null;
   name: string | null;
-  properties: Record<string, string | boolean | null>;
+  // CDP types AX property values as `any`; they may be string, boolean, or
+  // number (e.g. tri-state `busy`, numeric value types), so widen accordingly.
+  properties: Record<string, string | number | boolean | null>;
   ignored: boolean;
 };
 
@@ -289,7 +291,7 @@ export async function axTree(page: Page): Promise<AxNode[]> {
   return nodes
     .filter((n) => !n.ignored)
     .map((n) => {
-      const properties: Record<string, string | boolean | null> = {};
+      const properties: Record<string, string | number | boolean | null> = {};
       for (const p of n.properties ?? []) properties[p.name] = val(p);
       return {
         nodeId: n.nodeId,

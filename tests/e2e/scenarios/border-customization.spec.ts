@@ -77,7 +77,7 @@ test.describe('select and dropdown border customization', () => {
       expect(light.panel).toEqual({ width: '3px', style: 'dashed', color: 'rgb(20, 40, 60)' });
       expect(light.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(10, 20, 30)' });
 
-      await host.evaluate((element) => element.open());
+      await host.evaluate((element: any) => element.open());
       await page.waitForTimeout(180);
       await host.locator('.select-input').evaluate((input) => (input as HTMLInputElement).blur());
       await host.evaluate((element) => element.classList.add('dark-mode'));
@@ -109,7 +109,7 @@ test.describe('select and dropdown border customization', () => {
 
   test('updates and releases runtime styles, honors none and retains ::part styling', async ({ page }) => {
     const host = await mountSelect(page);
-    await host.evaluate((element) => {
+    await host.evaluate((element: any) => {
       element.style.setProperty('--select-dropdown-border-width', '3px');
       element.style.setProperty('--select-dropdown-border-style', 'dashed');
       element.style.setProperty('--select-dropdown-border', 'rgb(100, 110, 120)');

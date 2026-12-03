@@ -22,6 +22,7 @@ interface Harness {
     _input?: HTMLInputElement;
     getSelectedValues(): unknown[];
     getSelectedItems(): unknown[];
+    setSelectedValues(values: unknown[]): Promise<void>;
   };
   cmp: SmilodonSelectComponent;
 }

@@ -11,13 +11,18 @@ import { resolve } from 'path';
 //   compiled `@angular/*` package is evaluated, and defines the element.
 export default defineConfig({
   esbuild: {
-    tsconfigRaw: {
+    // esbuild's `TsconfigRaw` union accepts either a parsed object or the raw
+    // tsconfig JSON *string*. The object form's `compilerOptions` type narrows
+    // to a subset that does not include `emitDecoratorMetadata` under the
+    // installed esbuild typings, so we pass the raw JSON string — esbuild parses
+    // it identically, and the decorator semantics are preserved verbatim.
+    tsconfigRaw: JSON.stringify({
       compilerOptions: {
         experimentalDecorators: true,
         emitDecoratorMetadata: true,
         useDefineForClassFields: false,
       },
-    },
+    }),
   },
   test: {
     environment: 'jsdom',
