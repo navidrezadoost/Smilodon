@@ -34,7 +34,27 @@ export type AcknowledgedCoreCallbacks =
     onLoadMore?: (page: number, request?: LoadMoreDataRequest) => void;
   } & AcknowledgedCallbackAdditions;
 
-export type SelectInstanceConfig = Omit<Partial<GlobalSelectConfig>, 'callbacks' | 'selectedOptions' | 'scrollToSelected'> & {
+/**
+ * Recursively marks every property of an object type as optional.
+ *
+ * The runtime config contract (`_mergeConfig` / `deepMerge`) recursively deep-merges
+ * partial objects onto the fully-populated default config. Therefore callers may supply
+ * nested sections that are themselves partial (e.g. `{ selection: { allowDeselect: true } }`
+ * without the required `selection.mode`). `DeepPartial` models that contract accurately
+ * while still rejecting unknown keys and type-confused values.
+ *
+ * Arrays, functions, primitives, and dates are preserved as-is; only plain object
+ * shapes are recursively made optional.
+ */
+export type DeepPartial<T> = T extends (infer U)[]
+  ? U[]
+  : T extends (...args: any[]) => any
+    ? T
+    : T extends object
+      ? { [K in keyof T]?: DeepPartial<T[K]> }
+      : T;
+
+export type SelectInstanceConfig = Omit<DeepPartial<GlobalSelectConfig>, 'callbacks' | 'selectedOptions' | 'scrollToSelected'> & {
   callbacks?: AcknowledgedCoreCallbacks;
   dataLoading?: Partial<DataLoadingConfig>;
   selectedOptions?: Partial<SelectedOptionsConfig>;
