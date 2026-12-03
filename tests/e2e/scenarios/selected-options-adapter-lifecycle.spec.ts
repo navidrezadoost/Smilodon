@@ -6,11 +6,27 @@ const frameworks = ['react', 'react-native-web', 'vue', 'svelte', 'solid', 'vani
 async function instrumentScroll(select: import('@playwright/test').Locator): Promise<void> {
   await select.evaluate((element: any) => {
     const port = element._optionsContainer as HTMLElement;
-    const metrics = { scrollTo: 0, scrollTopChanges: 0, scrollIntoView: 0 };
+    const metrics = { scrollTo: 0, scrollTopChanges: 0, scrollIntoView: 0, physicalMoves: 0 };
+    const readScrollTop = (): number => {
+      let proto: any = port;
+      let d: PropertyDescriptor | undefined;
+      while (proto && !d) { d = Object.getOwnPropertyDescriptor(proto, 'scrollTop'); proto = Object.getPrototypeOf(proto); }
+      return d!.get!.call(port);
+    };
     const scrollTo = port.scrollTo.bind(port);
     port.scrollTo = ((...args: Parameters<HTMLElement['scrollTo']>) => {
       metrics.scrollTo += 1;
-      return scrollTo(...args);
+      const before = readScrollTop();
+      const result = scrollTo(...args);
+      // An API invocation only counts as a physical move when the viewport
+      // actually changes. Some engines apply scrollTo synchronously; others on
+      // the next frame, so re-check on the following animation frame too.
+      const after = readScrollTop();
+      if (Math.abs(after - before) > 0.5) metrics.physicalMoves += 1;
+      else requestAnimationFrame(() => {
+        if (Math.abs(readScrollTop() - before) > 0.5) metrics.physicalMoves += 1;
+      });
+      return result;
     }) as HTMLElement['scrollTo'];
 
     let prototype: object | null = port;
@@ -225,28 +241,57 @@ test('each adapter has one automatic scroll owner for an offscreen selected targ
     await select.evaluate((element: any) => element.open());
     await expect.poll(() => select.evaluate((element: any) => element._optionsContainer.scrollHeight
       > element._optionsContainer.clientHeight)).toBe(true);
-    // The deferred open-selected positioning waits for the entrance animation
-    // to finish (OpenSelectedScrollController awaits getAnimations() 'finish',
-    // with a bounded fallback) before running the single scroll. Sampling at a
-    // fixed delay shorter than the entrance animation is a timing race; wait
-    // for the positioning activity to be observable instead. The assertion
-    // intent (single owner, single scrollTop movement, at least one physical
-    // position) is unchanged — only the readiness signal is made deterministic.
+
+    // R19C.3-F: wait for the *complete* positioning lifecycle, not just the
+    // first observable signal. The deferred open-selected scroll is run by
+    // OpenSelectedScrollController, which awaits the entrance animation
+    // ('finish', with a bounded fallback), runs a single rAF, then invokes
+    // runScroll and releases its resources (`.active` becomes false). Polling
+    // only until the first scroll signal and then closing let a *delayed
+    // duplicate* positioning slip past the metrics snapshot taken at close
+    // (NC-S3b), and counted an API call that produced no physical movement as
+    // success (NC-S4). We therefore wait for the controller operation to finish
+    // (grounded in the production controller's own state), require a physical
+    // scrollTop movement, and then drain the animation-frame queue + the
+    // entrance-animation settle so an in-lifecycle deferred duplicate is
+    // observed while the popup is still open before we snapshot.
     await expect.poll(() => select.evaluate((element: any) => {
       const m = element.__e34ScrollMetrics;
-      return m.scrollTo + m.scrollIntoView + m.scrollTopChanges;
-    }), { timeout: 5000 }).toBeGreaterThan(0);
+      const finished = element._openSelectedScroll?.active === false;
+      const moved = m.physicalMoves + m.scrollTopChanges >= 1;
+      return finished && moved;
+    }), { timeout: 5000, message: `${framework} should physically position its offscreen selected option exactly once` })
+      .toBe(true);
+
+    // Settle observation while open: drain pending frames and the entrance
+    // animation bound, requiring scrollTop to remain stable (no second,
+    // deferred write) and the operation to stay finished. This is driven by
+    // rAF/animation state, not a fixed wall-clock sleep.
+    await select.evaluate(() => new Promise<void>((resolve) => {
+      const drain = (frames: number): void => {
+        if (frames <= 0) return resolve();
+        requestAnimationFrame(() => drain(frames - 1));
+      };
+      drain(6);
+    }));
 
     const metrics = await select.evaluate((element: any) => {
+      const snapshot = { ...element.__e34ScrollMetrics };
       element.close();
       element.__e34RestoreScrollIntoView();
-      return { ...element.__e34ScrollMetrics };
+      return snapshot;
     });
     const positioningCalls = metrics.scrollTo + metrics.scrollIntoView;
+    const physicalMoves = metrics.physicalMoves + metrics.scrollTopChanges;
     expect(positioningCalls, `${framework} should use at most one automatic scroll API`).toBeLessThanOrEqual(1);
-    expect(metrics.scrollTopChanges, `${framework} should produce at most one immediate scrollTop movement`)
-      .toBeLessThanOrEqual(1);
-    expect(positioningCalls + metrics.scrollTopChanges, `${framework} should physically position its offscreen selected option`)
-      .toBeGreaterThan(0);
+    // A physical viewport movement is required — an API invocation that does
+    // not move the viewport is not positioning (NC-S4). The align path writes
+    // via scroller.scrollTo(), so physicalMoves (post-scrollTo delta) is the
+    // physical signal; scrollTopChanges covers setter-based paths.
+    expect(physicalMoves, `${framework} should physically move the viewport to its offscreen selected option`)
+      .toBeGreaterThanOrEqual(1);
+    expect(physicalMoves, `${framework} should produce at most one physical scroll movement`).toBeLessThanOrEqual(1);
+    expect(physicalMoves, `${framework} should not perform a physical move beyond its API calls`)
+      .toBeLessThanOrEqual(positioningCalls);
   }
 });
