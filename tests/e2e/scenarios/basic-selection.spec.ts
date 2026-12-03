@@ -188,16 +188,17 @@ test.describe('Basic Selection', () => {
       (container as HTMLElement)?.click();
     });
     
-    await page.waitForTimeout(100);
-    
-    // Verify dropdown closed
-    const isHidden = await select.evaluate((el: any) => {
+    // Verify dropdown closes. The popup closes *logically* immediately
+    // (isOpen:false, aria-expanded:false, data-open removed) but is kept
+    // visually mounted (display:block, data-motion="closing") until the exit
+    // animation completes; display becomes 'none' only on animationend (or the
+    // bounded exit fallback). Wait for that real closure completion instead of
+    // sampling at a fixed delay shorter than the exit animation.
+    await expect.poll(() => select.evaluate((el: any) => {
       const shadow = el.shadowRoot;
-      const dropdown = shadow?.querySelector('[role="listbox"]') as HTMLElement;
-      return dropdown && window.getComputedStyle(dropdown).display === 'none';
-    });
-    
-    expect(isHidden).toBe(true);
+      const dropdown = shadow?.querySelector('[role="listbox"]') as HTMLElement | null;
+      return dropdown ? window.getComputedStyle(dropdown).display === 'none' : false;
+    })).toBe(true);
   });
   
   test('@all should emit change event on selection', async ({ page }) => {
