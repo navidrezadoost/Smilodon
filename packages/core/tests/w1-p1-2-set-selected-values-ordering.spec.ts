@@ -403,7 +403,10 @@ describe('W1-P1.2-T1-R — deterministic chronology (server failure)', () => {
         },
       },
     });
-    select.addEventListener('error', (e) => {
+    // Type the listener parameter as the base `Event`: core dispatches `error`
+    // as a CustomEvent, but `HTMLElement`'s `error` listener slot is typed as
+    // `ErrorEvent`, which lacks `detail`. The base type is the correct shape.
+    select.addEventListener('error', (e: Event) => {
       order.push('error');
       caughtCause = (e as CustomEvent<{ cause?: unknown }>).detail.cause;
     });

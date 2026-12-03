@@ -1,16 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { EnhancedSelect } from '@smilodon/core';
 
 const fixtureUrl = `${process.env.SMILODON_PLAYGROUND_URL ?? 'http://localhost:5173'}/vanilla-demo.html`;
 
 async function mountSelect(page: Page, mode: 'single' | 'multi' = 'single') {
   await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
   await page.evaluate((selectionMode) => {
-    const host = document.createElement('enhanced-select') as any;
+    const host = document.createElement('enhanced-select') as EnhancedSelect;
     host.id = 'border-customization-select';
     host.style.width = '280px';
     host.updateConfig({
       selection: { mode: selectionMode },
-      items: [],
     });
     host.setItems([{ value: 'alpha', label: 'Alpha' }, { value: 'beta', label: 'Beta' }]);
     document.body.append(host);
@@ -18,9 +18,19 @@ async function mountSelect(page: Page, mode: 'single' | 'multi' = 'single') {
   return page.locator('#border-customization-select');
 }
 
+// The mounted host is always an <enhanced-select> custom element. Playwright's
+// `Locator.evaluate` types its callback parameter as `SVGElement | HTMLElement`,
+// so we narrow it here — once — to the authoritative `EnhancedSelect` type. Body
+// code inside the callback is then fully type-checked against the real component
+// surface (open/updateConfig/setItems/shadowRoot/...); nonexistent members are rejected.
+function evalOnSelect<R>(host: Locator, fn: (element: EnhancedSelect) => R): Promise<R> {
+  return host.evaluate((element) => fn(element as unknown as EnhancedSelect));
+}
+
 async function readBorders(host: Locator) {
-  return host.evaluate((element: any) => {
+  return evalOnSelect(host, (element) => {
     const root = element.shadowRoot;
+    if (!root) throw new Error('enhanced-select shadowRoot unavailable');
     const field = root.querySelector('.input-container') as HTMLElement;
     const panel = root.querySelector('.select-dropdown') as HTMLElement;
     const input = root.querySelector('.select-input') as HTMLInputElement;
@@ -77,7 +87,7 @@ test.describe('select and dropdown border customization', () => {
       expect(light.panel).toEqual({ width: '3px', style: 'dashed', color: 'rgb(20, 40, 60)' });
       expect(light.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(10, 20, 30)' });
 
-      await host.evaluate((element) => element.open());
+      await evalOnSelect(host, (element) => element.open());
       await page.waitForTimeout(180);
       await host.locator('.select-input').evaluate((input) => (input as HTMLInputElement).blur());
       await host.evaluate((element) => element.classList.add('dark-mode'));
@@ -100,7 +110,7 @@ test.describe('select and dropdown border customization', () => {
       expect(highContrast.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(70, 80, 90)' });
       expect(highContrast.fieldOutline).toEqual({ width: '3px', style: 'solid', color: 'rgb(1, 2, 3)' });
 
-      await host.evaluate((element: any) => element.updateConfig({ enabled: false }));
+      await evalOnSelect(host, (element) => element.updateConfig({ enabled: false }));
       const disabled = await readBorders(host);
       expect(disabled.inputDisabled).toBe(true);
       expect(disabled.panel.color).toBe('rgb(20, 40, 60)');
@@ -109,7 +119,7 @@ test.describe('select and dropdown border customization', () => {
 
   test('updates and releases runtime styles, honors none and retains ::part styling', async ({ page }) => {
     const host = await mountSelect(page);
-    await host.evaluate((element) => {
+    await evalOnSelect(host, (element) => {
       element.style.setProperty('--select-dropdown-border-width', '3px');
       element.style.setProperty('--select-dropdown-border-style', 'dashed');
       element.style.setProperty('--select-dropdown-border', 'rgb(100, 110, 120)');
@@ -121,7 +131,7 @@ test.describe('select and dropdown border customization', () => {
 
     expect((await readBorders(host)).panel).toEqual({ width: '5px', style: 'double', color: 'rgb(30, 40, 50)' });
 
-    await host.evaluate((element: any) => element.updateConfig({
+    await evalOnSelect(host, (element) => element.updateConfig({
       styles: { dropdown: { borderWidth: '', borderStyle: '', borderColor: '' } },
     }));
     expect((await readBorders(host)).panel).toEqual({ width: '3px', style: 'dashed', color: 'rgb(100, 110, 120)' });
@@ -148,8 +158,8 @@ test.describe('select and dropdown border customization', () => {
     const host = await mountSelect(page);
     const dropdown = host.locator('.select-dropdown');
 
-    await host.evaluate((element: any) => {
-      const panel = element.shadowRoot.querySelector('.select-dropdown') as HTMLElement;
+    await evalOnSelect(host, (element) => {
+      const panel = element.shadowRoot!.querySelector('.select-dropdown') as HTMLElement;
       panel.style.setProperty('border-width', '7px', 'important');
       element.updateConfig({ styles: { dropdown: { border: '2px dashed red' } } });
       panel.style.setProperty('border-top-color', 'rgb(9, 8, 7)', 'important');
@@ -173,8 +183,8 @@ test.describe('select and dropdown border customization', () => {
       colorPriority: 'important',
     });
 
-    await host.evaluate((element: any) => {
-      const panel = element.shadowRoot.querySelector('.select-dropdown') as HTMLElement;
+    await evalOnSelect(host, (element) => {
+      const panel = element.shadowRoot!.querySelector('.select-dropdown') as HTMLElement;
       panel.style.setProperty('border', '5px solid rgb(1, 2, 3)', 'important');
       element.updateConfig({ styles: { dropdown: { borderWidth: '3px' } } });
       element.updateConfig({ styles: { dropdown: { borderWidth: '' } } });

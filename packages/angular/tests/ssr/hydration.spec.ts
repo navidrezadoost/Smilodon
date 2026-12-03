@@ -37,6 +37,7 @@
  * @ssr-hydration
  */
 import { test, expect, type Page } from '@playwright/test';
+import type { SsrFixtureState } from './ssr-app.component';
 
 const PLAIN_ID = '#plain';
 const REACTIVE_ID = '#reactive';
@@ -46,12 +47,10 @@ declare global {
     __hydrated?: boolean;
     __hydrateError?: string | null;
     __serverNodesReused?: boolean;
-    __fixture?: {
-      lastChange: unknown;
-      changeCount: number;
-      formChanges: number;
-      formLastValue: string | number | null;
-    };
+    // `SsrFixtureState` is the authoritative fixture shape published by the SSR
+    // app component; reuse it so the client-side declaration cannot drift from
+    // the producer's contract (F02-R06).
+    __fixture?: SsrFixtureState;
   }
 }
 

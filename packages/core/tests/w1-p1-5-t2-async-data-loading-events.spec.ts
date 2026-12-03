@@ -207,7 +207,9 @@ describe('W1-P1.5-T2 async data-loading public event characterization', () => {
       });
       const order: string[] = [];
       const errorDetails: unknown[] = [];
-      select.addEventListener('error', (event) => {
+      // Core dispatches `error` as a CustomEvent; type the listener parameter
+      // as the base `Event` rather than the HTMLElement `ErrorEvent` slot.
+      select.addEventListener('error', (event: Event) => {
         order.push('error');
         errorDetails.push((event as CustomEvent).detail);
       });
@@ -508,7 +510,10 @@ describe('W1-P1.5-T2 async data-loading public event characterization', () => {
     it('invokes onDataRequestCancel with the same detail object (reference identity) and emits before the callback', async () => {
       const select = createSelect();
       const order: string[] = [];
-      const callback = vi.fn(() => order.push('callback'));
+      // The cancel callback receives the same notification object that is
+      // dispatched on the event; type its parameter so `mock.calls[0][0]` is
+      // well-typed rather than inferred as a zero-length tuple.
+      const callback = vi.fn((_detail: DataRequestCancelNotification) => order.push('callback'));
       select.updateConfig({ callbacks: { onDataRequestCancel: callback } });
       const { events } = capture(select, ['dataRequestCancel']);
       select.addEventListener('dataRequestCancel', () => order.push('event'));
