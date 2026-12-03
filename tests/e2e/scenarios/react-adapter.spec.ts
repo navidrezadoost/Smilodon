@@ -140,7 +140,7 @@ test.describe('React adapter browser certification @react-adapter', () => {
     });
   });
 
-  test('clears stale custom active classes after selecting Tehran Darou and reopening', async ({ page }) => {
+  test('keeps stale custom active classes off pointer reopening and applies them on keyboard-origin reopening (Issue #82)', async ({ page }) => {
     await page.goto(`${fixtureUrl}?scenario=issue-82-active-class`);
     await waitForReactReady(page);
 
@@ -157,6 +157,7 @@ test.describe('React adapter browser certification @react-adapter', () => {
     });
 
     const input = host.locator('input');
+    // (A) Dana becomes active through keyboard navigation and receives the custom active class.
     await input.click();
     await input.press('ArrowDown');
     await input.press('ArrowDown');
@@ -164,12 +165,23 @@ test.describe('React adapter browser certification @react-adapter', () => {
     await expect.poll(() => dana.evaluate((element) => getComputedStyle(element).backgroundColor))
       .toBe('rgb(20, 180, 60)');
 
+    // (B) Selecting Tehran Darou by pointer updates selected identity; single-select closes.
     await tehran.click();
-    await input.click();
+    await expect(host).not.toHaveAttribute('data-open');
+    await expect.poll(() => page.evaluate(() => window.__smilodonReactCertification?.selectedValues()))
+      .toEqual(['tehran']);
 
-    await expect(tehran).toHaveClass(/issue82-active/);
-    await expect.poll(async () => host.locator('[data-sm-state~="active"]').count()).toBe(1);
-    await expect(host.locator('[data-sm-state~="active"]')).toHaveAttribute('data-index', '3');
+    // (C) Pointer reopening preserves Tehran's selected state WITHOUT synthesizing active identity.
+    await input.click();
+    await expect(host).toHaveAttribute('data-open', 'true');
+    await expect(tehran).toHaveAttribute('aria-selected', 'true');
+    await expect(tehran).not.toHaveClass(/issue82-active/);
+    expect(await host.locator('[data-sm-state~="active"]').count()).toBe(0);
+    expect(await host.locator('[data-sm-state~="selected"]').count()).toBe(1);
+    await expect.poll(() => tehran.evaluate((element) => getComputedStyle(element).backgroundColor))
+      .toBe('rgb(240, 240, 240)');
+
+    // (D) Dana retains no stale active styling (issue #82 guarantee).
     await expect(dana).toHaveAttribute('aria-selected', 'false');
     await expect(dana).not.toHaveClass(/(?:^|\s)(?:active|sm-active|smilodon-option--active|issue82-active)(?:\s|$)/);
     await expect.poll(async () =>
@@ -177,6 +189,38 @@ test.describe('React adapter browser certification @react-adapter', () => {
     ).toBe(false);
     await expect.poll(() => dana.evaluate((element) => getComputedStyle(element).backgroundColor))
       .toBe('rgb(240, 240, 240)');
+
+    // (E) No option receives an invalid synthetic active class after pointer reopen.
+    expect(await host.locator('.issue82-active').count()).toBe(0);
+
+    // (H) Navigation alone does not mutate selection: the first ArrowDown after pointer
+    //     reopen establishes a legitimate active option without changing the selection.
+    await input.press('ArrowDown');
+    expect(await host.locator('[data-sm-state~="active"]').count()).toBe(1);
+    await expect(host.locator('[data-sm-state~="active"]')).toHaveAttribute('data-index', '0');
+    await expect.poll(() => page.evaluate(() => window.__smilodonReactCertification?.selectedValues()))
+      .toEqual(['tehran']);
+
+    // (F) A subsequent legitimate keyboard-origin reopening restores the selected option as the
+    //     active target and applies the custom active class to the correct option.
+    await input.press('Escape');
+    await expect(host).not.toHaveAttribute('data-open');
+    // Keyboard-origin reopen: close then programmatic open (the adapter's keyboard open path).
+    await page.evaluate(() => window.__smilodonReactCertification?.open());
+    await expect(host).toHaveAttribute('data-open', 'true');
+    await expect(tehran).toHaveClass(/issue82-active/);
+    await expect.poll(() => tehran.evaluate((element) => getComputedStyle(element).backgroundColor))
+      .toBe('rgb(20, 180, 60)');
+    expect(await host.locator('[data-sm-state~="active"]').count()).toBe(1);
+    await expect(host.locator('[data-sm-state~="active"]')).toHaveAttribute('data-index', '3');
+    // (G) aria-activedescendant resolves to the actual active option.
+    await expect.poll(async () => {
+      const activeDescendant = await input.getAttribute('aria-activedescendant');
+      if (!activeDescendant) return null;
+      return host.locator(`#${activeDescendant}`).getAttribute('data-index');
+    }).toBe('3');
+    // Dana remains inactive throughout.
+    await expect(dana).not.toHaveClass(/issue82-active/);
   });
 
   test('preserves legacy callback arguments without acknowledged request metadata', async ({ page }) => {
