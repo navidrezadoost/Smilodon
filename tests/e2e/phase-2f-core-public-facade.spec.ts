@@ -25,23 +25,32 @@ test('custom SVG and text survive acknowledged loading-to-empty-to-results trans
     select.append(content);
     const changes: any[] = [];
     const requests: any[] = [];
+    const projections: any[] = [];
     select.addEventListener('emptyStateChange', (event: CustomEvent) => changes.push(event.detail));
     select.addEventListener('search', (event: CustomEvent) => requests.push(event.detail.request));
+    select.addEventListener('dataProjection', (event: CustomEvent) => projections.push(event.detail));
+    // Wait for the *specific* request/generation to project, yielding real
+    // macrotasks (setTimeout) between polls so the component's animation-frame
+    // gated render cycle can run. A bare `await` on an in-page render-cycle
+    // promise can starve that cycle (the second projection then never signals),
+    // which is a harness artifact, not a production stall.
+    const waitForProjection = async (queryGeneration: number): Promise<boolean> => {
+      const started = Date.now();
+      while (Date.now() - started < 10000) {
+        const done = projections.some(
+          (projection) => projection.status === 'complete' && projection.queryGeneration === queryGeneration,
+        );
+        if (done) return true;
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+      return false;
+    };
     document.body.append(select);
     select.startDataLoading();
     (select as any)._handleSearch('missing');
     const pendingRequest = requests[requests.length - 1];
     const pendingContext = select.getEmptyStateContext();
     const isSearching = Boolean(select.shadowRoot.querySelector('.searching-state'));
-    const waitForProjection = () => new Promise<void>((resolve) => {
-      const listener = (event: CustomEvent) => {
-        if (event.detail.status !== 'complete') return;
-        select.removeEventListener('dataProjection', listener);
-        resolve();
-      };
-      select.addEventListener('dataProjection', listener);
-    });
-    const emptyProjection = waitForProjection();
     const emptyResult = select.completeDataRequest({
       requestId: pendingRequest.requestId,
       queryGeneration: pendingRequest.queryGeneration,
@@ -49,7 +58,7 @@ test('custom SVG and text survive acknowledged loading-to-empty-to-results trans
       items: [],
       hasMore: false,
     });
-    await emptyProjection;
+    const emptyProjected = await waitForProjection(pendingRequest.queryGeneration);
     const context = select.getEmptyStateContext();
     const slot = select.shadowRoot.querySelector('slot[name="empty-state"]') as HTMLSlotElement;
     const assigned = slot?.assignedElements({ flatten: true }) ?? [];
@@ -58,16 +67,23 @@ test('custom SVG and text survive acknowledged loading-to-empty-to-results trans
     (select as any)._handleSearch('match');
     const resultRequest = requests[requests.length - 1];
     const pendingAfterEmpty = select.getEmptyStateContext();
-    const resultProjection = waitForProjection();
+    // Terminal results with no further pages are conventionally reported as
+    // `exhausted` carrying the final items; the protocol only accepts
+    // `succeeded` when `hasMore === true` (another page remains). Requesting
+    // `succeeded` with `hasMore: false` is a contract violation and the
+    // coordinator correctly rejects it as `invalid`.
     const populatedResult = select.completeDataRequest({
       requestId: resultRequest.requestId,
       queryGeneration: resultRequest.queryGeneration,
-      status: 'succeeded',
+      status: 'exhausted',
       items: [{ value: 'one', label: 'One' }],
       hasMore: false,
     });
-    await resultProjection;
+    const resultProjected = await waitForProjection(resultRequest.queryGeneration);
     return {
+      emptyProjected,
+      resultProjected,
+      projections,
       text: assigned[0]?.textContent,
       hasCustomIcon: Boolean(assigned[0]?.querySelector('svg[aria-hidden="true"]')),
       context,
@@ -86,6 +102,11 @@ test('custom SVG and text survive acknowledged loading-to-empty-to-results trans
 
   expect(result.text).toBe('No matching products');
   expect(result.hasCustomIcon).toBe(true);
+  expect(result.emptyProjected).toBe(true);
+  expect(result.resultProjected).toBe(true);
+  expect(result.projections).toHaveLength(2);
+  expect(result.projections.map((projection: any) => projection.status)).toEqual(['complete', 'complete']);
+  expect(result.projections[0].queryGeneration).not.toBe(result.projections[1].queryGeneration);
   expect(result.pendingContext).toBeNull();
   expect(result.isSearching).toBe(true);
   expect(result.emptyResult).toBe('accepted');
