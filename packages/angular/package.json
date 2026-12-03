@@ -21,6 +21,7 @@
   },
   "scripts": {
     "build": "ng-packagr -p ng-package.json",
+    "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --config vitest.config.ts",
     "test:ssr": "vitest run --config vitest.ssr.config.ts",
     "test:consumer": "node ./tests/consumer/run-consumer.mjs",

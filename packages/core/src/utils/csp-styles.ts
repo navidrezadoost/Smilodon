@@ -5,6 +5,17 @@
  */
 
 /**
+ * Detect development mode without assuming a Node `process` global.
+ * Reads `NODE_ENV` through the browser-safe `globalThis.process?.env` idiom
+ * used across the core package, so browser consumers that do not define a
+ * `process` global never throw a `ReferenceError`/`TypeError`.
+ */
+function isDevelopmentRuntime(): boolean {
+  const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV;
+  return env !== 'production';
+}
+
+/**
  * Apply CSS classes to an element (CSP-safe).
  */
 export function applyClasses(element: HTMLElement, classes: string[]): void {
@@ -34,7 +45,7 @@ export function setCustomProperties(
 ): void {
   for (const [key, value] of Object.entries(properties)) {
     if (!key.startsWith('--')) {
-      if (process.env.NODE_ENV !== 'production') {
+      if (isDevelopmentRuntime()) {
         console.warn(
           `[NativeSelect CSP] Custom property must start with --: "${key}". Skipping.`
         );
@@ -229,7 +240,7 @@ export function hasOverflowHiddenAncestor(element: HTMLElement): boolean {
  * Runtime warning for CSP violations (development only).
  */
 export function warnCSPViolation(feature: string, fallback: string): void {
-  if (process.env.NODE_ENV !== 'production') {
+  if (isDevelopmentRuntime()) {
     console.warn(
       `[NativeSelect CSP] Feature "${feature}" blocked by Content Security Policy. ` +
       `Falling back to "${fallback}".`

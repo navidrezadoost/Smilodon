@@ -46,6 +46,7 @@
     "test:stress": "vitest run packages/core/tests/stress.spec.ts --config packages/core/vitest.config.ts",
     "test:all": "npm run test:unit && npm run test:contracts && npm run test:e2e",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspace @smilodon/core && npm run typecheck --workspace @smilodon/angular",
     "size": "npm run size --workspaces --if-present",
     "perf": "npm run build:core && node scripts/perf.js",
     "benchmark": "node scripts/benchmark.js",
