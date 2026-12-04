@@ -138,3 +138,40 @@ not a coincidental hover loss.
 
 Result: passes consistently **38/38 × 2** locally (chromium+firefox) as part of the full
 file; **retained unchanged**. WebKit confirmation is part of the hosted qualification.
+
+## 8. Hosted qualification (R2 — SHA `7b5a433`, merged to `main` as `818e50b`)
+
+Results on the PR head `7b5a433db42a161cca34bd4749f21416ddd87f06` (GitHub re-renders
+the same check-suite on the merge commit `818e50b`; the runs are authored on `7b5a433`).
+
+- **H.2G.16 Qualification Readiness — SUCCESS.** Comparison artifact:
+  `status: PASS`, `acceptanceManifestDigest:` `3b186209…dda3`,
+  `acceptedCandidateChangeCount: 1018`, `expectedCandidateChangeCount: 1018`,
+  `differenceCount: 0`, `commandFailureCount: 0` (the directive-expected result).
+- **Phase 4 Certification — SUCCESS.** Unit, contracts (react/vue/vanilla/svelte/solid),
+  locked build/type/audit, packed consumers (Core Node 18, Svelte 5), guarded
+  virtualization (chromium/firefox/webkit), chromium keyboard certification — all **green**.
+- **E2E Tests — react — FAILURE: 2 failed / 526 passed.** Both failures are
+  `react-adapter.spec.ts:754` on `react-webkit` and `react-adapter-webkit` (load-more
+  cold-start timeout). The spec and all production React paths are **unchanged** by R1/R2;
+  this same identity fails on baseline `adac436` (firefox + webkit) → **pre-existing**.
+- **build-and-test (CI) — FAILURE: 6 failed / 1011 passed** (baseline `adac436`: **37
+  failed / 980 passed**). Every target family from §2 is **gone**; the 6 remaining:
+
+  | Test (engine failing) | Other engines | Baseline | Class |
+  |---|---|---|---|
+  | `group-loading-style-customization:159` (firefox) | chromium ✓, webkit ✓ | FAIL | **pre-existing** |
+  | `react-adapter:754` (webkit) | chromium ✓, firefox ✓ | FAIL | **pre-existing** |
+  | `option-reopen-active-state:192` (webkit) | chromium ✓, firefox ✓ | FAIL | **pre-existing** |
+  | `option-reopen-active-state:367` (webkit) | chromium ✓, firefox ✓ | FAIL (firefox) | pre-existing flake, rotated engine |
+  | `latest-chip-scroll:185` (webkit) | chromium ✓, firefox ✓ | PASS | new single-engine flake |
+  | `chip-enter-exit-animation:174` (firefox) | chromium ✓, webkit ✓ | PASS | new single-engine flake |
+
+  Each remaining failure fails on **exactly one engine** and passes on the other two
+  in the same hosted run; the three affected spec files (`latest-chip-scroll`,
+  `option-reopen-active-state`, `chip-enter-exit-animation`) are **byte-identical** to
+  `adac436` and all three files pass **116/116** locally (chromium + firefox) on `7b5a433`
+  — the same rotating full-suite parallelism-flake signature described in §5, not a
+  regression.
+- **Phase 4 Performance Baseline — FAILURE**: performance-budget workflow, outside the
+  interaction-stability scope of this package (not investigated per directive).
