@@ -139,8 +139,10 @@ select.clearError();
 
 | Method | Signature | Behavior |
 | --- | --- | --- |
-| `setItems` | `(items: unknown[]) => void` | Replaces the item set. |
+| `setItems` | `(items: unknown[]) => void` | Replaces the item set. Under acknowledged pagination, `setItems` rebuilds the registry from its argument only; prefer `refreshItemPresentation` for locale/presentation changes and `replaceDataSet` for a wholesale query change (see below). |
 | `setGroupedItems` | `(groups: GroupedItem[]) => void` | Replaces the grouped item set. |
+| `refreshItemPresentation` | `(resolve: ItemPresentationResolver, options: { revision: number }) => Promise<PresentationRefreshResult>` | Acknowledged pagination only. Re-presents the cumulative accepted records (labels, groups, disabled, etc.) in place without changing identity, order, pagination, or selection. `revision` is required and must increase monotonically. See [Acknowledged pagination & presentation refresh](./ACKNOWLEDGED-PAGINATION.md). |
+| `replaceDataSet` | `(dataset: { items: unknown[]; initialPage: number; hasMore: boolean }) => Promise<DatasetReplacementResult>` | Acknowledged local-page only. Atomically replaces the accepted dataset with an explicit page seed, invalidating in-flight requests/projections and retaining selection by identity. `initialPage` must be supplied explicitly (never inferred from the item count). |
 | `getSelectedItems` | `() => unknown[]` | Returns selected item objects. |
 | `getSelectedValues` | `() => unknown[]` | Returns selected values. |
 | `setSelectedValues` | `(values: unknown[]) => Promise<void>` | Replaces selection by value; can fetch missing selected items when configured. |
@@ -728,6 +730,8 @@ if (hasOverflowHiddenAncestor(selectElement)) {
 ### Current `Select` component
 
 The current React adapter wraps the core `EnhancedSelect` runtime. See [`packages/react/README.md`](../packages/react/README.md) for its controlled/uncontrolled props, event callbacks, refs, and current API.
+
+The `SelectHandle` ref exposes typed, promise-returning `refreshItemPresentation(resolve, { revision })` and `replaceDataSet({ items, initialPage, hasMore })`, which forward to the core element methods above and resolve to their results. Unlike changing the `items` prop (which React reconciles through `setItems`), these methods act on the coordinator's cumulative accepted data and are the supported way to switch locale/presentation under acknowledged pagination. See the [consumer example](../packages/react/examples/LocalePresentationExample.tsx) and [Acknowledged pagination & presentation refresh](./ACKNOWLEDGED-PAGINATION.md).
 
 ### Legacy `NativeSelect` component
 

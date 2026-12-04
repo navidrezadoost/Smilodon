@@ -45,6 +45,7 @@ export {
 } from './config/public-config.js';
 export type { PublicConfigIssue, PublicConfigValidationResult } from './config/public-config.js';
 export type * from './data-loading/public-types.js';
+export type * from './data-loading/presentation-refresh.js';
 export { validateDataLoadingConfig } from './data-loading/public-config.js';
 // Preserve the existing configuration type while exposing the engine policy separately.
 export type { SelectionConfig } from './config/global-config.js';

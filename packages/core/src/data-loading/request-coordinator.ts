@@ -911,6 +911,94 @@ export class DataRequestCoordinator {
     return 'accepted';
   }
 
+  /**
+   * Replace the *presentation* of the currently accepted dataset (and the
+   * retained unfiltered browse snapshot, when present) without changing item
+   * membership, order, identity, pagination position, `hasMore`, the query
+   * generation, pending-request state or any selection. The coordinator is the
+   * sole authority over accepted items, so a presentation refresh (e.g. a
+   * locale switch) must flow through here — never a bare registry rebuild.
+   *
+   * `mapItems` returns one replacement per accepted item, or `undefined` for
+   * "leave this slot unchanged". It receives a readonly view; this method
+   * validates that the returned length matches before committing, so a partial
+   * mapping can never leave authoritative data inconsistent.
+   */
+  refreshAcceptedItems(mapItems: (items: readonly unknown[]) => readonly unknown[] | undefined): boolean {
+    const mapped = mapItems(this.items);
+    if (!mapped || mapped.length !== this.items.length) return false;
+    const next = asFrozenItems(mapped);
+    // The browse snapshot (unfiltered history) must also be refreshed so that
+    // clearing an active search restores the SAME freshly-presented records.
+    if (this.browseState) {
+      this.browseState = { ...this.browseState, items: this.presentationRemap(this.browseState.items, mapItems) };
+    }
+    this.items = next;
+    return true;
+  }
+
+  /**
+   * Atomically replace the accepted dataset and the pagination/continuation
+   * metadata derived from it. This is a *dataset replacement* (a fresh query
+   * epoch), not a presentation refresh: `queryGeneration` advances so every
+   * in-flight request and scheduled projection for the prior epoch is stale,
+   * and retry/error/limit state is cleared. Selection, query text and the
+   * browse snapshot are untouched — the component decides selection retention.
+   *
+   * Callers must supply an explicit page seed; the coordinator never infers it
+   * from the record count. Returns `false` (with no mutation) on invalid input.
+   */
+  replaceAcceptedDataSet(replacement: {
+    items: readonly unknown[];
+    initialPage?: number;
+    hasMore: boolean;
+  }): { ok: true } | { ok: false; errors: readonly string[] } {
+    const errors: string[] = [];
+    if (!replacement || typeof replacement !== 'object' || !Array.isArray(replacement.items)) {
+      errors.push('items must be an array');
+    }
+    if (typeof replacement?.hasMore !== 'boolean') errors.push('hasMore must be a boolean');
+    if (replacement?.initialPage !== undefined && !isPositiveSafeInteger(replacement.initialPage)) {
+      errors.push('initialPage must be a positive safe integer when supplied');
+    }
+    if (errors.length > 0) return { ok: false, errors: Object.freeze(errors) };
+
+    const page = replacement.initialPage ?? this.config.initialPage;
+    const items = asFrozenItems(replacement.items);
+
+    // Invalidate any in-flight request for the prior epoch (encoded in the
+    // generation bump below; no host cancellation envelope is fabricated).
+    this.active = null;
+    this.queryGeneration += 1;
+    this.items = items;
+    this.hasMore = replacement.hasMore;
+    this.status = replacement.hasMore ? 'idle' : 'exhausted';
+    this.lastCommittedPage = this.config.paginationMode === 'page'
+      ? (items.length > 0 ? page : undefined)
+      : undefined;
+    this.nextEligiblePosition = this.config.paginationMode === 'cursor'
+      ? Object.freeze({ mode: 'cursor' as const, ordinal: 1 })
+      : Object.freeze({ mode: 'page' as const, page: items.length > 0 ? page + 1 : page });
+    this.committedCursors.clear();
+    this.generationHasAcceptedResult = items.length > 0;
+    this.retryAvailable = false;
+    this.retryPosition = undefined;
+    this.retryKind = undefined;
+    this.error = null;
+    this.resourceLimit = null;
+    this.sentinelBlocked = false;
+    return { ok: true };
+  }
+
+  /** Apply a presentation remap to an arbitrary item list, tolerating length drift. */
+  private presentationRemap(
+    items: readonly unknown[],
+    mapItems: (items: readonly unknown[]) => readonly unknown[] | undefined,
+  ): readonly unknown[] {
+    const mapped = mapItems(items);
+    return mapped && mapped.length === items.length ? asFrozenItems(mapped) : items;
+  }
+
   private isRemoteMode(): boolean {
     return this.config.searchMode === 'remote' || this.config.searchMode === 'hybrid';
   }

@@ -97,6 +97,13 @@ import {
   type DataCoordinatorSnapshot,
   type DataRequest,
 } from '../data-loading/request-coordinator.js';
+import type {
+  DatasetReplacement,
+  DatasetReplacementResult,
+  ItemPresentationResolver,
+  PresentationRefreshOptions,
+  PresentationRefreshResult,
+} from '../data-loading/presentation-refresh.js';
 import {
   AcknowledgedRequestController,
   type AcknowledgedRequestDeps,
@@ -5098,6 +5105,47 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   /** Synchronously accept/classify a host completion; DOM projection proceeds asynchronously. */
   completeDataRequest(completion: DataRequestCompletion): DataRequestCompletionResult {
     return this._acknowledged.completeDataRequest(completion);
+  }
+
+  /**
+   * SM-144 — Refresh the localized presentation (labels, etc.) of the currently
+   * accepted dataset without changing identity, order, pagination or selection.
+   * Routes through the coordinator (the sole authority over accepted items),
+   * never a bare registry rebuild, so cumulative acknowledged pages are
+   * preserved and detached selected records refresh in place.
+   *
+   * Resolves once the requested revision's projection has settled (`applied`),
+   * or reports `stale` / `invalid` / `unsupported` / `failed` honestly.
+   */
+  async refreshItemPresentation(
+    resolve: ItemPresentationResolver,
+    options: PresentationRefreshOptions,
+  ): Promise<PresentationRefreshResult> {
+    const result = await this._acknowledged.refreshItemPresentation(resolve, options);
+    if (result.status === 'applied') {
+      // _syncLegacySelectionFromEngine (reconcileAndProject) refreshes retained
+      // detached-selected records whose key is now present in the refreshed
+      // registry, then re-renders selected presentation.
+      this._syncLegacySelectionFromEngine();
+      if (!this._state.searchQuery && !this._isActivelyEditingSearchInput()) this._updateInputDisplay();
+    }
+    return result;
+  }
+
+  /**
+   * SM-144 — Atomically replace the accepted dataset (acknowledged local-page
+   * only) with an explicit page seed and `hasMore`, resetting pagination and
+   * invalidating in-flight requests/projections. Selection is retained per the
+   * documented identity contract.
+   */
+  async replaceDataSet(dataset: DatasetReplacement): Promise<DatasetReplacementResult> {
+    const result = await this._acknowledged.replaceDataSet(dataset);
+    if (result.status === 'applied') {
+      // Reconcile retained selected records against the new registry.
+      this._syncLegacySelectionFromEngine();
+      if (!this._state.searchQuery && !this._isActivelyEditingSearchInput()) this._updateInputDisplay();
+    }
+    return result;
   }
 
   private _createCoordinatorConfig(): DataCoordinatorConfig {
