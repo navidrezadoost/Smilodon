@@ -202,12 +202,7 @@ test.describe('Pointer reopening does not synthesize active state', () => {
     const state = await activeState(select);
     expect(state.selected).toEqual(['beta']);
     expect(state.activeKey).toBe('beta');
-    // Active-descendant projection is asserted (not removed); WebKit may publish
-    // the aria-activedescendant attribute a tick after the engine active key, so
-    // poll for settlement rather than a single synchronous read. The contract --
-    // that a keyboard-open restores a non-null aria-activedescendant for the
-    // selected active option -- is unchanged.
-    await expect.poll(async () => (await activeState(select)).ariaActiveDescendant).not.toBeNull();
+    expect(state.ariaActiveDescendant).not.toBeNull();
     await page.keyboard.press('Enter');
     await expect(select).not.toHaveAttribute('data-open');
   });

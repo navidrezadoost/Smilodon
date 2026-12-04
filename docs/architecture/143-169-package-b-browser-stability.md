@@ -218,3 +218,55 @@ additional failures among scenarios that are **not** part of the Package B focus
 - **Phase 4 Certification — SUCCESS** (unit, contracts react/vue/vanilla/svelte/solid,
   locked build/type/audit, packed consumers, guarded virtualization chromium/firefox/webkit,
   chromium keyboard certification).
+
+### 8d. Package C hosted combined-run result (candidate vs baseline)
+
+The Package B evidence above was reconciled against the **combined 2-worker** `build-and-test`
+E2E job (the only hosted job that runs the scenario specs on **all three engines**, including
+WebKit). The Package C candidate `fab1fb1` was compared against the verified baseline
+`818e50b` on that same job:
+
+| Spec:line (engine) | Baseline `818e50b` | Candidate `fab1fb1` | Class |
+|---|---|---|---|
+| `group-loading-style-customization:159` (firefox) | FAIL | FAIL | **pre-existing** |
+| `react-adapter:754` (firefox) | FAIL | FAIL | **pre-existing** |
+| `option-reopen-active-state:192` (webkit) | FAIL | FAIL | **pre-existing, unresolved** |
+| `latest-chip-scroll:185` (webkit) | FAIL | **PASS** | flake rotation (no code change) |
+| `selected-label-tooltip:253` (webkit) | FAIL | **PASS** | flake rotation (no code change) |
+| `chip-enter-exit-animation:174` (firefox) | PASS | FAIL | flake rotation (no code change) |
+| `chip-removal-scroll:200` (webkit) | PASS | FAIL | flake rotation (no code change) |
+
+Both runs report **5 failed / ~1012 passed / 15 skipped**; the failing *set* rotates between
+runs on spec files that are byte-identical between baseline and candidate (the only source
+change in the candidate is the `option-reopen-active-state.spec.ts` `:367` colour-transition
+poll). The combined job therefore has a **baseline flake floor of ~5** under 2-worker
+contention; individual identities pass in the dedicated per-adapter jobs and in isolated
+local runs.
+
+Corrected classification of the two Priority A WebKit identities:
+
+- **`option-reopen-active-state:192` (webkit) — UNRESOLVED.** The engine active key is
+  `beta` and all ~25 other `option-reopen` WebKit cases (including `:215` ArrowDown-open,
+  which also asserts a non-null `aria-activedescendant`) pass on WebKit. Only the specific
+  keyboard-**Tab**-reopen sequence leaves `aria-activedescendant` unprojected, and it does so
+  on the **baseline** as well. An `expect.poll` settlement (tried in an intermediate commit)
+  does **not** resolve it — the projection never appears on WebKit within 5 s — so the
+  settlement was reverted and the original single-read assertion restored. This is a bounded,
+  pre-existing WebKit interaction edge in the Tab-reopen path, tracked for a dedicated fix,
+  not claimed settled here.
+- **`option-reopen-active-state:367` (webkit) — SETTLED.** The custom-rendered pointer-select
+  colour assertion is read through `expect.poll` so the in-flight colour transition no longer
+  races the read; thresholds and the assertion are unchanged, and it passes on WebKit (~1.7 s)
+  and on Chromium/Firefox.
+
+### 8e. Phase 4 Performance Baseline — recorded metric (not waived)
+
+The "Phase 4 Performance Baseline" workflow's failing job is
+**`EnhancedSelect lifecycle and memory certification (pinned Chromium)`**, not a numeric
+budget. The **Chromium browser performance baseline** job succeeds. The lifecycle/memory job
+fails on the host Chromium 147 with three assertions
+(`phase-4-lifecycle-attribution.spec.ts:700`,
+`phase-4-lifecycle-owner-attribution.spec.ts:175`,
+`phase-4-lifecycle-stress.spec.ts:536`) — identical identities on runs that predate the
+Package B changes, i.e. **pre-existing** and attributable to running pinned-Chromium-156
+certification on the host Chromium 147 build. Recorded here and **not waived**.

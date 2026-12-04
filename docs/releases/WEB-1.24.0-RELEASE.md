@@ -58,17 +58,28 @@ It is additive over the last published web release; no public API is removed.
 
 ### Known limitations / deferrals
 
-- Two WebKit-only `option-reopen-active-state` scenarios (`:192` ARIA active-descendant delay,
-  `:367` CSS color-transition projection) are settled with bounded `expect.poll` wrappers; the
-  assertions and their contracts are preserved. WebKit must be confirmed green in hosted CI.
-- `latest-chip-scroll:185` (WebKit), `chip-enter-exit-animation:174` (Firefox),
-  `group-loading-style-customization:159` (Firefox), and `react-adapter:754` (WebKit) are
-  intermittent/historical residuals that pass locally on Chromium + Firefox; WebKit confirmation
-  is delegated to hosted CI (3×).
-- Phase 4 Performance Baseline lifecycle/memory certification (pinned Chromium 156) fails on the
-  host Chromium 147 build with 3 lifecycle assertions. This is **pre-existing** (identical
-  failures on workflow runs that predate the Package B changes) and is **not waived** here.
-  The Chromium browser performance baseline job itself succeeded.
+- **`option-reopen-active-state:192` (WebKit) — unresolved.** The keyboard-**Tab**-reopen
+  sequence leaves `aria-activedescendant` unprojected on WebKit (~5 s), while `activeKey` is
+  correct and all ~25 other `option-reopen` WebKit cases pass (including the ArrowDown-open case
+  that also asserts a non-null `aria-activedescendant`). This fails on **baseline `818e50b`**
+  as well; an `expect.poll` settlement was tried and **reverted** because it does not resolve the
+  WebKit projection. Tracked for a dedicated fix; not claimed settled here.
+- **`option-reopen-active-state:367` (WebKit) — settled.** The custom-rendered pointer-select
+  colour assertion is read through `expect.poll` (thresholds/assertion unchanged); it passes on
+  WebKit and on Chromium/Firefox.
+- The **combined 2-worker `build-and-test` E2E** has a **baseline flake floor of ~5** on
+  byte-identical specs: on both `818e50b` and the candidate it reports ~5 failed / ~1012 passed /
+  15 skipped, and the failing **set rotates** among `group-loading-style-customization:159`
+  (Firefox), `react-adapter:754` (Firefox), `latest-chip-scroll:185` (WebKit),
+  `selected-label-tooltip:253` (WebKit), `chip-enter-exit-animation:174` (Firefox), and
+  `chip-removal-scroll:200` (WebKit). These pass in the dedicated per-adapter jobs and in
+  isolated local Chromium/Firefox runs. The full baseline-vs-candidate matrix is in
+  [Package B evidence §8d](../architecture/143-169-package-b-browser-stability.md).
+- **Phase 4 Performance Baseline** — the failing job is the **lifecycle/memory certification
+  (pinned Chromium 156)** on the host Chromium 147 build (three lifecycle assertions,
+  `phase-4-lifecycle-attribution:700`, `phase-4-lifecycle-owner-attribution:175`,
+  `phase-4-lifecycle-stress:536`). This is **pre-existing** (identical on runs that predate
+  Package B) and **not waived**; the Chromium browser performance baseline job succeeds.
 
 ## Package release plan
 
