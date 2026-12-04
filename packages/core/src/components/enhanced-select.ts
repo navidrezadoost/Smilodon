@@ -3577,12 +3577,26 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     const isCurrentlySelected = this._engine.state.selectedKeys.has(record.key);
     const reason = opts?.reason ?? 'pointer';
+    const isMultiSelect = this._config.selection.mode !== 'single';
+    // Issue #143: a pointer-driven multi-select selection/deselection must not
+    // persist a Core-managed active highlight on the clicked option after the
+    // pointer leaves. Keyboard/programmatic activation still establishes the
+    // active key so keyboard navigation has a target.
+    const pointerMultiSelection = isMultiSelect && reason === 'pointer';
 
-    // Keep active/focus styling aligned with the most recently interacted option.
-    // Without this, a previously selected item may retain active classes/styles
-    // after selecting a different option.
     if (!record.disabled) {
-      this._dispatchActiveKey(record.key, reason === 'keyboard' ? 'keyboard' : 'pointer', 'option selection');
+      if (pointerMultiSelection) {
+        // Clear the active key through the engine dispatch (no manual class edits).
+        // A null active key projects activeIndex=-1 and no aria-activedescendant.
+        if (this._engine.state.activeKey !== null) {
+          this._dispatchActiveKey(null, 'pointer', 'pointer multi-select selection');
+        }
+      } else {
+        // Keep active/focus styling aligned with the most recently interacted option.
+        // Without this, a previously selected item may retain active classes/styles
+        // after selecting a different option.
+        this._dispatchActiveKey(record.key, reason === 'keyboard' ? 'keyboard' : 'pointer', 'option selection');
+      }
     }
     if (this._config.selection.mode === 'single') {
       this._dispatchSelection({

@@ -35,6 +35,12 @@ select.updateConfig({
 
 Pointer-opening or reopening the dropdown preserves selected styling without assigning the selected option as the keyboard-active option. Active identity and `aria-activedescendant` are cleared for pointer opens; actual pointer hover remains native. Keyboard navigation establishes an active option, and keyboard focus/open continues to expose the selected active option where applicable. This keeps selection, hover, and keyboard navigation as separate states.
 
+### Pointer selection in multi-select (Issue #143)
+
+In multi-select mode the dropdown stays open after a selection, so the clicked option must not keep a persistent Core-managed active highlight once the pointer leaves it. Pointer-driven selection or deselection clears the engine's active key through normal engine dispatch, so `activeIndex` projects `-1`, `aria-activedescendant` is absent, and built-in and custom options render without the active class or `data-sm-state` active token. Selections, the `change`/`select`/`remove` events, disabled/required/max policies, search, and single-select close-on-select are unaffected.
+
+Keyboard and programmatic activation still establish the active option so keyboard navigation keeps a visible target. No class is edited directly; if you register active movement with `classMap.active`, the class is removed through the same engine-driven reconciliation when the active key clears. This requires no consumer migration.
+
 ## Selected-label tooltip
 
 Core displays the full selected display label in a shared tooltip when the closed single-select value or a multi-select chip is visually truncated. The tooltip appears on pointer hover or keyboard focus; a label that fits does not open one. It uses the same configured item-label resolver as the visible selection, so custom `serverSide.getLabelFromItem` labels are reflected. Search queries are not treated as selected values. Multi-select chip labels become tab stops only while truncated, and Escape dismisses the tooltip without moving focus. This behavior covers selected values and chips, not custom option content in the dropdown.
@@ -485,6 +491,8 @@ select.optionRenderer = (item, index) => {
 ### Active state on custom option roots
 
 For custom-rendered options, `classMap.active` names the class or classes applied to the active option root. This fixes [Issue #82](https://github.com/navidrezadoost/Smilodon/issues/82) in the Core source (merged prior to this release). Core removes its built-in active aliases and previously configured active classes when another option becomes active, when the option is rendered again, or when `classMap` changes. The active `data-sm-state` token is reconciled with those classes, so an inactive option does not retain stale active styling.
+
+The same reconciliation clears custom active classes when a pointer-driven multi-select selection or deselection clears the active key ([Issue #143](https://github.com/navidrezadoost/Smilodon/issues/143)). You do not need to remove the class yourself; the engine-dispatch path that clears the active key also reconciles this class.
 
 ```typescript
 select.classMap = { active: 'is-active keyboard-focus' };
