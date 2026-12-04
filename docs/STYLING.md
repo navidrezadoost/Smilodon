@@ -677,6 +677,12 @@ enhanced-select {
 
 > Border variables use CSS `border` shorthand, so color-only values like `#00ffbf` are not valid by themselves. Use `1px solid #00ffbf`.
 
+### Pointer selection does not keep options active (Issue #143)
+
+In multi-select mode the dropdown stays open after a selection. A pointer selection or deselection clears the Core-managed active key, so the clicked option loses its active class and `data-sm-state` active token as soon as the active key clears, and the input stops exposing `aria-activedescendant`. The option keeps only its selected styling. Keyboard navigation and programmatic activation still establish the active option.
+
+This is engine-driven, not a hover rule: selection and keyboard-active styling stay separate from native hover, and no manual class removal is needed. If you feed utility classes through `classMap.active`, that class follows the same engine reconciliation and is removed when the active key clears.
+
 ---
 
 ## 4. Data Attributes API
