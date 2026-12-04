@@ -87,11 +87,17 @@ it with text and `aria-describedby`. Passes **38/38 × 2** on chromium+firefox
 - B3 border-customization: 8/8 × 2.
 - B4 option-hover-geometry: 4/4.
 - B5 selected-label-tooltip: 38/38 × 2.
-- Combined B1–B5: **112/112 × 3 consecutive runs** (intermittent check). This 112 is the
-  sum of the five focused files run together in one worker-pool (option-reopen + arrow +
-  border + option-hover + selected-label); it is not a second, independent test set. The
-  individual file counts above (`56 + 62 + 8 + 4 + 38` at their own engine fan-out) are how
-  the 112 decomposes; no test is double-counted.
+- Combined B1–B5 focused run on this host: a single invocation of the five scenario files
+  (`option-reopen-active-state`, `arrow-container-position`, `border-customization`,
+  `option-hover-geometry`, `selected-label-tooltip`) under the two locally-available
+  engines (chromium + firefox) via
+  `playwright test --project=chromium --project=firefox <5 files>`, repeated three
+  consecutive times, all green. The observed execution count in that combined invocation
+  is a function of that exact filter and engine set and is **not** the sum of the
+  per-file standalone counts (`56 + 62 + 8 + 4 + 38 ≠ combined`) — those per-file numbers
+  are each produced under their own engine fan-out and are not additive. The authoritative
+  per-engine Package B figure is the hosted 3-engine result in §8 (84 scenarios/browser,
+  250/252 across three engines).
 - Core unit (`vitest.config.ts`): 1545 passed, 1 skipped, 0 failed.
 - Data-loading: 48/48. Contracts: 73 passed, 6 skipped, 0 failed.
 - Typecheck: clean (`tsc --noEmit` + core + angular). Lint (changed files): clean.
@@ -109,8 +115,13 @@ parallelism flakiness, not a regression from these changes.
 
 ## 6. Limitations / observed vs inferred
 
-- **Observed** locally (chromium, firefox). **Inferred** for webkit on this host
-  (cannot launch locally: missing `libicu74`/`libflite1`); webkit requires CI to confirm.
+- **Observed** locally (chromium, firefox). **Observed in hosted CI** for webkit (this
+  host cannot launch local webkit: missing `libicu74`/`libflite1`); all webkit results in
+  this record come from the GitHub CI 3-browser matrix, not a local run.
+- **Emulated-touch vs. physical-device:** touch coverage in §2a is *emulated* touch
+  (`hasTouch` under Chromium). Emulated-touch verification is **not** exhaustive
+  mobile-device qualification; no physical iOS/Android device matrix was run. See
+  `docs/KNOWN-LIMITATIONS.md`.
 - The B3 root cause (Firefox `prefers-contrast` post-mount invalidation) was reproduced
   and isolated with contrast-emulated-before-mount; the longhand-vs-shorthand variation
   was ruled out (shorthand renders correctly when emulated before mount), so the
@@ -144,34 +155,66 @@ file; **retained unchanged**. WebKit confirmation is part of the hosted qualific
 Results on the PR head `7b5a433db42a161cca34bd4749f21416ddd87f06` (GitHub re-renders
 the same check-suite on the merge commit `818e50b`; the runs are authored on `7b5a433`).
 
-- **H.2G.16 Qualification Readiness — SUCCESS.** Comparison artifact:
-  `status: PASS`, `acceptanceManifestDigest:` `3b186209…dda3`,
-  `acceptedCandidateChangeCount: 1018`, `expectedCandidateChangeCount: 1018`,
-  `differenceCount: 0`, `commandFailureCount: 0` (the directive-expected result).
-- **Phase 4 Certification — SUCCESS.** Unit, contracts (react/vue/vanilla/svelte/solid),
-  locked build/type/audit, packed consumers (Core Node 18, Svelte 5), guarded
-  virtualization (chromium/firefox/webkit), chromium keyboard certification — all **green**.
-- **E2E Tests — react — FAILURE: 2 failed / 526 passed.** Both failures are
-  `react-adapter.spec.ts:754` on `react-webkit` and `react-adapter-webkit` (load-more
-  cold-start timeout). The spec and all production React paths are **unchanged** by R1/R2;
-  this same identity fails on baseline `adac436` (firefox + webkit) → **pre-existing**.
-- **build-and-test (CI) — FAILURE: 6 failed / 1011 passed** (baseline `adac436`: **37
-  failed / 980 passed**). Every target family from §2 is **gone**; the 6 remaining:
+### 8a. Package B focused scenario set (5 B1–B5 files, 3 engines)
 
-  | Test (engine failing) | Other engines | Baseline | Class |
+The Package B interaction scenarios (`option-reopen-active-state`, `arrow-container-position`,
+`border-customization`, `option-hover-geometry`, `selected-label-tooltip`) number **84
+relevant scenarios per browser, i.e. 252 executions across the three engines**
+(chromium + firefox + webkit).
+
+| Engine | Result |
+|---|---|
+| Chromium | **84 / 84** |
+| Firefox | **84 / 84** |
+| WebKit | **82 / 84** |
+| **Combined** | **250 / 252** |
+
+The **two remaining unsuccessful scenarios are both in WebKit, both in
+`option-reopen-active-state.spec.ts`**: `:192` (keyboard reopening — `activeKey` is set to
+`beta` but `aria-activedescendant` is null) and `:367` (custom-rendered option — background
+RGB assertion fails after pointer selection). These are the Priority A residuals; their
+bounded qualification is recorded in the release-preparation report (Package C §3) and, if
+a test-settlement correction is adopted, in the follow-up settlement record. They are **not**
+claimed resolved in this evidence record.
+
+### 8b. Adjacent CI residuals (outside the 84-scenario focused set)
+
+The full `build-and-test` workflow runs the entire `tests/e2e/scenarios` corpus and shows
+additional failures among scenarios that are **not** part of the Package B focused set:
+
+- **E2E Tests — react — FAILURE: 2 failed / 526 passed.** Both are
+  `react-adapter.spec.ts:754` (react-webkit + react-adapter-webkit; timeout waiting for the
+  load-more control). The spec and all production React paths are unchanged by R1/R2; the
+  same identity also failed on baseline `adac436` (firefox + webkit), consistent with a
+  pre-existing intermittent load-more timing failure.
+- **build-and-test (CI) — FAILURE: 6 failed / 1011 passed** (baseline `adac436`: 37 failed /
+  980 passed). Every Package B target family from §2 is **gone**. The 6 residuals, each
+  failing on exactly one engine while the other two pass in the same run, on spec files that
+  are byte-identical to `adac436`:
+
+  | Spec:line (engine) | Other engines | Baseline | Provisional class |
   |---|---|---|---|
-  | `group-loading-style-customization:159` (firefox) | chromium ✓, webkit ✓ | FAIL | **pre-existing** |
-  | `react-adapter:754` (webkit) | chromium ✓, firefox ✓ | FAIL | **pre-existing** |
-  | `option-reopen-active-state:192` (webkit) | chromium ✓, firefox ✓ | FAIL | **pre-existing** |
-  | `option-reopen-active-state:367` (webkit) | chromium ✓, firefox ✓ | FAIL (firefox) | pre-existing flake, rotated engine |
-  | `latest-chip-scroll:185` (webkit) | chromium ✓, firefox ✓ | PASS | new single-engine flake |
-  | `chip-enter-exit-animation:174` (firefox) | chromium ✓, webkit ✓ | PASS | new single-engine flake |
+  | `group-loading-style-customization:159` (firefox) | chromium ✓, webkit ✓ | FAIL | historical failure (Priority C) |
+  | `react-adapter:754` (webkit) | chromium ✓, firefox ✓ | FAIL | historical failure (Priority C) |
+  | `option-reopen-active-state:192` (webkit) | chromium ✓, firefox ✓ | FAIL | Package B residual (Priority A) |
+  | `option-reopen-active-state:367` (webkit) | chromium ✓, firefox ✓ | FAIL (firefox) | Package B residual (Priority A) |
+  | `latest-chip-scroll:185` (webkit) | chromium ✓, firefox ✓ | PASS | candidate-regression check (Priority B) |
+  | `chip-enter-exit-animation:174` (firefox) | chromium ✓, webkit ✓ | PASS | candidate-regression check (Priority B) |
 
-  Each remaining failure fails on **exactly one engine** and passes on the other two
-  in the same hosted run; the three affected spec files (`latest-chip-scroll`,
-  `option-reopen-active-state`, `chip-enter-exit-animation`) are **byte-identical** to
-  `adac436` and all three files pass **116/116** locally (chromium + firefox) on `7b5a433`
-  — the same rotating full-suite parallelism-flake signature described in §5, not a
-  regression.
-- **Phase 4 Performance Baseline — FAILURE**: performance-budget workflow, outside the
-  interaction-stability scope of this package (not investigated per directive).
+  These are labelled **provisional** pending the bounded focused qualification mandated for
+  Package C; they are **not** asserted here as confirmed infrastructure flakes. The two
+  Priority B identities (`latest-chip-scroll:185`, `chip-enter-exit-animation:174`) passed on
+  baseline and so require a baseline-vs-candidate comparison before any classification.
+
+- **Phase 4 Performance Baseline — FAILURE**: performance-budget workflow (see the package
+  release report for the recorded metric; not waived here).
+
+### 8c. Governance and certification status on the candidate
+
+- **H.2G.16 Qualification Readiness — SUCCESS.** Comparison artifact: `status: PASS`,
+  `acceptanceManifestDigest:` `3b186209760e098be86d3a6d782d48b80beffec9007695610833bef5f2d8dda3`,
+  `acceptedCandidateChangeCount: 1018`, `expectedCandidateChangeCount: 1018`,
+  `differenceCount: 0`, `commandFailureCount: 0`.
+- **Phase 4 Certification — SUCCESS** (unit, contracts react/vue/vanilla/svelte/solid,
+  locked build/type/audit, packed consumers, guarded virtualization chromium/firefox/webkit,
+  chromium keyboard certification).
