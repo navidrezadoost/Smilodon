@@ -6,8 +6,8 @@
   "requiredCandidate": "3f6a0dd1cb214725feb3321c9d99a3e597842bc4",
   "authorizedIdentitySetDigest": {
     "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
-    "count": 929,
-    "digest": "f0d549c2863d26f4b8f35c3e36901e04b308b4f3b192e1803fe597afa2492ad6"
+    "count": 967,
+    "digest": "3b186209760e098be86d3a6d782d48b80beffec9007695610833bef5f2d8dda3"
   },
   "decisions": {
     "D1": {
@@ -21,6 +21,14 @@
     "D3": {
       "status": "PARTIAL",
       "scope": "retained semantic ledger; not part of this inventory acceptance"
+    },
+    "R5": {
+      "status": "APPROVED",
+      "scope": "Issue #144 presentation-refresh corrections (addb1d8): +38 current passing identities (30 from a6b6317, 8 from addb1d8). Obsolete M11 superseded by deterministic replacement; obsolete identity not added.",
+      "introducingCommits": [
+        "a6b631722d4e75634bcbc592b936b38eed18791e",
+        "addb1d8654d31866d20bc6d78594a762567f82a3"
+      ]
     }
   },
   "contractTransitions": [
@@ -9333,6 +9341,386 @@
       "acceptanceCategory": "historical-addition",
       "rationale": "Historical net-new passing assertion introduced during post-baseline development (D1).",
       "technicalLeadDecision": "D1"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: core-level consistency regression :: registry and coordinator accepted items stay identical (length, key, label) after refresh",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: legacy setItems() source sync diverges from the coordinator (pre-fix defect) :: coherent replacement (replaceDataSet) keeps registry and coordinator identical",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: legacy setItems() source sync diverges from the coordinator (pre-fix defect) :: legacy setItems(full FA list) refreshes the view but leaves the coordinator on the old locale (documented defect)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: legacy setItems() source sync diverges from the coordinator (pre-fix defect) :: legacy setItems(seed-sized FA list) drops registry to 6 while coordinator keeps 18 (documented defect)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M10: equal-length snapshots with different identities cannot contaminate one another",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M12: refresh and replacement remain coherent during projection settlement",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M4: a real load-more after refresh requests page 4 and accepts localized cumulative data",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M6: a previous-locale completion arriving after a refresh is stale and the refreshed labels are unchanged",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M7: an actual deferred selected-record lookup that resolves after a refresh cannot restore stale labels",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M8: a genuinely detached selected record (absent from accepted set) receives its updated label",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M9: identity-changing and disabled-changing replacements are rejected without mutation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refresh performance (#144 measurement) :: measures refresh of 1000 accepted items",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refresh performance (#144 measurement) :: measures refresh of 60 accepted items",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refresh performance (#144 measurement) :: measures refresh of 600 accepted items",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: applies FA labels to all accepted records and preserves pagination (non-exhausted)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: emits no select/change/remove events on a presentation-only refresh",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: preserves a detached selected label refresh in multi-select (selected still in accepted set)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: preserves exhausted pagination without restarting",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: rejects a non-monotonic / duplicate revision as stale without mutation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: reports invalid and performs no mutation when the resolver reports an error",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: returns unsupported before acknowledged readiness",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: refreshItemPresentation — fixes the defect :: switches FA -> EN back (both directions)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: replaceDataSet — atomic dataset replacement (local page) :: advances the query generation so a pre-replacement completion is stale",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: replaceDataSet — atomic dataset replacement (local page) :: is unsupported for remote search mode",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: replaceDataSet — atomic dataset replacement (local page) :: rejects invalid input without any mutation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: replaceDataSet — atomic dataset replacement (local page) :: replaces accepted data + pagination metadata and preserves selection retention",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: single-select locale switching :: refreshes the single selected input display EN -> FA -> EN",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-presentation-refresh-perf.spec.ts :: W1-P1.6 Issue #144 — presentation refresh performance (lightweight) :: refreshes 1000 accepted records with one resolver call each and bounded duration",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-presentation-refresh-perf.spec.ts :: W1-P1.6 Issue #144 — presentation refresh performance (lightweight) :: refreshes 60 accepted records with one resolver call each and bounded duration",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-presentation-refresh-perf.spec.ts :: W1-P1.6 Issue #144 — presentation refresh performance (lightweight) :: refreshes 600 accepted records with one resolver call each and bounded duration",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "a6b631722d4e75634bcbc592b936b38eed18791e",
+      "introducingSubject": "fix(144): final data-contract stabilization (M6/M7/M11, coherent replacement, A5 agreement)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: M11 (deterministic): overlapping refresh revisions settle and the newest valid (different) locale wins",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: a relabel preserves group membership and rejects a group-changing replacement",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: detached selected-record resolver error rejects the refresh as invalid with NO partial commit",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: refreshItemPresentation is unsupported for non-local-page modes and performs no mutation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: settles a pending refresh as stale when the component disconnects while it is pending",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: settles a pending refresh as stale when the dataset is replaced while it is pending",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: settles a refresh queued during an ordinary pagination projection",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/w1-p1-6-item-presentation-refresh.spec.ts :: W1-P1.6 Issue #144 — item presentation refresh :: mandated corrective cases (#144 review) :: settles a refresh queued while a previously queued refresh is being drained",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "addb1d8654d31866d20bc6d78594a762567f82a3",
+      "introducingSubject": "fix(144): settle pending refresh on any projection; local-page scope + pre-commit detached validation",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Issue #144 presentation-refresh corrective work; net-new passing assertion accepted under SM-144-FINAL-ACCEPTANCE-R5.",
+      "technicalLeadDecision": "R5"
     }
   ],
   "legacyApprovedChanges": [
@@ -9798,7 +10186,7 @@
   ],
   "counts": {
     "legacyApprovedChanges": 51,
-    "historicalAdditions": 926,
+    "historicalAdditions": 964,
     "semanticTransitionSuccessors": 3,
     "contractTransitions": 1
   }
