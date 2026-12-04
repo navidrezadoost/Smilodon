@@ -17,6 +17,10 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ## [Unreleased]
 
+### Fixed
+
+- **Horizontal chip-removal scroll correction (Issue #142):** removing a chip from the inline end of a horizontal multi-select chip viewport could make the browser clamp `scrollLeft` abruptly in a single frame, producing a visible horizontal jump. Core now reserves the exiting chip's laid-out width until the correction completes and moves the viewport to the nearest still-valid offset instead of letting it snap. A still-valid offset is preserved (no motion), and a manual scroll during the correction takes precedence. Adds the backward-compatible `multiSelectDisplay.scrollOnChipRemovalBehavior` option (`'smooth'` default, `'auto'` for an immediate correction); `prefers-reduced-motion` forces the instant path. Applies only to horizontal multi-select with horizontal scrolling and is independent of `scrollToLatestChip`/`scrollToLatestChipBehavior`. Targeted for the next Core minor (`1.24.0`), unpublished.
+
 ## [1.23.3] - Unreleased
 
 Core-only consolidated patch for Issues #136 and #137. Release evidence and qualification status are tracked in [the Core 1.23.3 release record](docs/releases/CORE-1.23.3-RELEASE.md). Adapter versions are unchanged; their `^1.23.0` Core peer range accepts `1.23.3`. Code changes are additive over the intermediate Core `1.23.2` source (see below); no adapter versions or peer ranges changed.

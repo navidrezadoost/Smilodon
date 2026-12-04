@@ -143,6 +143,20 @@ export interface MultiSelectDisplayConfig {
   scrollToLatestChip?: boolean;
   /** Scrolling behavior for a newly selected chip; reduced-motion users get instant movement. */
   scrollToLatestChipBehavior?: 'auto' | 'smooth';
+  /**
+   * #142: how the horizontal chip viewport corrects its offset when removing a
+   * chip reduces the scrollable range below the current offset (the browser
+   * would otherwise clamp `scrollLeft` abruptly in a single frame).
+   *
+   * - `'auto'`   — apply the correction immediately (no intermediate motion).
+   * - `'smooth'` — move smoothly to the nearest valid offset (default).
+   *
+   * Only applies to horizontal multi-select with horizontal scrolling, is
+   * independent of {@link scrollToLatestChip}/{@link scrollToLatestChipBehavior}
+   * (which govern a *newly added* chip), and preserves the current offset when
+   * it is still valid. `prefers-reduced-motion` forces the instant correction.
+   */
+  scrollOnChipRemovalBehavior?: 'auto' | 'smooth';
 }
 
 /**
@@ -367,6 +381,7 @@ const defaultConfig: GlobalSelectConfig = {
     dragScroll: true,
     scrollToLatestChip: false,
     scrollToLatestChipBehavior: 'smooth',
+    scrollOnChipRemovalBehavior: 'smooth',
   },
   scrollToSelected: {
     enabled: true,

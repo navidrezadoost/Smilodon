@@ -832,12 +832,20 @@ Control badge scrolling behavior in multi-select mode with `multiSelectDisplay` 
     overflowY: 'hidden',
     dragScroll: true,   // Enable drag-to-scroll (horizontal mode)
     scrollToLatestChip: false, // Opt in to revealing newly selected chips
-    scrollToLatestChipBehavior: 'smooth' // 'auto' | 'smooth'
+    scrollToLatestChipBehavior: 'smooth', // 'auto' | 'smooth'
+    scrollOnChipRemovalBehavior: 'smooth' // 'auto' | 'smooth' (see below)
   }
 }
 ```
 
 **Auto-scroll newly selected chips:** In `horizontal` mode, enable `scrollToLatestChip: true` to reveal a newly selected chip without scrolling the option list. The default is `false`. The viewport is not repositioned when an item is removed, the data is reloaded, or the component rerenders with unchanged selections. The default behavior is smooth (respects reduced motion); set `scrollToLatestChipBehavior: 'auto'` for instant movement. The setting is available through the shared Core `multiSelectDisplay` configuration in web adapters.
+
+**Smooth correction on chip removal (Issue #142):** Removing a chip from the inline end of a horizontal chip viewport shrinks its scrollable range. When the current offset would exceed the new maximum, the browser would otherwise clamp `scrollLeft` abruptly in a single frame (a visible horizontal jump). Smilodon now moves the viewport **smoothly** to the nearest still-valid offset instead. Choose the strategy with `scrollOnChipRemovalBehavior`:
+
+- **`'smooth'`** (default) — animate the offset to the nearest valid position; respects `prefers-reduced-motion` (which falls back to instant)
+- **`'auto'`** — apply the correction immediately
+
+The correction is independent of `scrollToLatestChip`/`scrollToLatestChipBehavior` (which govern a *newly added* chip), preserves the current offset when it is still valid (no motion), and only applies to horizontal multi-select with horizontal scrolling. A manual scroll gesture during the correction takes precedence. Available in `@smilodon/core@1.24.0`.
 
 **Display Modes:**
 - **`wrap`** (default) - Badges wrap naturally and the input shell grows with them; no internal chip scrollbar by default

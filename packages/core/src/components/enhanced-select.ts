@@ -278,6 +278,60 @@ function invalidDataLoadingSignaturesEqual(
   return true;
 }
 
+/**
+ * #142: the single active horizontal range-reduction scroll correction.
+ *
+ * When removing chips shrinks the chip viewport's scrollable width below the
+ * current `scrollLeft`, the browser would clamp the offset abruptly in one
+ * frame. The component schedules a correction *before* that clamp is visible:
+ * it records the desired (still-valid, pre-removal) offset and, once the
+ * footer/layout has settled, animates toward the nearest valid offset. All
+ * resources (rAF, ResizeObserver, timers) are torn down on completion, on a
+ * newer manual scroll intent, on disconnect, or on config/mode change.
+ */
+interface ChipRemovalScroll {
+  /** Offset captured before removal, restored during the transition. */
+  origin: number;
+  /** The single scheduled rAF (guarded), or null once flushed. */
+  frame: number | null;
+  /** Observes the scroll host while the layout settles after removal. */
+  resizeObserver: ResizeObserver | null;
+  /** Lifecycle timer id for the next tween tick (cleared on release). */
+  tweenTimer: number | null;
+  /** The offset the component last wrote (tween/instant); a `scroll` event that
+   * lands elsewhere is treated as genuine user intent. */
+  expectedOffset: number;
+  /** True once the tween has started; further flushes are no-ops until it ends. */
+  animating: boolean;
+  /** Temporary noninteractive spacer reserving the removed chips' width so the
+   * scroll range does not shrink mid-animation (released on completion). */
+  reservation: HTMLElement | null;
+  /** Total reserved width (chips + flex gaps) that the reservation element
+   * occupies; subtracted from the scroll width to compute the post-removal max. */
+  reservedWidth: number;
+}
+
+/**
+ * #142: geometry captured *before* the chip DOM is re-rendered for a removal,
+ * used to decide whether the scroll range will shrink below the current
+ * offset (and therefore whether a correction is needed), and to compute the
+ * nearest still-valid offset.
+ */
+interface RemovalScrollCapture {
+  /** Offset before the removal (the value the restoration step re-applies). */
+  origin: number;
+  /** Scrollable width before the removal. */
+  preScrollWidth: number;
+  /** Client width of the scroll host. */
+  clientWidth: number;
+  /** Visible content width after removal = preScrollWidth - sum(removed chip widths). */
+  postScrollWidth: number;
+  /** True when the range is about to shrink below the current offset. */
+  willDeficit: boolean;
+  /** Number of active chips before removal (for the empty -> 0 prune). */
+  preActiveCount: number;
+}
+
 export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowledgedSurface {
   static get observedAttributes(): string[] {
     return ['aria-label', 'aria-description', 'aria-busy', 'style', 'class', 'dir'];
@@ -546,6 +600,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   // parallel element/exit-state map.
   private _latestChipScrollGeneration = 0;
   private _latestChipScrollFrame: number | null = null;
+  // #142: the single active horizontal range-reduction scroll correction (at
+  // most one per component). Component-owned because it reads host geometry and
+  // writes the viewport scroll offset; it never touches chip DOM/selection.
+  private _chipRemovalScroll: ChipRemovalScroll | null = null;
+  // #142: the pending prediction captured before render, consumed at detach.
+  private _pendingRemovalCapture: RemovalScrollCapture | null = null;
+  // #142: set by a genuine user scroll gesture (not by our own scroll writes or
+  // the browser's native clamp). A newer manual intent supersedes a pending
+  // smooth correction.
+  private _chipRemovalScrollUserInteracting = false;
   private _optionRenderer?: OptionRendererFn;
   private _groupHeaderRenderer?: import('../types.js').GroupHeaderRenderer;
   private _classMap?: ClassMap;
@@ -597,6 +661,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._chipPresenter.observeTargets();
       this._chipPresenter.refreshMeasurements();
     },
+    beforeChipRemoved: (badge) => this._beforeChipRemoved(badge),
     moveFocusOutOfChip: (badge) => this._moveFocusOutOfChip(badge),
     onExitBeginLabel: (label) => this._chipPresenter.beginExitLabel(label),
     onAfterRender: () => this._syncMultiSelectPlaceholderVisibility(),
@@ -674,7 +739,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       inputContent: this._inputContent,
     }),
     onDocumentPointerDown: (event) => this._onDocumentPointerDown(event),
-    onMeasure: () => this._chipPresenter.scheduleMeasure(),
+    onMeasure: () => {
+      // #142: a genuine user scroll supersedes a pending smooth correction. The
+      // input-content scroll listener (owned by this coordinator) is reused here
+      // so no additional scroll listener is registered. Our own writes and the
+      // browser's native clamp land on the expected offset and are ignored.
+      const removal = this._chipRemovalScroll;
+      if (removal !== null
+        && Math.abs(this._inputContent.scrollLeft - removal.expectedOffset) >= 1.5) {
+        this._noteChipRemovalScrollUserIntent();
+      }
+      this._chipPresenter.scheduleMeasure();
+    },
   });
   private _asyncGeneration = 0;
   private _lifecycleTimers = new Set<number>();
@@ -994,6 +1070,8 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this.removeAttribute('data-smilodon-arrow-in-flow');
     this._cancelOpenSelectedScroll();
     this._cancelLatestChipScroll();
+    this._cancelChipRemovalScroll();
+    this._chipRemovalScrollUserInteracting = false;
     this._clearChipPresentation();
     this._busyPresentation.cancel();
     this._acknowledged.disconnect();
@@ -1753,6 +1831,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   private _beginMultiScrollDrag(e: PointerEvent): void {
     const scrollHost = this._inputContent;
+    this._noteChipRemovalScrollUserIntent();
     this._multiScrollDrag.active = true;
     this._multiScrollDrag.moved = false;
     this._multiScrollDrag.pointerId = e.pointerId;
@@ -2170,11 +2249,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       ) {
         const primaryDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         if (primaryDelta !== 0) {
+          this._noteChipRemovalScrollUserIntent();
           this._inputContent.scrollLeft += primaryDelta;
         }
         e.preventDefault();
       }
     } });
+
     
     // Input container click - prevent event from reaching document listener
     bindings.push({ target: this._container, type: 'click', listener: (e) => {
@@ -3707,6 +3788,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     }
     this._lastRenderedChipKeys = nextKeys;
     const previousChipScrollLeft = this._inputContent.scrollLeft;
+    // #142: capture the pre-removal geometry and desired offset BEFORE render
+    // mutates chip layout, so a range-reduction correction can animate toward
+    // the nearest valid offset instead of letting the browser clamp abruptly.
+    let removalScroll: RemovalScrollCapture | null = null;
+    if (this._config.selection.mode === 'multi') {
+      removalScroll = this._beginRemovalScrollCorrection(previousChipScrollLeft, nextKeys, previousKeys);
+    }
     // Only a newly added selected key can initiate auto-scroll.
     this._cancelLatestChipScroll();
     const getLabel = this._config.serverSide.getLabelFromItem || ((item) => (item as any)?.label ?? String(item));
@@ -3740,6 +3828,10 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         : previousChipScrollLeft;
       if (newlyAddedKey !== undefined) this._scheduleLatestChipScroll(newlyAddedKey);
     }
+    // #142: kick any active correction after the DOM update. An animated exit
+    // reserves + kicks later from `_beforeChipRemoved`; an instant removal has
+    // already detached during `render()`, so flush it on the next frame.
+    if (removalScroll) this._scheduleRemovalScrollCorrection(removalScroll);
     this._syncClearControlState();
     this._chipPresenter.observeTargets();
     this._chipPresenter.refreshMeasurements();
@@ -3780,6 +3872,349 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._chipPresenter.showIfInputTrigger();
   }
 
+  // ---- #142: horizontal range-reduction scroll correction ----------------
+  //
+  // Removing chips shrinks the chip viewport's scrollable width. If the current
+  // `scrollLeft` exceeds the new maximum, the browser clamps it abruptly in one
+  // frame. The correction runs *at the moment the range shrinks* (when the
+  // exiting chip's DOM node is detached), so it works identically for instant
+  // removals and animated exits:
+  //   1. `_beginRemovalScrollCorrection` predicts the post-removal range from
+  //      pre-removal geometry (before render) and remembers it when a deficit
+  //      will occur;
+  //   2. when the presenter is about to detach an exiting chip, the component
+  //      inserts a temporary noninteractive spacer reserving that chip's width,
+  //      so the range does not shrink in the removal frame;
+  //   3. after the removal, it animates `scrollLeft` from the still-valid offset
+  //      to the future maximum (smooth, or instant for `'auto'` / reduced
+  //      motion), then releases the reservation in the same frame it reaches the
+  //      new offset — so releasing the width never exposes a second jump.
+  //
+  // At most one correction is active per component; a newer intent (manual
+  // scroll, an addition, a later removal, disconnect, config/mode change)
+  // supersedes it and releases all resources.
+
+  /** #142: true when the range-reduction correction applies at all. */
+  private _removalScrollCorrectionEnabled(): boolean {
+    return this.isConnected
+      && this._config.selection.mode === 'multi'
+      && (this._config.multiSelectDisplay?.mode ?? 'wrap') === 'horizontal'
+      && (this._config.multiSelectDisplay?.overflowX ?? 'hidden') !== 'hidden';
+  }
+
+  /** Inline-end offset magnitude of the scroll host (always >= 0). */
+  private _scrollRange(host: HTMLElement): number {
+    return Math.max(0, host.scrollWidth - host.clientWidth);
+  }
+
+  /** Signed inline-start sign: +1 LTR, -1 RTL. */
+  private _inlineSign(): 1 | -1 {
+    return (this._config.direction ?? 'ltr') === 'rtl' ? -1 : 1;
+  }
+
+  /**
+   * #142: capture pre-removal geometry (BEFORE the chip DOM is re-rendered) and
+   * decide whether the range will shrink below the current offset. Stores the
+   * pending capture on the active correction; no DOM is mutated here (the
+   * reservation is inserted at detach time in `_beforeChipRemoved`).
+   */
+  private _beginRemovalScrollCorrection(
+    origin: number,
+    nextKeys: Set<SelectKey>,
+    previousKeys: Set<SelectKey> | null,
+  ): RemovalScrollCapture | null {
+    if (!this._removalScrollCorrectionEnabled() || !previousKeys) return null;
+    let removalCount = 0;
+    const removedWidth = this._measureRemovingChipWidth(nextKeys, previousKeys, (n) => { removalCount = n; });
+    if (removalCount === 0) return null;
+
+    const host = this._inputContent;
+    const preScrollWidth = host.scrollWidth;
+    const clientWidth = host.clientWidth;
+    const postScrollWidth = preScrollWidth - removedWidth;
+    const offsetFromEnd = Math.abs(origin) - Math.max(0, postScrollWidth - clientWidth);
+    const willDeficit = offsetFromEnd > 0.5;
+
+    // A new removal supersedes any previous correction.
+    this._cancelChipRemovalScroll();
+
+    const capture: RemovalScrollCapture = {
+      origin,
+      preScrollWidth,
+      clientWidth,
+      postScrollWidth,
+      willDeficit,
+      preActiveCount: this._getActiveChipBadges().length,
+    };
+    // Stash the prediction so `_beforeChipRemoved` can reserve the right amount
+    // when the exiting node is actually detached (which may be later, for an
+    // animated exit, or synchronously, for an instant removal).
+    this._pendingRemovalCapture = willDeficit ? capture : null;
+    return capture;
+  }
+
+  /** Layout width (not animated transform) of every chip about to exit. */
+  private _measureRemovingChipWidth(
+    nextKeys: Set<SelectKey>,
+    previousKeys: Set<SelectKey>,
+    onCount?: (count: number) => void,
+  ): number {
+    const content = this._inputContent;
+    let width = 0;
+    let count = 0;
+    for (const key of previousKeys) {
+      if (nextKeys.has(key)) continue;
+      count += 1;
+      const badge = this._chipPresenter.getBadge(key);
+      if (badge && badge.isConnected) width += badge.offsetWidth;
+    }
+    onCount?.(count);
+    return width;
+  }
+
+  /**
+   * #142: invoked synchronously by the presenter immediately before detaching an
+   * exiting chip. Insert a temporary spacer reserving the chip's width so the
+   * scroll range does not shrink (and clamp the offset) in the removal frame.
+   * If no correction was predicted, this is a no-op.
+   */
+  private _beforeChipRemoved(badge: HTMLSpanElement): void {
+    if (!this._removalScrollCorrectionEnabled()) return;
+    const pending = this._pendingRemovalCapture;
+    if (!pending || !pending.willDeficit) return;
+
+    // Reserve the chip's width *plus* the flex gap it occupies, so the row's
+    // scrollable width is fully preserved until the animation completes.
+    const width = badge.offsetWidth + this._chipRowGap();
+    if (width <= 0) return;
+
+    let state = this._chipRemovalScroll;
+    if (state === null) {
+      const host = this._inputContent;
+      const reservation = this._createReservation(width);
+      host.insertBefore(reservation, host.querySelector('input'));
+      state = {
+        origin: pending.origin,
+        frame: null,
+        resizeObserver: null,
+        tweenTimer: null,
+        expectedOffset: pending.origin,
+        animating: false,
+        reservation,
+        reservedWidth: width,
+      };
+      this._chipRemovalScroll = state;
+      if (typeof ResizeObserver !== 'undefined') {
+        state.resizeObserver = new ResizeObserver(() => this._flushChipRemovalScroll());
+        state.resizeObserver.observe(host);
+      }
+    } else {
+      // Grow the existing reservation by the newly removed chip's width.
+      state.reservedWidth += width;
+      if (state.reservation) {
+        state.reservation.style.flex = `0 0 ${state.reservedWidth}px`;
+        state.reservation.style.width = `${state.reservedWidth}px`;
+      }
+    }
+    // Detach-time kick: (re)schedule the flush on the next frame. This covers
+    // both the instant path (called synchronously inside render()) and the
+    // animated path (called from the presenter's finishExit).
+    this._kickChipRemovalScroll();
+  }
+
+  /** #142: (re)schedule the deferred correction flush on the next frame. */
+  private _kickChipRemovalScroll(): void {
+    const state = this._chipRemovalScroll;
+    if (state === null) return;
+    if (state.frame !== null) cancelAnimationFrame(state.frame);
+    state.frame = this._requestLifecycleFrame(() => {
+      state.frame = null;
+      this._flushChipRemovalScroll();
+    });
+  }
+
+  /** #142: the flex gap between chips in horizontal mode (px). */
+  private _chipRowGap(): number {
+    try {
+      const cs = getComputedStyle(this._inputContent);
+      const gap = parseFloat(cs.columnGap || cs.gap || '0');
+      return Number.isFinite(gap) ? gap : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private _createReservation(width: number): HTMLElement {
+    const reservation = document.createElement('span');
+    reservation.setAttribute('aria-hidden', 'true');
+    reservation.setAttribute('data-chip-removal-reservation', '');
+    reservation.style.cssText = [
+      `flex: 0 0 ${width}px`,
+      `width: ${width}px`,
+      'pointer-events: none',
+      'visibility: hidden',
+      'align-self: stretch',
+    ].join(';');
+    return reservation;
+  }
+
+  /**
+   * #142: after the chip DOM update, start the correction if one was predicted.
+   * Keeps the still-valid origin, then animates toward the future maximum on
+   * the next frame. Runs once per update even when multiple chips exit.
+   */
+  private _scheduleRemovalScrollCorrection(capture: RemovalScrollCapture): void {
+    // The correction is driven from `_beforeChipRemoved` at detach time; this
+    // hook exists so callers can flush an already-active correction after a DOM
+    // update (e.g. an instant removal that detached during render()).
+    if (!capture.willDeficit) return;
+    if (this._chipRemovalScroll !== null) this._kickChipRemovalScroll();
+  }
+
+  /**
+   * #142: evaluate and execute the correction. The reservation keeps the range
+   * wide; the desired offset is the future maximum (current range minus the
+   * reserved width). Animate origin -> desired (smooth/instant), then release.
+   */
+  private _flushChipRemovalScroll(): void {
+    const state = this._chipRemovalScroll;
+    if (!state) return;
+    // A running tween owns the offset; ignore ResizeObserver/frame re-entrancy.
+    if (state.animating) return;
+    if (!this.isConnected) { this._cancelChipRemovalScroll(); return; }
+    if (this._chipRemovalScrollUserInteracting) { this._cancelChipRemovalScroll(); return; }
+    if (state.reservation === null) { this._finishChipRemovalScroll(state); return; }
+
+    const host = this._inputContent;
+    const sign = this._inlineSign();
+    const currentRange = this._scrollRange(host);
+    const futureRange = Math.max(0, currentRange - state.reservedWidth);
+    const desired = sign * futureRange;
+    const current = host.scrollLeft;
+    // Any native shift already caused by the removal (or a scroll event still in
+    // flight for it) is not user intent; adopt the current offset as expected so
+    // the scroll-intent listener does not mistake it for a manual scroll.
+    state.expectedOffset = current;
+
+    if (Math.abs(current - desired) <= 0.5) {
+      this._finishChipRemovalScroll(state);
+      return;
+    }
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const behavior = reducedMotion || (this._config.multiSelectDisplay?.scrollOnChipRemovalBehavior ?? 'smooth') === 'auto'
+      ? 'auto'
+      : 'smooth';
+    if (behavior === 'auto') {
+      host.scrollLeft = desired;
+      state.expectedOffset = desired;
+      this._finishChipRemovalScroll(state);
+      return;
+    }
+    this._animateChipRemovalScroll(state, current, desired);
+  }
+
+  /**
+   * #142: animate `scrollLeft` from `from` to `to` over ~220ms with an explicit
+   * rAF tween (observable intermediate frames on every engine). The reservation
+   * keeps the range wide throughout, so no intermediate value is clamped.
+   */
+  private _animateChipRemovalScroll(state: ChipRemovalScroll, from: number, to: number): void {
+    const host = this._inputContent;
+    state.animating = true;
+    state.resizeObserver?.disconnect();
+    state.resizeObserver = null;
+    // Wall-clock tween driven by ``setTimeout`` (not chained rAF). Headless
+    // engines without a vsync clock coalesce chained rAF callbacks into one
+    // frame, collapsing the whole tween to a single jump. A timer advances on
+    // the real event loop, so every step emits an observable intermediate
+    // offset in both headed and headless environments. ~12 steps @16ms ~ 200ms.
+    const steps = 12;
+    const stepMs = 16;
+    const duration = steps * stepMs;
+    const startedAt = Date.now();
+    let step = 0;
+    const tick = () => {
+      if (this._chipRemovalScroll !== state || !this.isConnected) return;
+      if (this._chipRemovalScrollUserInteracting) { this._cancelChipRemovalScroll(); return; }
+      const elapsed = Date.now() - startedAt;
+      // Always advance by at least one step so slow timers still terminate.
+      step = Math.max(step + 1, Math.min(steps, Math.round((elapsed / duration) * steps)));
+      const progress = Math.min(1, step / steps);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const value = from + (to - from) * eased;
+      // The reservation keeps the live range wide, so clamp only against that
+      // live range (and never below `to`) — no intermediate value is clamped
+      // until the reservation is released at completion.
+      const liveRange = this._scrollRange(host);
+      const capRange = Math.sign(value) * Math.max(Math.abs(to), liveRange);
+      const clamped = Math.sign(value) * Math.min(Math.abs(value), Math.abs(capRange));
+      host.scrollLeft = clamped;
+      state.expectedOffset = clamped;
+      if (progress < 1) { state.tweenTimer = this._setLifecycleTimeout(tick, stepMs); return; }
+      host.scrollLeft = to;
+      state.expectedOffset = to;
+      this._finishChipRemovalScroll(state);
+    };
+    state.tweenTimer = this._setLifecycleTimeout(tick, stepMs);
+  }
+
+  private _finishChipRemovalScroll(state: ChipRemovalScroll | null): void {
+    if (state === null) return;
+    if (this._chipRemovalScroll !== state) { this._releaseReservation(state); this._releaseChipRemovalScrollResources(state); return; }
+    const host = this._inputContent;
+    const sign = this._inlineSign();
+    this._releaseReservation(state);
+    // Post-release, clamp the offset to the (now final) range so releasing the
+    // reserved width never exposes a native clamp.
+    const newRange = this._scrollRange(host);
+    const desired = sign * Math.min(Math.abs(host.scrollLeft), newRange);
+    if (Math.abs(host.scrollLeft - desired) > 0.5) host.scrollLeft = desired;
+    this._releaseChipRemovalScrollResources(state);
+    this._chipRemovalScroll = null;
+  }
+
+  private _releaseReservation(state: ChipRemovalScroll): void {
+    // Remove even from a detached subtree: on disconnect the host is no longer
+    // `isConnected`, but the temporary node must still be released.
+    if (state.reservation && state.reservation.parentNode) {
+      state.reservation.parentNode.removeChild(state.reservation);
+    }
+    state.reservation = null;
+  }
+
+  private _releaseChipRemovalScrollResources(state: ChipRemovalScroll): void {
+    if (state.frame !== null) { cancelAnimationFrame(state.frame); state.frame = null; }
+    if (state.tweenTimer !== null) {
+      clearTimeout(state.tweenTimer);
+      this._lifecycleTimers.delete(state.tweenTimer);
+      state.tweenTimer = null;
+    }
+    state.resizeObserver?.disconnect();
+    state.resizeObserver = null;
+  }
+
+  /** Supersede/tear down the active correction; releases the reservation. */
+  private _cancelChipRemovalScroll(): void {
+    const state = this._chipRemovalScroll;
+    this._pendingRemovalCapture = null;
+    if (!state) return;
+    this._releaseReservation(state);
+    this._releaseChipRemovalScrollResources(state);
+    this._chipRemovalScroll = null;
+  }
+
+  /**
+   * #142: mark a genuine user scroll gesture. A newer manual intent supersedes
+   * a pending smooth correction so the user's offset is never overwritten.
+   */
+  private _noteChipRemovalScrollUserIntent(): void {
+    if (this._chipRemovalScroll === null) return;
+    this._chipRemovalScrollUserInteracting = true;
+    this._cancelChipRemovalScroll();
+    this._requestLifecycleFrame(() => { this._chipRemovalScrollUserInteracting = false; });
+  }
+
+
   private _cancelLatestChipScroll(): void {
     this._latestChipScrollGeneration += 1;
     if (this._latestChipScrollFrame !== null) {
@@ -3787,6 +4222,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       this._latestChipScrollFrame = null;
     }
   }
+
+  // #142 note: an addition (latest-chip scroll) is a newer scroll intent than a
+  // pending removal correction, so `_scheduleLatestChipScroll` intentionally
+  // supersedes it via `_cancelChipRemovalScroll()` before scrolling to the new
+  // chip.
 
   private _scheduleLatestChipScroll(key: SelectKey): void {
     if (
@@ -3844,6 +4284,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       }
       if (Math.abs(delta) < 0.5) return;
 
+      // #142: an addition scroll is a newer intent than any pending removal
+      // correction; supersede it so the two never fight over `scrollLeft`.
+      this._cancelChipRemovalScroll();
       const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       const behavior = reducedMotion ? 'auto' : (this._config.multiSelectDisplay.scrollToLatestChipBehavior ?? 'smooth');
       if (typeof this._inputContent.scrollBy === 'function') {
