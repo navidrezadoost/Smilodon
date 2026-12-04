@@ -69,7 +69,7 @@ Measured empirically by running the two #144 spec files
 | prior admissible (a6b6317) | 31 |
 | **proposed admissible total** | **38** |
 
-## 4. Proposed manifest extension (for Technical Lead decision)
+## 4. Accepted manifest extension (SM-144-FINAL-ACCEPTANCE-R5)
 
 If the Technical Lead approves folding all present #144 spec identities into the
 historical acceptance manifest (the 31 merged in a6b6317 plus this commit's net +7):
@@ -79,7 +79,10 @@ historical acceptance manifest (the 31 merged in a6b6317 plus this commit's net 
   (sha256 over the sorted union of the 929 frozen identities and the 38
   current #144 spec identities, LF-joined, trailing LF, UTF-8).
 
-This is provided for review only. No manifest edit is made in this commit.
+Applied in the manifest-governance commit on this branch. Verified: 929 existing
+records preserved verbatim, 38 appended, 51 legacy changes and existing contract
+transitions unchanged, digest recomputed and equal to the approved proposal
+(`3b186209…dda3`), expected candidate change count 1018 (51 + 967).
 
 ## 5. Command failures
 
