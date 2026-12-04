@@ -45,6 +45,13 @@ Smilodon targets modern evergreen browsers:
 
 Older browsers may work but are not officially supported.
 
+## Firefox: runtime `prefers-contrast` flip on an already-mounted component
+The high-contrast focus ring (the `@media (prefers-contrast: more)` outline in the built-in stylesheet) renders correctly when the component is **created** while the media state is already `more`. Emulating `prefers-contrast: more` before the element is created produces the expected `3px solid` outline in every engine.
+
+However, in Firefox, changing `prefers-contrast` to `more` **after** an element that already matches `:focus-within` has mounted does not re-invalidate that element's matched style, so the media-block outline rule can stay unapplied until the element is re-created or re-focused in a fresh contrast state. This is a Firefox engine style-invalidation gap observed during the Package B qualification, not a defect proven in Smilodon's own rules. The e2e `border-customization` high-contrast assertions validate the initial-render contract (component mounted under `prefers-contrast: more`); they do **not** establish that dynamic, mid-session contrast switching on a focused component is corrected.
+
+**Recommendation:** Treat the initial-render high-contrast rendering as the certified contract. If a host must reflect an OS contrast change for an already-focused component, re-create or re-mount the component after the preference changes. See `docs/architecture/143-169-package-b-browser-stability.md` (B3).
+
 ## Playwright WebKit on Arch-based Linux
 The Playwright WebKit bundle depends on older system libraries (e.g., ICU 74, libvpx9, libxml2 ABI). These are not available in standard Arch/Manjaro repos.
 

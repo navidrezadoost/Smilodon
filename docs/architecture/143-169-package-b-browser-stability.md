@@ -27,8 +27,50 @@ manifest.
 | `arrow-container-position` (webkit) — RTL horizontal multi `:391` | Old assertion `not.toHaveAttribute('data-open')` encoded the #143 blur-close bug; once fixed, a pointer pick correctly keeps horizontal multi open. | **Test defect** | Assert `data-open="true"` (correct new behavior). |
 | `border-customization` (firefox) — :112 `fieldOutline` | Firefox does not invalidate an element that already matches `:focus-within` when `prefers-contrast` flips **on after mount**; the media-block outline rule stays unapplied. With contrast emulated **before** mount it renders correctly (verified: `3px solid rgb(1,2,3)`). | **Infra limitation** (Firefox engine invalidation) | Emulate contrast before the element is created; validate the HC ring on a freshly-mounted host. Also convert racing border-color reads to `expect.poll` (transition settles deterministically). |
 | `option-hover-geometry` (webkit) — :78 / :104 (`activeIndex` 0→2) | B1 fix makes a single-select close on pick while keeping input focus; a following `input.focus()` is a no-op and no longer re-opens (previously the blur-close/reopen bug left it open so a single ArrowDown advanced to 2). | **Test defect** (encoded the bug) | ArrowDown re-opens on the selected option (index 0); a second ArrowDown advances past the disabled option to index 2 — the correct combobox flow. |
-| `selected-label-tooltip` (firefox :433, webkit :253) | On reconnect, Firefox dispatches a fresh `pointerover` for a re-inserted element still under the cursor; the tooltip re-shows — correct hover behavior, not stale state. Stale state **is** cleared on disconnect (verified: moving the pointer away first leaves it hidden on both engines). | **Test defect** (engine over-specification) | Move the pointer off the trigger before reconnecting; the assertion then isolates stale-state clearing. |
+| `selected-label-tooltip` :433 (firefox `:433`) — disconnect/reconnect only; the webkit `:253` failure is a **separate** horizontal-scroll scenario (see §7) | The prior body hid the tooltip *before* disconnecting, so it never proved that disconnect cleans up an **actively displayed** tooltip. The stale-state cleanup and the observation that a re-inserted element under the cursor legitimately receives a fresh `pointerover` (a new event, not stale state) are two different facts that must not be conflated. | **Test defect** (under-specified + conflated pointer-movement with focus/cleanup) | Rewritten to disconnect **while the tooltip is active**, verify cleanup **while detached** (tooltip node `hidden === true`, ARIA `aria-describedby` released) via retained node references, move the pointer away, then reconnect and confirm no stale presentation and a legitimate hover re-shows it. |
 | `react-adapter` (firefox :754) — 30 s timeout | React certification playground cold-start; test passes in ~2.4 s locally. | **Infra limitation** (CI cold start) | No code change; no logic defect reproduced. |
+
+### 2a. B1 interaction-mode compatibility (R2)
+
+The primary-button `pointerdown` `preventDefault()` guard is scoped to option targets
+under the options container (`event.button === 0 && findOptionElement(event)`). Pointer
+movement and non-option targets fall through, so scrolling/background behavior is
+unchanged. Coverage of the supported interaction modes, verified against existing tests
+plus a temporary touch-emulation diagnostic (deleted after use, no new permanent test):
+
+- **Mouse select/deselect, custom-rendered, disabled policies, keyboard-after-pointer,
+  single-close, multi-remain-open, shift-range, ctrl/meta modifier** —
+  `option-reopen-active-state.spec.ts` (#143 block), `disabled-option-close.spec.ts`,
+  `multi-select.spec.ts`, `w1-r4a-keyboard-intent.spec.ts`. All green with the guard in place.
+- **Touch** (emulated `hasTouch`, Chromium): tap on an option selects and **keeps the popup
+  open** in multi-select; selects and **closes** in single-select; `pointerdown` is
+  `defaultPrevented` **only** for option targets, not the container background. No
+  `touch-action` override exists, so the guard does not suppress pan-scroll gestures.
+  **No regression reproduced; production code unchanged by R2.**
+
+The earlier pointer-leave comment in the B5 scenario conflated ordinary pointer movement
+with focus/cleanup; the rewritten body distinguishes the two (a reconnect `pointerover`
+is a fresh event, not residual state).
+
+### 2b. B3 — initial-render vs. runtime contrast (R2 scope)
+
+The before-mount fixture certifies the **initial high-contrast rendering contract**
+(component mounted under `prefers-contrast: more`). It does **not** establish that a
+dynamic `prefers-contrast` change on an already mounted, focused component updates in
+Firefox (the observed engine invalidation gap). We do **not** claim runtime contrast
+switching was corrected. See `docs/KNOWN-LIMITATIONS.md` → "Firefox: runtime
+`prefers-contrast` flip on an already-mounted component".
+
+### 2c. B5 — active-tooltip disconnect/reconnect result (R2)
+
+Rewritten scenario (`disconnect and reconnect clears stale tooltip state and can show it
+again`, title unchanged) now proves: tooltip active → disconnect **while active** →
+cleanup verified **in the detached component** (`tooltip.hidden === true`,
+`input.aria-describedby === null`, same tooltip node retained by identity) → pointer moved
+away → reconnect shows **no** stale tooltip/ARIA → subsequent legitimate hover re-shows
+it with text and `aria-describedby`. Passes **38/38 × 2** on chromium+firefox
+(full file). The change is a test-strengthening only; the product already cleans up via
+`hide(true)` + `disconnectObservation()` on disconnect.
 
 ## 3. Changed files
 
@@ -36,7 +78,7 @@ manifest.
 - `tests/e2e/scenarios/arrow-container-position.spec.ts` — B2 engine-accurate inset; RTL multi open assertion.
 - `tests/e2e/scenarios/border-customization.spec.ts` — B3 contrast-emulate-before-mount + `expect.poll` settle.
 - `tests/e2e/scenarios/option-hover-geometry.spec.ts` — B4 keyboard reopen-then-move flow.
-- `tests/e2e/scenarios/selected-label-tooltip.spec.ts` — B5 pointer-away before reconnect.
+- `tests/e2e/scenarios/selected-label-tooltip.spec.ts` — B5 disconnect-with-active-tooltip cleanup verification.
 
 ## 4. Verification (local — chromium + firefox; webkit validated in CI)
 
@@ -45,7 +87,11 @@ manifest.
 - B3 border-customization: 8/8 × 2.
 - B4 option-hover-geometry: 4/4.
 - B5 selected-label-tooltip: 38/38 × 2.
-- Combined B1–B5: **112/112 × 3 consecutive runs** (intermittent check).
+- Combined B1–B5: **112/112 × 3 consecutive runs** (intermittent check). This 112 is the
+  sum of the five focused files run together in one worker-pool (option-reopen + arrow +
+  border + option-hover + selected-label); it is not a second, independent test set. The
+  individual file counts above (`56 + 62 + 8 + 4 + 38` at their own engine fan-out) are how
+  the 112 decomposes; no test is double-counted.
 - Core unit (`vitest.config.ts`): 1545 passed, 1 skipped, 0 failed.
 - Data-loading: 48/48. Contracts: 73 passed, 6 skipped, 0 failed.
 - Typecheck: clean (`tsc --noEmit` + core + angular). Lint (changed files): clean.
@@ -70,3 +116,25 @@ parallelism flakiness, not a regression from these changes.
   was ruled out (shorthand renders correctly when emulated before mount), so the
   stylesheet was left unchanged.
 - The react-adapter :754 timeout is inferred infrastructure (not reproducible locally).
+- R2 touch/pointer compatibility was verified with a temporary emulated-touch diagnostic
+  (deleted after use); **no production change** was made to `enhanced-select.ts` in R2 —
+  the R1 B1 guard already covers touch (button 0) and leaves non-option targets and
+  pan-scroll untouched.
+
+## 7. Horizontal-scroll tooltip qualification (R2)
+
+The webkit `selected-label-tooltip.spec.ts` failure near **:253** is the
+`hides a hovered chip tooltip after horizontal scrolling moves its trigger fully out of
+view` scenario — a **distinct** scenario from disconnect/reconnect, and unchanged in
+`d998c34`.
+
+Mechanism confirmed by inspection and execution: the `input-content` `scroll` listener
+(owned by `ConnectionLifecycleCoordinator`, wired to `refreshSelectedLabelTooltipMeasurements`
+→ `ChipPresenter.refreshMeasurements()`) re-evaluates each trigger's visibility via
+`_isSelectedLabelVisibleInViewport()` and calls `hide()` when the active chip scrolls fully
+out of the viewport. Because the test moves `scrollLeft` programmatically **without moving
+the pointer**, the tooltip can only hide through this scroll-driven invalidation — it is
+not a coincidental hover loss.
+
+Result: passes consistently **38/38 × 2** locally (chromium+firefox) as part of the full
+file; **retained unchanged**. WebKit confirmation is part of the hosted qualification.
