@@ -542,6 +542,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     removeBusyBucket: () => { this._optionsContainer.querySelector('.busy-bucket')?.remove(); },
     observeSelectedLabelTooltipTargets: () => this._chipPresenter.observeTargets(),
     refreshSelectedLabelTooltipMeasurements: () => this._chipPresenter.refreshMeasurements(),
+    refreshDetachedSelectedRecords: (relabel) => this._refreshDetachedSelectedRecords(relabel),
     handleSearch: (query) => this._handleSearch(query),
     handleOpen: () => this._handleOpen(),
     handleError: (error) => this._handleError(error),
@@ -1365,6 +1366,37 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._state.selectedIndices = projection.selectedIndices;
     this._state.selectedItems = projection.selectedItems;
   }
+  /**
+   * SM-144 — refresh genuinely detached selected records through the single
+   * `SelectedRecordCache`. A detached record is a selected identity ABSENT from
+   * the current accepted dataset (not merely an unmounted option). `relabel`
+   * returns the refreshed item for a key, or `undefined` to leave it unchanged.
+   * Only keys retained by the cache are touched; the accepted dataset is the
+   * coordinator's authority and is never mutated here.
+   */
+  private _refreshDetachedSelectedRecords(relabel: (key: SelectKey, item: unknown) => unknown): void {
+    let changed = false;
+    for (const key of [...this._selectedRecordCache.keys()]) {
+      const entry = this._getSelectedEntries().find((candidate) => candidate.key === key);
+      const current = entry ?? this._selectedRecordCache.resolve(key, this._itemRegistry);
+      if (!current) continue;
+      const nextItem = relabel(key, current.item);
+      if (nextItem === undefined) continue;
+      const refreshed = buildRetainedRecord(
+        { key, index: current.index, item: nextItem },
+        this._getItemLabel(nextItem),
+        this._getItemValue(nextItem),
+      );
+      this._selectedRecordCache.retain(key, refreshed);
+      changed = true;
+    }
+    if (!changed) return;
+    // Re-render chips/input and refresh tooltip measurements for new labels.
+    this._updateInputDisplay();
+    this._chipPresenter.observeTargets();
+    this._chipPresenter.refreshMeasurements();
+  }
+
 
   private _projectedSelectedKeysSnapshot(): Set<SelectKey> {
     return projectedSelectedKeysSnapshotFn(this._state.selectedIndices, this._itemRegistry);

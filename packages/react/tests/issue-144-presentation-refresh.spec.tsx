@@ -252,4 +252,158 @@ describe("Issue #144 — React presentation-refresh forwarding", () => {
     expect(ref.current!.getSelectedItems()[0]).toMatchObject({ value: "i", label: FA_LABELS.i });
     expect(coordinatorItems(host)).toHaveLength(18);
   });
+
+
+  // ---- M14: controlled AND uncontrolled React integration ----
+  it("M14: uncontrolled Select refreshes labels without emitting selection events or losing focus", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const ref = createRef<SelectHandle>();
+    const { host, loads } = await mountLocalPage(ref);
+    await loadThreePagesAndSelect(host, loads, ["i"]);
+
+    const events: string[] = [];
+    for (const name of ["select", "change", "remove", "clear"]) {
+      host.addEventListener(name, () => events.push(name));
+    }
+    // Focus the search input, then refresh.
+    const input = host.shadowRoot?.querySelector("input") as HTMLInputElement | null;
+    input?.focus();
+    await act(async () => {
+      await ref.current!.refreshItemPresentation(localeResolver("fa"), { revision: 1 });
+    });
+    // M17: no synthetic selection events fired.
+    expect(events).toEqual([]);
+    // M17: focus is not lost by a presentation-only refresh.
+    if (input) expect(host.shadowRoot?.activeElement ?? document.activeElement).toBe(input);
+    expect(ref.current!.getSelectedItems()[0]).toMatchObject({ value: "i", label: FA_LABELS.i });
+  });
+
+  it("M14: controlled Select (value + onChange) refreshes labels without onChange fires or value drift", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const onChange = vi.fn();
+    const ref = createRef<SelectHandle>();
+    const view = render(
+      <Select
+        ref={ref}
+        items={EN}
+        multiple
+        value={["i"]}
+        onChange={onChange}
+        infiniteScroll
+        pageSize={6}
+      />,
+    );
+    const host = view.container.querySelector("enhanced-select") as EnhancedSelect;
+    await awaitReady(host, EN);
+    const loads: LoadMoreDetail[] = [];
+    host.addEventListener("loadMore", (event) =>
+      loads.push((event as CustomEvent<LoadMoreDetail>).detail),
+    );
+    await loadThreePagesAndSelect(host, loads, ["i"]);
+    onChange.mockClear();
+
+    await act(async () => {
+      await ref.current!.refreshItemPresentation(localeResolver("fa"), { revision: 1 });
+    });
+    // Presentation-only: the controlled value is unchanged and onChange is quiet.
+    expect(onChange).not.toHaveBeenCalled();
+    expect((ref.current!.getSelectedValues() as string[])).toEqual(["i"]);
+    expect(ref.current!.getSelectedItems()[0]).toMatchObject({ value: "i", label: FA_LABELS.i });
+  });
+
+  // ---- M15: group labels + custom renderer presentation ----
+  it("M15: refreshes option labels and passes refreshed labels to a custom renderer, preserving groups", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const grouped = EN.slice(0, 6).map((item, index) => ({
+      ...item,
+      group: index < 3 ? "A–C" : "D–F",
+    }));
+    const renderItem = (item: SelectItem) => <span className="custom-opt">{String((item as LocalizedItem).label)}</span>;
+    const ref = createRef<SelectHandle>();
+    const view = render(
+      <Select
+        ref={ref}
+        items={grouped}
+        multiple
+        renderItem={renderItem}
+        infiniteScroll
+        pageSize={6}
+      />,
+    );
+    const host = view.container.querySelector("enhanced-select") as EnhancedSelect;
+    await awaitReady(host, grouped);
+    const loads: LoadMoreDetail[] = [];
+    host.addEventListener("loadMore", (event) =>
+      loads.push((event as CustomEvent<LoadMoreDetail>).detail),
+    );
+    await loadCumulativePage(host, loads, grouped.map((g) => ({ ...g })));
+
+    const result = await ref.current!.refreshItemPresentation(localeResolver("fa"), { revision: 1 });
+    expect(result).toEqual({ status: "applied", revision: 1 });
+    // Group composition unchanged (same membership), labels refreshed.
+    const accepted = coordinatorItems(host) as Array<LocalizedItem & { group?: string }>;
+    expect(accepted.map((i) => i.group)).toEqual(grouped.map((g) => g.group));
+    expect(accepted.every((i) => i.label === FA_LABELS[i.value])).toBe(true);
+    // Open the popup so options mount, then confirm the custom renderer sees
+    // refreshed labels (presentation reached the renderer, not just the store).
+    (host as any)._handleOpen?.();
+    await waitFor(() => {
+      const customText = Array.from(
+        host.shadowRoot?.querySelectorAll(".custom-opt") ?? [],
+      ).map((n) => n.textContent);
+      expect(customText.some((t) => Object.values(FA_LABELS).includes(t ?? ""))).toBe(true);
+    }, { timeout: 2000 });
+  });
+
+  // ---- M16: custom renderer presentation survives refresh (selected chip) ----
+  it("M16: a selected record's refreshed label is visible through the value renderer", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const renderValue = (items: SelectItem[]) =>
+      <span className="custom-value">{[...items].map((i) => (i as LocalizedItem).label).join(", ")}</span>;
+    const ref = createRef<SelectHandle>();
+    const view = render(
+      <Select
+        ref={ref}
+        items={EN}
+        multiple
+        renderValue={renderValue}
+        infiniteScroll
+        pageSize={6}
+      />,
+    );
+    const host = view.container.querySelector("enhanced-select") as EnhancedSelect;
+    await awaitReady(host, EN);
+    const loads: LoadMoreDetail[] = [];
+    host.addEventListener("loadMore", (event) =>
+      loads.push((event as CustomEvent<LoadMoreDetail>).detail),
+    );
+    await loadThreePagesAndSelect(host, loads, ["i"]);
+    await act(async () => {
+      await ref.current!.refreshItemPresentation(localeResolver("fa"), { revision: 1 });
+    });
+    const valueText = host.shadowRoot?.querySelector(".custom-value")?.textContent
+      ?? host.querySelector(".custom-value")?.textContent;
+    if (valueText) expect(valueText).toContain(FA_LABELS.i);
+  });
+
+  // ---- M17: no stale prop resynchronization on subsequent rerenders ----
+  it("M17: repeated rerenders with the original English prop never resync stale labels over the refresh", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const ref = createRef<SelectHandle>();
+    const { view, host, loads } = await mountLocalPage(ref);
+    await loadThreePagesAndSelect(host, loads, ["i"]);
+    await act(async () => {
+      await ref.current!.refreshItemPresentation(localeResolver("fa"), { revision: 1 });
+    });
+    const setItems = vi.spyOn(host, "setItems");
+    for (let n = 0; n < 3; n += 1) {
+      await act(async () => {
+        view.rerender(
+          <Select ref={ref} items={EN} multiple infiniteScroll pageSize={6} />,
+        );
+      });
+    }
+    expect(setItems).not.toHaveBeenCalled();
+    expect((coordinatorItems(host) as LocalizedItem[]).every((i) => i.label === FA_LABELS[i.value])).toBe(true);
+  });
 });

@@ -85,6 +85,18 @@ settles **after** the projection has settled:
 It is **asynchronous by design** — a synchronous "result" cannot truthfully
 report whether the DOM projection committed.
 
+### Validated per record (whole-refresh atomicity)
+
+Staging is **per-identity** and all-or-nothing: the refresh is rejected as
+`invalid` (no mutation) if any resolver result changes a record's **identity**
+(`value`/`key`), produces a **duplicate identity**, strips a required field, or
+if the resolver throws. Crucially, records that are **not** in the accepted set
+(for example a selected item from a page no longer accepted) are **not** dropped:
+detached selected records are re-presented through the **same** resolver against
+their own item, so their labels refresh in place without changing selection
+identity. This is what makes a later-page selection keep a fresh label after a
+locale switch.
+
 ---
 
 ## `replaceDataSet({ items, initialPage, hasMore })`
@@ -99,9 +111,12 @@ await select.replaceDataSet({ items: freshPage, initialPage: 1, hasMore: true })
 - `initialPage` is **explicit and required**. It is never inferred from
   `items.length`.
 - Advances the query generation, so any in-flight request/projection completes as
-  `stale`.
+  `stale` and its cancellation action is dispatched.
 - Retains selection **by identity**.
-- Local-page mode only; `remote` search mode returns `unsupported`.
+- Local-page mode only; `remote`/`hybrid` search modes and non-`page` pagination
+  return `unsupported`.
+- Rejected as `invalid` (no mutation) on missing/`< 1` `initialPage`, malformed
+  items, or duplicate identities.
 
 ### Result
 

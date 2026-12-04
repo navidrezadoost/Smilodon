@@ -113,6 +113,14 @@ export interface AcknowledgedRequestDeps {
   removeBusyBucket: () => void;
   observeSelectedLabelTooltipTargets: () => void;
   refreshSelectedLabelTooltipMeasurements: () => void;
+  /**
+   * Refresh genuinely detached selected records (selected identities absent
+   * from the current accepted dataset) through the component's single
+   * `SelectedRecordCache`. Called after a successful presentation-refresh
+   * commit so retained detached labels track the new locale. `relabel` may
+   * return a replacement item, or `undefined` to leave a record unchanged.
+   */
+  refreshDetachedSelectedRecords: (relabel: (key: SelectKey, item: unknown) => unknown) => void;
   handleSearch: (query: string) => void;
   handleOpen: () => void;
   handleError: (error: Error) => void;
@@ -402,64 +410,177 @@ export class AcknowledgedRequestController {
       // stale bridge overwrite a more recent localization.
       return { status: 'stale' };
     }
+    // A projection for a prior generation/revision is settling. Refuse rather
+    // than race it; the caller retries with the same (still-newer) revision
+    // once the in-flight projection clears. This guarantees a newer revision
+    // can never be silently committed on top of stale staged data.
     if (this.projector.inFlight) {
-      // A completion/pagination projection is settling; a presentation refresh
-      // must not race it. The caller can retry with the same (still-newer)
-      // revision once the in-flight projection clears.
       return { status: 'stale' };
     }
 
-    // Stage records first: run the resolver over a snapshot copy and validate
-    // before any authoritative mutation. A resolver error aborts with no commit.
-    const sourceSnapshot = coordinator.getSnapshot();
+    const adapter = this.deps.itemAdapter();
+    // Canonical identity of a record. Uses the same key derivation as the
+    // registry so staging is validated against the identities that will be
+    // committed. `getKey` is positional, so we need the record's index in its
+    // own snapshot; we look it up by identity from the snapshot we are staging.
+    const identityOf = (item: unknown): SelectKey => {
+      const key = adapter.getKey(item as never, -1);
+      if (key === undefined || key === null || key === '') {
+        throw new Error('item has no derivable canonical identity');
+      }
+      return key;
+    };
+
+    // Per-item resolver outcomes keyed by canonical identity so the remap
+    // callback (which the coordinator invokes per record) does not re-run the
+    // resolver — preventing reentrancy from committing stale staged data.
+    const resolutions = new Map<SelectKey, { item: unknown } | { unchanged: true }>();
     const stagedErrors: string[] = [];
-    const staged = sourceSnapshot.items.map((item, index) => {
-      const key = this.deps.itemAdapter().getKey(item, index);
+
+    const resolveIdentity = (item: unknown, index: number): void => {
+      const key = adapter.getKey(item as never, index);
+      if (resolutions.has(key)) return;
       const record: ItemPresentationRecord = {
         key,
-        value: this.deps.itemAdapter().getValue(item, index),
+        value: adapter.getValue(item as never, index),
         item,
-        label: this.deps.itemAdapter().getLabel(item, index),
-        disabled: this.deps.itemAdapter().isDisabled?.(item, index) === true,
-        groupKey: this.deps.itemAdapter().getGroupKey?.(item, index) ?? null,
+        label: adapter.getLabel(item as never, index),
+        disabled: adapter.isDisabled?.(item as never, index) === true,
+        groupKey: adapter.getGroupKey?.(item as never, index) ?? null,
       };
       let outcome: ReturnType<ItemPresentationResolver>;
       try {
         outcome = resolve(record);
       } catch (error) {
         stagedErrors.push(`resolver threw for key ${String(key)}: ${error instanceof Error ? error.message : String(error)}`);
-        return item;
+        return;
       }
       if (outcome && typeof outcome === 'object') {
         if ('error' in outcome && typeof outcome.error === 'string') {
           stagedErrors.push(outcome.error || `resolver reported an error for key ${String(key)}`);
-          return item;
+          return;
         }
-        if ('item' in outcome) return outcome.item;
-        if ('unchanged' in outcome && outcome.unchanged === true) return item;
+        if ('item' in outcome) {
+          resolutions.set(key, { item: outcome.item });
+          return;
+        }
+        if ('unchanged' in outcome && outcome.unchanged === true) {
+          resolutions.set(key, { unchanged: true });
+          return;
+        }
       }
       stagedErrors.push(`resolver returned an unrecognized result for key ${String(key)}`);
-      return item;
-    });
+    };
+
+    // Stage the resolvers against the CURRENT accepted items (their own
+    // identities) before any authoritative mutation.
+    const before = coordinator.getSnapshot();
+    before.items.forEach((item, index) => resolveIdentity(item, index));
     if (stagedErrors.length > 0) {
       return { status: 'invalid', errors: Object.freeze(stagedErrors) };
     }
 
-    // Apply the staged presentation to the coordinator's current accepted items.
-    // We only rely on the staged length matching the accepted length; if a
-    // completion landed between snapshot and commit (length drift), skip.
-    const committed = coordinator.refreshAcceptedItems((items) =>
-      items.length === staged.length ? staged : undefined,
-    );
+    // Stage the (possibly transformed) replacement for a record: run the
+    // resolver result against the record's canonical identity and validate that
+    // the replacement preserves identity, value-membership, order and disabled
+    // semantics. Both the accepted items AND the retained browse snapshot are
+    // re-mapped through this same function against their OWN identities, so no
+    // snapshot's staged records can leak into another on equal-length grounds.
+    const stageReplacement = (item: unknown, index: number): unknown => {
+      const key = adapter.getKey(item as never, index);
+      const outcome = resolutions.get(key);
+      if (!outcome || 'unchanged' in outcome) return undefined;
+      // Validate the replacement record before returning it to the coordinator.
+      const replacement = outcome.item;
+      const replacementIndex = index;
+      const nextKey = adapter.getKey(replacement as never, replacementIndex);
+      if (nextKey !== key) {
+        throw new Error(`replacement changed identity for key ${String(key)}`);
+      }
+      const nextValue = adapter.getValue(replacement as never, replacementIndex);
+      const currentValue = adapter.getValue(item as never, index);
+      if (!Object.is(nextValue, currentValue)) {
+        throw new Error(`replacement changed value membership for key ${String(key)}`);
+      }
+      const currentDisabled = adapter.isDisabled?.(item as never, index) === true;
+      const nextDisabled = adapter.isDisabled?.(replacement as never, replacementIndex) === true;
+      if (nextDisabled !== currentDisabled) {
+        throw new Error(`replacement changed disabled-selection semantics for key ${String(key)}`);
+      }
+      // Group membership must not change (a relabel may not move or merge groups).
+      const currentGroup = adapter.getGroupKey?.(item as never, index) ?? null;
+      const nextGroup = adapter.getGroupKey?.(replacement as never, replacementIndex) ?? null;
+      if (currentGroup !== nextGroup) {
+        throw new Error(`replacement changed group membership for key ${String(key)}`);
+      }
+      return replacement;
+    };
+
+    let committed: boolean;
+    try {
+      committed = coordinator.refreshAcceptedItems(stageReplacement, identityOf);
+    } catch (error) {
+      // A staging validation threw (malformed/incompatible replacement). The
+      // coordinator rejects on identity drift without throwing, but a bad
+      // adapter result can surface here; report as invalid with no mutation.
+      return {
+        status: 'invalid',
+        errors: Object.freeze([error instanceof Error ? error.message : String(error)]),
+      };
+    }
     if (!committed) {
-      // Length drifted between snapshot and commit (e.g. a completion landed).
-      // No authoritative mutation happened; treat as stale so the caller can
-      // re-run against the new dataset with a fresh revision.
-      return { status: 'stale' };
+      // Identity changed, duplicate identities appeared, or a snapshot could not
+      // be staged coherently. No authoritative mutation happened.
+      return { status: 'invalid', errors: Object.freeze(['presentation refresh could not be staged coherently']) };
     }
     // Record the applied revision only after a successful authoritative commit
     // so a failed/rolled-back attempt never advances the monotonic guard.
     this.lastAppliedRevision = revision;
+
+    // Refresh genuinely detached selected records through the single
+    // SelectedRecordCache. A detached record is a selected identity absent from
+    // the current accepted dataset (not merely an unmounted option); its label
+    // must still track the new locale. Detached records are resolved through the
+    // SAME consumer resolver (against their own item), because they are not part
+    // of the accepted set that was staged above.
+    const acceptedKeys = new Set<SelectKey>(before.items.map((item, index) => adapter.getKey(item as never, index)));
+    try {
+      this.deps.refreshDetachedSelectedRecords((key, item) => {
+        if (acceptedKeys.has(key)) return undefined;
+        const record: ItemPresentationRecord = {
+          key,
+          value: adapter.getValue(item as never, -1),
+          item,
+          label: adapter.getLabel(item as never, -1),
+          disabled: adapter.isDisabled?.(item as never, -1) === true,
+          groupKey: adapter.getGroupKey?.(item as never, -1) ?? null,
+        };
+        let outcome: ReturnType<ItemPresentationResolver>;
+        try {
+          outcome = resolve(record);
+        } catch {
+          return undefined;
+        }
+        if (outcome && typeof outcome === 'object') {
+          if ('item' in outcome) {
+            // Validate identity/value/disabled/group preservation for the
+            // detached record exactly as for accepted records.
+            const nextKey = adapter.getKey(outcome.item as never, -1);
+            if (nextKey !== key) return undefined;
+            if (!Object.is(adapter.getValue(outcome.item as never, -1), record.value)) return undefined;
+            if ((adapter.isDisabled?.(outcome.item as never, -1) === true) !== record.disabled) return undefined;
+            if ((adapter.getGroupKey?.(outcome.item as never, -1) ?? null) !== record.groupKey) return undefined;
+            return outcome.item;
+          }
+          return undefined;
+        }
+        return undefined;
+      });
+    } catch (error) {
+      // Detached refresh is best-effort presentation; a failure here must not
+      // roll back the already-committed accepted dataset.
+      this.deps.handleError(error as Error);
+    }
 
     return this.settleRefreshProjection(revision);
   }
@@ -502,7 +623,8 @@ export class AcknowledgedRequestController {
     if (!coordinator || !this.ready) {
       return { status: 'unsupported', reason: 'acknowledged data loading is not active' };
     }
-    if (this.deps.dataLoadingConfig().searchMode !== 'local') {
+    const dl = this.deps.dataLoadingConfig();
+    if (dl.searchMode !== 'local' || dl.paginationMode !== 'page') {
       // Remote/hybrid/cursor replacement is not authorized in this increment.
       return { status: 'unsupported', reason: 'replaceDataSet supports acknowledged local-page pagination only' };
     }
@@ -510,14 +632,31 @@ export class AcknowledgedRequestController {
       return { status: 'stale' };
     }
 
-    const result = coordinator.replaceAcceptedDataSet({
-      items: dataset?.items ?? [],
-      initialPage: dataset?.initialPage,
-      hasMore: dataset?.hasMore,
-    });
+    const adapter = this.deps.itemAdapter();
+    const identify = (item: unknown): SelectKey => {
+      const key = adapter.getKey(item as never, -1);
+      if (key === undefined || key === null || key === '') {
+        throw new Error('item has no derivable canonical identity');
+      }
+      return key;
+    };
+
+    const result = coordinator.replaceAcceptedDataSet(
+      {
+        items: dataset?.items ?? [],
+        initialPage: dataset?.initialPage,
+        hasMore: dataset?.hasMore,
+      },
+      identify,
+    );
     if (!result.ok) {
+      // Invalid or unsupported input performs NO authoritative mutation.
       return { status: 'invalid', errors: result.errors };
     }
+
+    // Emit the established cancellation notification for any request that was
+    // in flight across the replacement epoch.
+    if (result.actions.length > 0) this.dispatchAcknowledgedActions(result.actions);
 
     try {
       await this.projector.project(coordinator.getSnapshot(), null, false);

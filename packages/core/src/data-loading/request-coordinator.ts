@@ -12,6 +12,13 @@ export type DataRequestProtocol = 'legacy' | 'acknowledged';
 export type DataSearchMode = 'local' | 'remote' | 'hybrid';
 export type DataPaginationMode = 'page' | 'cursor';
 
+/**
+ * Canonical record identity used to stage presentation refreshes and dataset
+ * replacements. Structurally identical to the engine `SelectKey`; kept local
+ * because this module must remain DOM-/engine-free.
+ */
+export type SelectIdentity = string | number;
+
 const DEFAULT_MAX_CURSOR_PAGES = 256;
 const HARD_MAX_CURSOR_PAGES = 4_096;
 const DEFAULT_MAX_CURSOR_TOKEN_BYTES = 1_024;
@@ -919,21 +926,81 @@ export class DataRequestCoordinator {
    * sole authority over accepted items, so a presentation refresh (e.g. a
    * locale switch) must flow through here — never a bare registry rebuild.
    *
-   * `mapItems` returns one replacement per accepted item, or `undefined` for
-   * "leave this slot unchanged". It receives a readonly view; this method
-   * validates that the returned length matches before committing, so a partial
-   * mapping can never leave authoritative data inconsistent.
+   * Identity safety does NOT rely on equal array length. Both the accepted
+   * items and the retained browse snapshot are re-mapped through `remap` with
+   * their *own* identities, and every individually re-mapped record is staged
+   * against its canonical identity via `identify` before commitment:
+   *
+   *  - `remap(item, index)` returns a replacement item for that record, or
+   *    `undefined` to leave the record unchanged.
+   *  - `identify(item)` derives the canonical identity of a record; it MUST be
+   *    total (throw on an unidentifiable record) so ambiguous identities are
+   *    rejected rather than silently coalesced.
+   *
+   * The refresh is rejected (returns `false`, no mutation) if any record's
+   * identity changes, if duplicate identities appear, or if `identify`/`remap`
+   * throw. Because the browse snapshot is re-mapped from its own records, a
+   * filtered snapshot's staged values can never be substituted into another
+   * snapshot on the basis of equal length.
    */
-  refreshAcceptedItems(mapItems: (items: readonly unknown[]) => readonly unknown[] | undefined): boolean {
-    const mapped = mapItems(this.items);
-    if (!mapped || mapped.length !== this.items.length) return false;
-    const next = asFrozenItems(mapped);
-    // The browse snapshot (unfiltered history) must also be refreshed so that
-    // clearing an active search restores the SAME freshly-presented records.
+  refreshAcceptedItems(
+    remap: (item: unknown, index: number) => unknown,
+    identify: (item: unknown) => SelectIdentity,
+  ): boolean {
+    if (typeof remap !== 'function' || typeof identify !== 'function') return false;
+
+    const stageItems = (
+      source: readonly unknown[],
+    ): { ok: true; items: readonly unknown[] } | { ok: false } => {
+      const staged: unknown[] = [];
+      const seen = new Set<SelectIdentity>();
+      for (let index = 0; index < source.length; index += 1) {
+        const current = source[index];
+        let identity: SelectIdentity;
+        try {
+          identity = identify(current);
+        } catch {
+          return { ok: false };
+        }
+        if (identity === undefined || identity === null) return { ok: false };
+        if (seen.has(identity)) return { ok: false };
+        seen.add(identity);
+
+        let replacement: unknown;
+        try {
+          replacement = remap(current, index);
+        } catch {
+          return { ok: false };
+        }
+        const next = replacement === undefined ? current : replacement;
+        let nextIdentity: SelectIdentity;
+        try {
+          nextIdentity = identify(next);
+        } catch {
+          return { ok: false };
+        }
+        // Identity must be preserved exactly: a presentation refresh may relabel
+        // a record but must never change which identity occupies this slot.
+        if (nextIdentity !== identity) return { ok: false };
+        staged.push(next);
+      }
+      return { ok: true, items: asFrozenItems(staged) };
+    };
+
+    const accepted = stageItems(this.items);
+    if (!accepted.ok) return false;
+
+    // Re-map the browse snapshot's OWN identities (no cross-snapshot reuse),
+    // validating it independently before any authoritative mutation.
+    let nextBrowse: CoordinatorDataState | null = this.browseState;
     if (this.browseState) {
-      this.browseState = { ...this.browseState, items: this.presentationRemap(this.browseState.items, mapItems) };
+      const browse = stageItems(this.browseState.items);
+      if (!browse.ok) return false;
+      nextBrowse = { ...this.browseState, items: browse.items };
     }
-    this.items = next;
+
+    this.items = accepted.items;
+    if (nextBrowse) this.browseState = nextBrowse;
     return true;
   }
 
@@ -945,40 +1012,100 @@ export class DataRequestCoordinator {
    * and retry/error/limit state is cleared. Selection, query text and the
    * browse snapshot are untouched — the component decides selection retention.
    *
-   * Callers must supply an explicit page seed; the coordinator never infers it
-   * from the record count. Returns `false` (with no mutation) on invalid input.
+   * Approved runtime contract (enforced here, not only in the type surface):
+   *  - `items`, `initialPage` and `hasMore` are ALL required. `initialPage` is
+   *    never inferred from array length or from config.
+   *  - The dataset is only supported for acknowledged local-page mode. Remote,
+   *    hybrid and cursor setups are rejected before any mutation.
+   *  - The supplied identities (via `identify`) must be non-empty and unique;
+   *    a malformed or duplicate identity rejects the whole replacement.
+   *  - `initialPage` must be a positive safe integer that leaves room for the
+   *    next eligible page (supported page bounds), otherwise it is rejected.
+   *
+   * On success the returned `actions` contain the host cancellation envelope
+   * for any invalidated in-flight request so callers emit the established
+   * cancellation notification. On failure nothing is mutated and `actions` is
+   * empty.
    */
-  replaceAcceptedDataSet(replacement: {
-    items: readonly unknown[];
-    initialPage?: number;
-    hasMore: boolean;
-  }): { ok: true } | { ok: false; errors: readonly string[] } {
+  replaceAcceptedDataSet(
+    replacement: {
+      items: readonly unknown[];
+      initialPage?: number;
+      hasMore: boolean;
+    },
+    identify?: (item: unknown) => SelectIdentity,
+  ): { ok: true; actions: readonly DataCoordinatorAction[] } | { ok: false; errors: readonly string[] } {
     const errors: string[] = [];
     if (!replacement || typeof replacement !== 'object' || !Array.isArray(replacement.items)) {
       errors.push('items must be an array');
     }
     if (typeof replacement?.hasMore !== 'boolean') errors.push('hasMore must be a boolean');
-    if (replacement?.initialPage !== undefined && !isPositiveSafeInteger(replacement.initialPage)) {
-      errors.push('initialPage must be a positive safe integer when supplied');
+    // initialPage is required: never defaulted/inferred.
+    if (!isPositiveSafeInteger(replacement?.initialPage)) {
+      errors.push('initialPage must be a positive safe integer');
+    }
+    // Unsupported modes are rejected before any mutation.
+    if (this.config.protocol !== 'acknowledged') {
+      errors.push('replaceDataSet requires the acknowledged protocol');
+    }
+    if (this.isRemoteMode()) {
+      errors.push('replaceDataSet does not support remote or hybrid search modes');
+    }
+    if (this.config.paginationMode !== 'page') {
+      errors.push('replaceDataSet does not support cursor pagination');
+    }
+    // Supported page bounds: initialPage must leave room for the next page.
+    if (
+      isPositiveSafeInteger(replacement?.initialPage) &&
+      replacement.initialPage >= Number.MAX_SAFE_INTEGER
+    ) {
+      errors.push('initialPage must leave room for the next acknowledged page number');
     }
     if (errors.length > 0) return { ok: false, errors: Object.freeze(errors) };
 
-    const page = replacement.initialPage ?? this.config.initialPage;
+    // Validate identities (duplicates/malformed rejected) before commitment.
+    if (typeof identify === 'function') {
+      const seen = new Set<SelectIdentity>();
+      for (const item of replacement.items) {
+        let identity: SelectIdentity;
+        try {
+          identity = identify(item);
+        } catch {
+          errors.push('every item must have a derivable identity');
+          break;
+        }
+        if (identity === undefined || identity === null) {
+          errors.push('every item must have a non-empty identity');
+          break;
+        }
+        if (seen.has(identity)) {
+          errors.push(`duplicate item identity: ${String(identity)}`);
+          break;
+        }
+        seen.add(identity);
+      }
+      if (errors.length > 0) return { ok: false, errors: Object.freeze(errors) };
+    }
+
+    const page = replacement.initialPage as number;
     const items = asFrozenItems(replacement.items);
 
-    // Invalidate any in-flight request for the prior epoch (encoded in the
-    // generation bump below; no host cancellation envelope is fabricated).
-    this.active = null;
+    // Invalidate any in-flight request for the prior epoch by minting the
+    // established cancellation envelope (the caller emits it), then advance the
+    // generation so late completions for the prior epoch are stale.
+    const actions: DataCoordinatorAction[] = [];
+    const cancellation = this.invalidateActive('query-changed');
+    if (cancellation) actions.push(cancellation);
     this.queryGeneration += 1;
+
     this.items = items;
     this.hasMore = replacement.hasMore;
     this.status = replacement.hasMore ? 'idle' : 'exhausted';
-    this.lastCommittedPage = this.config.paginationMode === 'page'
-      ? (items.length > 0 ? page : undefined)
-      : undefined;
-    this.nextEligiblePosition = this.config.paginationMode === 'cursor'
-      ? Object.freeze({ mode: 'cursor' as const, ordinal: 1 })
-      : Object.freeze({ mode: 'page' as const, page: items.length > 0 ? page + 1 : page });
+    this.lastCommittedPage = items.length > 0 ? page : undefined;
+    this.nextEligiblePosition = Object.freeze({
+      mode: 'page' as const,
+      page: items.length > 0 ? page + 1 : page,
+    });
     this.committedCursors.clear();
     this.generationHasAcceptedResult = items.length > 0;
     this.retryAvailable = false;
@@ -987,16 +1114,9 @@ export class DataRequestCoordinator {
     this.error = null;
     this.resourceLimit = null;
     this.sentinelBlocked = false;
-    return { ok: true };
-  }
-
-  /** Apply a presentation remap to an arbitrary item list, tolerating length drift. */
-  private presentationRemap(
-    items: readonly unknown[],
-    mapItems: (items: readonly unknown[]) => readonly unknown[] | undefined,
-  ): readonly unknown[] {
-    const mapped = mapItems(items);
-    return mapped && mapped.length === items.length ? asFrozenItems(mapped) : items;
+    // A wholesale replacement starts a fresh query epoch with no browse history.
+    this.browseState = null;
+    return { ok: true, actions: immutableActions(actions) };
   }
 
   private isRemoteMode(): boolean {

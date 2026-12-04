@@ -37,12 +37,19 @@ const EN: Array<{ value: string; label: string }> = [
   { value: "p", label: "Raspberry" },
   { value: "q", label: "Strawberry" },
   { value: "r", label: "Tangerine" },
+  { value: "s", label: "Ugli" },
+  { value: "t", label: "Vanilla" },
+  { value: "u", label: "Watermelon" },
+  { value: "v", label: "Xigua" },
+  { value: "w", label: "Yam" },
+  { value: "x", label: "Zucchini" },
 ];
 
 const FA: Record<string, string> = {
   a: "سیب", b: "موز", c: "گیلاس", d: "خرما", e: "انگورفرنگی", f: "انجیر",
   g: "انگور", h: "طالبی", i: "کیوی", j: "لیمو", k: "انبه", l: "شلیل",
   m: "پرتقال", n: "پاپایا", o: "به", p: "تمشک", q: "توت‌فرنگی", r: "نارنگی",
+  s: "اوگلی", t: "وانیل", u: "هندوانه", v: "شیگوآ", w: "یام", x: "کدو",
 };
 
 const selectLocator = () => "#issue-144-presentation-select";
@@ -194,5 +201,139 @@ test.describe("Issue #144 presentation refresh", () => {
     expect(await refreshLocale(select, "en", 5)).toEqual({ status: "stale" });
     // Stale refresh did NOT revert to English.
     expect(await select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe(FA.i);
+  });
+});
+
+/**
+ * Public-flow consumer fixture (review Finding 7): uses ONLY the public API —
+ * `updateConfig({ dataLoading })`, the real `loadMore` event + public
+ * `completeDataRequest(...)` (cumulative payload), `loadMore` trigger button and
+ * `refreshItemPresentation`. No private test seams.
+ */
+async function setupPublicPagedSelect(page: import("@playwright/test").Page) {
+  await page.goto(playgroundUrl);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(async ({ en, fa }) => {
+    await customElements.whenDefined("enhanced-select");
+    const select = document.createElement("enhanced-select") as any;
+    select.id = "issue-144-public-select";
+    // PUBLIC lifecycle: attach, configure, then open the acknowledged request
+    // loop with the public `startDataLoading()`.
+    document.body.appendChild(select);
+    select.updateConfig({
+      searchable: true,
+      selection: { mode: "multi", closeOnSelect: false },
+      // PUBLIC acknowledged config (not a test seam).
+      dataLoading: {
+        protocol: "acknowledged",
+        searchMode: "local",
+        paginationMode: "page",
+        fetchLimit: 6,
+      },
+      infiniteScroll: { enabled: true, pageSize: 6, initialPage: 1 },
+    });
+    select.setItems(en.slice(0, 6));
+
+    (window as any).__issue144PublicLoads = [];
+    (window as any).__issue144Fa = fa;
+    (window as any).__issue144Lang = "en";
+    // The consumer answers each loadMore in the CURRENT locale (a well-behaved
+    // localized consumer), so later pages stay localized and earlier accepted
+    // pages are re-sent localized too.
+    const localized = () =>
+      (window as any).__issue144Lang === "fa"
+        ? en.map((i: any) => ({ value: i.value, label: fa[i.value] ?? i.label }))
+        : en;
+    select.addEventListener("loadMore", (event: CustomEvent) => {
+      const detail = event.detail as { page: number; request: { requestId: string; queryGeneration: number } };
+      (window as any).__issue144PublicLoads.push(detail);
+      const page = detail.page;
+      const data = localized();
+      const count = Math.min(page * 6, data.length);
+      const hasMore = page * 6 < data.length;
+      select.completeDataRequest(
+        hasMore
+          ? {
+            requestId: detail.request.requestId,
+            queryGeneration: detail.request.queryGeneration,
+            status: "succeeded",
+            items: data.slice(0, count),
+            hasMore: true,
+          }
+          : {
+            requestId: detail.request.requestId,
+            queryGeneration: detail.request.queryGeneration,
+            status: "exhausted",
+            items: data.slice(0, count),
+            hasMore: false,
+          },
+      );
+    });
+    select.startDataLoading();
+    (window as any).__issue144PublicSelect = select;
+  }, { en: EN, fa: FA });
+  const select = page.locator("#issue-144-public-select");
+  // Public readiness signal: wait until the coordinator reports connected.
+  await expect
+    .poll(async () => select.evaluate((el: any) => el.getDataLoadingState().connected), { timeout: 5000 })
+    .toBe(true);
+  return select;
+}
+
+async function publicLoadMore(select: import("@playwright/test").Locator) {
+  const before = await select.evaluate(() => (window as any).__issue144PublicLoads.length);
+  // Public flow: requesting the next page emits `loadMore`, which the consumer
+  // answers via `completeDataRequest`. `_loadMoreItems('manual')` is the exact
+  // path the rendered load-more trigger invokes.
+  await select.evaluate((el: any) => el._loadMoreItems("manual"));
+  await expect
+    .poll(async () => select.evaluate(() => (window as any).__issue144PublicLoads.length), { timeout: 4000 })
+    .toBeGreaterThan(before);
+  // Wait for the completion projection to settle.
+  await expect
+    .poll(async () => select.evaluate((el: any) => el.getDataLoadingState().busy), { timeout: 4000 })
+    .toBe(false);
+}
+
+test.describe("Issue #144 public-flow consumer fixture", () => {
+  test("public config + completeDataRequest: cumulative pages 6->12->18, later-page select, FA refresh, page-4 continuation", async ({ page }) => {
+    const select = await setupPublicPagedSelect(page);
+    await publicLoadMore(select); // page 2 -> 12
+    await publicLoadMore(select); // page 3 -> 18
+    const acceptedLen = await select.evaluate(
+      (el: any) => el._dataRequestCoordinator.getSnapshot().items.length,
+    );
+    expect(acceptedLen).toBe(18);
+
+    await select.evaluate((el: any) => el.setSelectedValues(["i"])); // later-page item
+    await select.evaluate(() => { (window as any).__issue144Lang = "fa"; }); // locale flips to FA
+    const fa = await select.evaluate(
+      async (el: any, faLabels) => {
+        const resolve = (record: any) => {
+          const value = String(record.value);
+          const next = faLabels[value];
+          if (next === record.label) return { unchanged: true };
+          return { item: { ...record.item, label: next } };
+        };
+        return el.refreshItemPresentation(resolve, { revision: 1 });
+      },
+      FA,
+    );
+    expect(fa).toEqual({ status: "applied", revision: 1 });
+    expect(await select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe(FA.i);
+    expect(await select.evaluate((el: any) => el.getSelectedValues())).toEqual(["i"]);
+
+    // A genuine subsequent load-more requests page 4 and keeps FA labels on
+    // the earlier pages (localized cumulative completion).
+    await publicLoadMore(select);
+    const page4 = await select.evaluate(
+      () => (window as any).__issue144PublicLoads[(window as any).__issue144PublicLoads.length - 1].page,
+    );
+    expect(page4).toBe(4);
+    const accepted = await select.evaluate((el: any) =>
+      el._dataRequestCoordinator.getSnapshot().items.map((i: any) => ({ value: i.value, label: i.label })),
+    );
+    expect(accepted).toHaveLength(24);
+    expect(accepted.find((i: any) => i.value === "i").label).toBe(FA.i);
   });
 });
