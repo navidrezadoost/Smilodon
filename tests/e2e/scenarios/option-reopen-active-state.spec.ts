@@ -202,7 +202,12 @@ test.describe('Pointer reopening does not synthesize active state', () => {
     const state = await activeState(select);
     expect(state.selected).toEqual(['beta']);
     expect(state.activeKey).toBe('beta');
-    expect(state.ariaActiveDescendant).not.toBeNull();
+    // Active-descendant projection is asserted (not removed); WebKit may publish
+    // the aria-activedescendant attribute a tick after the engine active key, so
+    // poll for settlement rather than a single synchronous read. The contract --
+    // that a keyboard-open restores a non-null aria-activedescendant for the
+    // selected active option -- is unchanged.
+    await expect.poll(async () => (await activeState(select)).ariaActiveDescendant).not.toBeNull();
     await page.keyboard.press('Enter');
     await expect(select).not.toHaveAttribute('data-open');
   });
@@ -417,12 +422,20 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     expect(result.hasSmActive).toBe(false);
     expect(result.selected).toEqual(['alpha']);
     expect(result.hasConsumerClass).toBe(true);
-    // selected (green-dominant) color proves selection retained; active (red) not applied.
-    const rgb = result.color.match(/rgb\((\d+), (\d+), (\d+)\)/);
-    expect(rgb).not.toBeNull();
-    const [r, g, b] = rgb!.slice(1, 4).map(Number);
-    expect(g).toBeGreaterThan(r + 40);
-    expect(g).toBeGreaterThan(b + 40);
+    // selected (green-dominant) color proves selection retained; active (red) not
+    // applied. The color is read through expect.poll so any in-flight color
+    // transition (the class is already correct -- hasCustomActive/hasSmActive are
+    // false above) is allowed to settle. Thresholds and the assertion are unchanged.
+    await expect.poll(async () => {
+      const color = await select.evaluate((element: any) => {
+        const alpha = element.shadowRoot.querySelector('[data-value="alpha"]') as HTMLElement;
+        return getComputedStyle(alpha).color;
+      });
+      const rgb = color.match(/rgb\((\d+), (\d+), (\d+)\)/);
+      if (!rgb) return false;
+      const [r, g, b] = rgb.slice(1, 4).map(Number);
+      return g > r + 40 && g > b + 40;
+    }).toBe(true);
   });
 
   test('built-in computed styling distinguishes selected from active after pointer select', async ({ page }) => {
