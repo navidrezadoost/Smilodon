@@ -289,11 +289,37 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     for (const m of modifiers) await page.keyboard.up(m === 'Meta' ? 'Meta' : m);
   }
 
+  // Move the pointer off every option without dismissing an open popup.
+  // Moving to a far coordinate (e.g. page corner) blurs the input on WebKit and
+  // triggers the Core blur-close, which collapses the multi-select popup. Moving
+  // to the options-container top padding keeps focus and the popup open on every
+  // engine while clearing option :hover, so "pointer left the option" is
+  // reproduced the same way across browsers.
+  async function leaveOptionToPopupPadding(page: Page, select: Locator) {
+    const point = await select.evaluate((element: any) => {
+      const container = element._optionsContainer as HTMLElement;
+      const rect = container.getBoundingClientRect();
+      return { x: rect.x + 4, y: rect.y + 3 };
+    });
+    await page.mouse.move(point.x, point.y);
+  }
+
+  async function waitForActiveDescendant(select: Locator): Promise<string | null> {
+    let value: string | null = null;
+    await expect
+      .poll(() => select.evaluate((element: any) =>
+        element.shadowRoot.querySelector('input')?.getAttribute('aria-activedescendant') ?? null))
+      .not.toBeNull();
+    value = await select.evaluate((element: any) =>
+      element.shadowRoot.querySelector('input')?.getAttribute('aria-activedescendant') ?? null);
+    return value;
+  }
+
   test('pointer selection followed by pointer leave clears active state and keeps selection', async ({ page }) => {
     const select = await createSelect(page, { id: 'i143-select', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected).toEqual(['alpha']);
     expect(s.open).toBe(true);
@@ -305,9 +331,9 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-deselect', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'beta');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     await clickOptionAt(page, select, 'beta');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected).toEqual([]);
     expect(s.open).toBe(true);
@@ -317,10 +343,10 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-multi-consec', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     await assertNoActive(select);
     await clickOptionAt(page, select, 'gamma');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected.sort()).toEqual(['alpha', 'gamma']);
   });
@@ -329,10 +355,10 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-modifier', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     // ctrl/meta toggles a second independent selection
     await clickOptionAt(page, select, 'gamma', ['Control']);
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected.sort()).toEqual(['alpha', 'gamma']);
   });
@@ -371,7 +397,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = page.locator('#i143-custom');
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const result = await select.evaluate((element: any) => {
       const alpha = element.shadowRoot.querySelector('[data-value="alpha"]') as HTMLElement;
       return {
@@ -402,7 +428,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-builtin-style', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const result = await select.evaluate((element: any) => {
       const alpha = element.shadowRoot.querySelector('[data-value="alpha"]') as HTMLElement;
       const beta = element.shadowRoot.querySelector('[data-value="beta"]') as HTMLElement;
@@ -427,7 +453,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     expect(s.ariaActiveDescendant).not.toBeNull();
     // pointer enter/leave a different option must not clear keyboard active state
     await select.locator('[data-value="gamma"]').hover();
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     s = await stateWithActiveTokens(select);
     expect(s.activeKey).toBe('alpha');
     expect(s.options.find((o) => o.value === 'alpha')?.activeClass).toBe(true);
@@ -437,9 +463,10 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-pointer-then-kbd', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'beta');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     await assertNoActive(select);
     await select.getByRole('combobox').press('ArrowDown');
+    await waitForActiveDescendant(select);
     const s = await stateWithActiveTokens(select);
     expect(s.activeKey).not.toBeNull();
     expect(s.activeIndex).toBeGreaterThanOrEqual(0);
@@ -451,12 +478,16 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-pointer-then-enter', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const input = select.getByRole('combobox');
     // Navigate to a second option and activate it via keyboard.
     await input.press('ArrowDown');
     await input.press('ArrowDown');
     await input.press('Enter');
+    // aria-activedescendant projection can lag a frame behind activeKey after
+    // Enter on Firefox; poll it instead of reading synchronously.
+    const activeDescendant = await waitForActiveDescendant(select);
+    expect(activeDescendant).not.toBeNull();
     const s = await stateWithActiveTokens(select);
     expect(s.activeKey).not.toBeNull();
     expect(s.ariaActiveDescendant).not.toBeNull();
@@ -467,9 +498,9 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-shift-range', mode: 'multi' });
     await openByPointer(select);
     await clickOptionAt(page, select, 'alpha');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     await clickOptionAt(page, select, 'gamma', ['Shift']);
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected.sort()).toEqual(['alpha', 'beta', 'gamma']);
   });
@@ -478,7 +509,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-selected-first', mode: 'multi', selectedFirst: true });
     await openByPointer(select);
     await clickOptionAt(page, select, 'gamma');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected).toEqual(['gamma']);
   });
@@ -490,7 +521,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const beta = select.locator('[data-value="beta"]');
     const box = await beta.boundingBox();
     await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const s = await assertNoActive(select);
     expect(s.selected).toEqual([]);
   });
@@ -499,7 +530,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
     const select = await createSelect(page, { id: 'i143-search', mode: 'multi', searchable: true });
     await openByPointer(select);
     await clickOptionAt(page, select, 'beta');
-    await page.mouse.move(2, 2);
+    await leaveOptionToPopupPadding(page, select);
     const input = select.getByRole('combobox');
     await input.fill('Gamma');
     await expect(select.locator('[data-value="gamma"]')).toBeVisible();
@@ -512,7 +543,7 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
       const select = await createSelect(page, { id: `i143-${direction}`, mode: 'multi', direction });
       await openByPointer(select);
       await clickOptionAt(page, select, 'alpha');
-      await page.mouse.move(2, 2);
+      await leaveOptionToPopupPadding(page, select);
       const s = await assertNoActive(select);
       expect(s.selected).toEqual(['alpha']);
     });
