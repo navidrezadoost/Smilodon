@@ -121,6 +121,13 @@ export interface AcknowledgedRequestDeps {
    * return a replacement item, or `undefined` to leave a record unchanged.
    */
   refreshDetachedSelectedRecords: (relabel: (key: SelectKey, item: unknown) => unknown) => void;
+  /**
+   * Advance the component's async selected-value generation so any in-flight
+   * deferred selected-record lookup (`fetchSelectedItems`) issued before a
+   * presentation refresh cannot settle afterwards and restore old-locale
+   * records. Called on a successful refresh commit.
+   */
+  invalidateAsyncSelectionLookups: () => void;
   handleSearch: (query: string) => void;
   handleOpen: () => void;
   handleError: (error: Error) => void;
@@ -143,6 +150,14 @@ export class AcknowledgedRequestController {
   private readonly projector: AcknowledgedSnapshotProjector;
   /** Highest presentation-refresh revision applied (or in flight) on this instance. */
   private lastAppliedRevision = Number.NEGATIVE_INFINITY;
+  /** Highest revision ever *requested*; ensures duplicate/older requests are stale. */
+  private lastRequestedRevision = Number.NEGATIVE_INFINITY;
+  /** At most one retained latest pending refresh (bounded coordination). */
+  private pendingRefresh: { resolve: ItemPresentationResolver; options: PresentationRefreshOptions } | null = null;
+  /** Per-revision result resolvers for queued (and the retained) refresh. */
+  private readonly pendingRefreshResolvers = new Map<number, (result: PresentationRefreshResult) => void>();
+  /** True while the drain loop is applying a retained pending revision. */
+  private refreshSettling = false;
 
   constructor(private readonly deps: AcknowledgedRequestDeps) {
     this.projector = new AcknowledgedSnapshotProjector(this.createProjectorDeps());
@@ -405,18 +420,48 @@ export class AcknowledgedRequestController {
     if (typeof revision !== 'number' || !Number.isFinite(revision)) {
       return { status: 'invalid', errors: ['revision must be a finite number'] };
     }
-    if (revision <= this.lastAppliedRevision) {
-      // Not strictly newer than an accepted/in-flight revision: refuse to let a
-      // stale bridge overwrite a more recent localization.
+    // Only a revision strictly above the highest *requested* revision may
+    // proceed. Equalling the highest requested (duplicate) or being lower than
+    // it is genuinely stale: a newer intent already exists.
+    if (revision <= this.lastRequestedRevision) {
       return { status: 'stale' };
     }
-    // A projection for a prior generation/revision is settling. Refuse rather
-    // than race it; the caller retries with the same (still-newer) revision
-    // once the in-flight projection clears. This guarantees a newer revision
-    // can never be silently committed on top of stale staged data.
-    if (this.projector.inFlight) {
-      return { status: 'stale' };
+    this.lastRequestedRevision = revision;
+
+    // Bounded latest-revision coordination. If a projection for a prior
+    // revision is still settling, do NOT discard this newest valid revision.
+    // Retain exactly the latest pending request (older pending ones are
+    // superseded) and let the settle loop apply it as soon as the in-flight
+    // projection releases. A newer request never has to be re-issued by the
+    // caller, and a genuinely newer revision always eventually settles.
+    if (this.projector.inFlight || this.refreshSettling) {
+      this.pendingRefresh = { resolve, options: { revision } };
+      return new Promise<PresentationRefreshResult>((resolveResult) => {
+        this.pendingRefreshResolvers.set(revision, resolveResult);
+        // Drop resolvers for superseded pending revisions as stale.
+        for (const [pendingRevision, resolverFn] of this.pendingRefreshResolvers) {
+          if (pendingRevision < revision) {
+            this.pendingRefreshResolvers.delete(pendingRevision);
+            resolverFn({ status: 'stale' });
+          }
+        }
+      });
     }
+
+    return this.applyRefreshRevision(resolve, revision);
+  }
+
+  /**
+   * Run one refresh revision end-to-end (stage, commit, detached records,
+   * project). Only invoked when no projection is in flight, so the staging
+   * snapshot it reads cannot be raced by another revision.
+   */
+  private async applyRefreshRevision(
+    resolve: ItemPresentationResolver,
+    revision: number,
+  ): Promise<PresentationRefreshResult> {
+    const coordinator = this.coordinator;
+    if (!coordinator) return { status: 'stale' };
 
     const adapter = this.deps.itemAdapter();
     // Canonical identity of a record. Uses the same key derivation as the
@@ -516,7 +561,7 @@ export class AcknowledgedRequestController {
       return replacement;
     };
 
-    let committed: boolean;
+    let committed: { committed: boolean; actions: readonly DataCoordinatorAction[] };
     try {
       committed = coordinator.refreshAcceptedItems(stageReplacement, identityOf);
     } catch (error) {
@@ -528,14 +573,27 @@ export class AcknowledgedRequestController {
         errors: Object.freeze([error instanceof Error ? error.message : String(error)]),
       };
     }
-    if (!committed) {
+    if (!committed.committed) {
       // Identity changed, duplicate identities appeared, or a snapshot could not
       // be staged coherently. No authoritative mutation happened.
       return { status: 'invalid', errors: Object.freeze(['presentation refresh could not be staged coherently']) };
     }
+    // A successful refresh invalidates any in-flight request issued under the
+    // old presentation epoch. Emit the established cancellation envelope so a
+    // completion for that prior request (including one carrying old-locale
+    // labels) is `stale` rather than overwriting the refreshed set.
+    if (committed.actions.length > 0) this.dispatchAcknowledgedActions(committed.actions);
     // Record the applied revision only after a successful authoritative commit
     // so a failed/rolled-back attempt never advances the monotonic guard.
     this.lastAppliedRevision = revision;
+    // Guard against old asynchronous selected-record lookups: a deferred
+    // fetchSelectedItems issued before this refresh must not settle afterwards
+    // and restore old-locale records.
+    try {
+      this.deps.invalidateAsyncSelectionLookups();
+    } catch (error) {
+      this.deps.handleError(error as Error);
+    }
 
     // Refresh genuinely detached selected records through the single
     // SelectedRecordCache. A detached record is a selected identity absent from
@@ -586,6 +644,15 @@ export class AcknowledgedRequestController {
   }
 
   private async settleRefreshProjection(revision: number): Promise<PresentationRefreshResult> {
+    const result = await this.projectRefreshAndSettle(revision);
+    // After this revision settles, drain at most the single latest pending
+    // revision (if any). This guarantees the newest valid revision eventually
+    // applies even though it arrived while this projection was in flight.
+    await this.drainPendingRefresh();
+    return result;
+  }
+
+  private async projectRefreshAndSettle(revision: number): Promise<PresentationRefreshResult> {
     const coordinator = this.coordinator;
     if (!coordinator) return { status: 'stale' };
     try {
@@ -609,6 +676,64 @@ export class AcknowledgedRequestController {
     return { status: 'applied', revision };
   }
 
+  /**
+   * Apply the single retained latest pending refresh (bounded: at most one is
+   * kept). Superseded pending revisions were already resolved `stale` at
+   * enqueue time. If the request was invalidated by a disconnect or a newer
+   * dataset operation (replacement), its resolver is drained `stale`.
+   */
+  private async drainPendingRefresh(): Promise<void> {
+    if (this.refreshSettling) return;
+    const pending = this.pendingRefresh;
+    if (!pending) return;
+    this.pendingRefresh = null;
+    const pendingRevision = pending.options.revision;
+    const resolveResult = this.pendingRefreshResolvers.get(pendingRevision);
+
+    // Only a revision strictly above the last *applied* revision still applies.
+    // A replacement (fresh epoch) or disconnect invalidates it as stale.
+    if (
+      !this.deps.isConnected()
+      || !this.coordinator
+      || !this.ready
+      || pendingRevision <= this.lastAppliedRevision
+    ) {
+      this.pendingRefreshResolvers.delete(pendingRevision);
+      resolveResult?.({ status: 'stale' });
+      return;
+    }
+
+    this.refreshSettling = true;
+    let result: PresentationRefreshResult;
+    try {
+      result = await this.applyRefreshRevision(pending.resolve, pendingRevision);
+    } catch (error) {
+      result = {
+        status: 'failed',
+        phase: 'commit',
+        committed: false,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
+      this.refreshSettling = false;
+    }
+    this.pendingRefreshResolvers.delete(pendingRevision);
+    resolveResult?.(result);
+  }
+
+  /**
+   * Invalidate every retained/queued refresh as `stale`. Called on disconnect
+   * and on any newer dataset operation (replacement) so a queued refresh can
+   * never apply on top of a superseding operation.
+   */
+  private invalidatePendingRefresh(): void {
+    this.pendingRefresh = null;
+    if (this.pendingRefreshResolvers.size === 0) return;
+    const resolvers = [...this.pendingRefreshResolvers.values()];
+    this.pendingRefreshResolvers.clear();
+    for (const resolveResult of resolvers) resolveResult({ status: 'stale' });
+  }
+
   // ---- replaceDataSet (SM-144) ----
 
   /**
@@ -628,9 +753,18 @@ export class AcknowledgedRequestController {
       // Remote/hybrid/cursor replacement is not authorized in this increment.
       return { status: 'unsupported', reason: 'replaceDataSet supports acknowledged local-page pagination only' };
     }
-    if (this.projector.inFlight) {
+    // Required-field validation before any mutation (A5): `items` must be
+    // present. We do not fall back to an empty array — a caller that omitted a
+    // required field gets a precise rejection, never a silent empty dataset.
+    if (dataset === null || typeof dataset !== 'object' || !('items' in dataset) || !Array.isArray(dataset.items)) {
+      return { status: 'invalid', errors: Object.freeze(['items is required and must be an array']) };
+    }
+    if (this.projector.inFlight || this.refreshSettling) {
       return { status: 'stale' };
     }
+    // A replacement is a newer dataset operation: any queued presentation
+    // refresh is superseded.
+    this.invalidatePendingRefresh();
 
     const adapter = this.deps.itemAdapter();
     const identify = (item: unknown): SelectKey => {
@@ -643,9 +777,9 @@ export class AcknowledgedRequestController {
 
     const result = coordinator.replaceAcceptedDataSet(
       {
-        items: dataset?.items ?? [],
-        initialPage: dataset?.initialPage,
-        hasMore: dataset?.hasMore,
+        items: dataset.items,
+        initialPage: dataset.initialPage,
+        hasMore: dataset.hasMore,
       },
       identify,
     );
@@ -671,6 +805,17 @@ export class AcknowledgedRequestController {
     if (!this.deps.isConnected()) return { status: 'stale' };
     if (this.projector.projectionPending) {
       return { status: 'failed', phase: 'projection', committed: true, reason: 'projection pending recovery' };
+    }
+    // Verify the coordinator's committed items and the component's projected
+    // loaded items agree after replacement — a divergence means the two page
+    // projections disagree and the replacement must NOT report applied.
+    if (this.acknowledgedSnapshotDiffersFromLoadedItems(coordinator.getSnapshot())) {
+      return {
+        status: 'failed',
+        phase: 'projection',
+        committed: true,
+        reason: 'component loaded items diverged from the coordinator after replacement',
+      };
     }
     return { status: 'applied' };
   }
@@ -841,6 +986,7 @@ export class AcknowledgedRequestController {
     const actions = this.coordinator.disconnect();
     this.ready = false;
     this.dispatchAcknowledgedActions(actions);
+    this.invalidatePendingRefresh();
     this.deps.state().isBusy = false;
     this.deps.state().isSearching = false;
     this.deps.state().preserveScrollPosition = false;

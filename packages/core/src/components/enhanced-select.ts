@@ -543,6 +543,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     observeSelectedLabelTooltipTargets: () => this._chipPresenter.observeTargets(),
     refreshSelectedLabelTooltipMeasurements: () => this._chipPresenter.refreshMeasurements(),
     refreshDetachedSelectedRecords: (relabel) => this._refreshDetachedSelectedRecords(relabel),
+    invalidateAsyncSelectionLookups: () => { this._asyncGeneration += 1; },
     handleSearch: (query) => this._handleSearch(query),
     handleOpen: () => this._handleOpen(),
     handleError: (error) => this._handleError(error),
