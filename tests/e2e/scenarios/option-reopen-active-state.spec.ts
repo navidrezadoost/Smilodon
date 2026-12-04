@@ -290,16 +290,17 @@ test.describe('Issue #143 — pointer selection does not retain multi-select act
   }
 
   // Move the pointer off every option without dismissing an open popup.
-  // Moving to a far coordinate (e.g. page corner) blurs the input on WebKit and
-  // triggers the Core blur-close, which collapses the multi-select popup. Moving
-  // to the options-container top padding keeps focus and the popup open on every
-  // engine while clearing option :hover, so "pointer left the option" is
-  // reproduced the same way across browsers.
+  // Moving to a far coordinate (e.g. page corner) or the gap/padding of the
+  // options container blurs the input on WebKit and triggers the Core
+  // blur-close, which collapses the multi-select popup. Moving onto the
+  // combobox input keeps focus (it is the focused element) and the popup open
+  // on every engine while clearing the previously hovered option's :hover, so
+  // "pointer left the option" is reproduced the same way across browsers.
   async function leaveOptionToPopupPadding(page: Page, select: Locator) {
     const point = await select.evaluate((element: any) => {
-      const container = element._optionsContainer as HTMLElement;
-      const rect = container.getBoundingClientRect();
-      return { x: rect.x + 4, y: rect.y + 3 };
+      const target = (element._input ?? element.shadowRoot?.querySelector('input')) as HTMLElement;
+      const rect = target.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     });
     await page.mouse.move(point.x, point.y);
   }
