@@ -2385,13 +2385,28 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       return record ? { option, record } : null;
     };
 
-    // Keep the input focused when a blocked disabled option is pressed. This
-    // prevents the delayed blur-close path from racing the delegated click.
+    // Option presses happen inside the options container, which is a sibling of
+    // the input container. Without preventing the default mousedown focus
+    // transition, the browser moves focus from the focused input to <body>,
+    // firing the input blur. The delayed blur-close then races the 150ms
+    // suppress flag; under slow frames (heavily loaded CI) the flag expires
+    // first and the popup closes spuriously mid multi-select interaction
+    // (Issue #143 / #169). Preventing the default keeps focus on the input and
+    // removes the race entirely. The delegated click still selects the option;
+    // wheel/scroll on the list is unaffected.
     bindings.push({ target: this._optionsContainer, type: 'pointerdown', listener: (event) => {
       this._suppressBlurClose = true;
       this._setLifecycleTimeout(() => {
         this._suppressBlurClose = false;
       }, 150); // Increased timeout to ensure click finishes before blur checks
+
+      // Preserve input focus for pointer interaction with an option. Primary
+      // button only; secondary buttons and non-option targets fall through.
+      // This mirrors the input-container pointerdown guard that stops focus
+      // moving to <body> when the container (not the input) is pressed.
+      if (event.button === 0 && findOptionElement(event)) {
+        event.preventDefault();
+      }
 
       const option = findOptionElement(event);
       if (!option?.matches('[aria-disabled="true"], .smilodon-option--disabled, .disabled')) return;

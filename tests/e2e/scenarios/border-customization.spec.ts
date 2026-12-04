@@ -3,8 +3,18 @@ import type { EnhancedSelect } from '@smilodon/core';
 
 const fixtureUrl = `${process.env.SMILODON_PLAYGROUND_URL ?? 'http://localhost:5173'}/vanilla-demo.html`;
 
-async function mountSelect(page: Page, mode: 'single' | 'multi' = 'single') {
+async function mountSelect(
+  page: Page,
+  mode: 'single' | 'multi' = 'single',
+  contrast: 'no-preference' | 'more' = 'no-preference',
+) {
   await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
+  // Emulate contrast BEFORE the element is created. Firefox does not invalidate
+  // an element that already matches :focus-within when prefers-contrast flips on
+  // after mount (engine style-invalidation gap), so a media-block rule added
+  // mid-session stays unapplied. Entering the media state before mount renders
+  // the same high-contrast rule deterministically in every engine.
+  await page.emulateMedia({ contrast });
   await page.evaluate((selectionMode) => {
     const host = document.createElement('enhanced-select') as EnhancedSelect;
     host.id = 'border-customization-select';
@@ -82,6 +92,12 @@ test.describe('select and dropdown border customization', () => {
       });
       await page.waitForTimeout(180);
 
+      // border-color animates over --select-transition-fast (150ms); wait for
+      // the computed border to settle to the target rather than racing the
+      // transition with a fixed timeout (which is flaky on a busy test host).
+      await expect
+        .poll(async () => (await readBorders(host)).field, { timeout: 2000 })
+        .toEqual({ width: '4px', style: 'dashed', color: 'rgb(10, 20, 30)' });
       const light = await readBorders(host);
       expect(light.panel).toEqual({ width: '3px', style: 'dashed', color: 'rgb(20, 40, 60)' });
       expect(light.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(10, 20, 30)' });
@@ -92,29 +108,51 @@ test.describe('select and dropdown border customization', () => {
       await page.waitForTimeout(180);
       await host.locator('.select-input').evaluate((input) => (input as HTMLInputElement).blur());
       await host.evaluate((element) => element.classList.add('dark-mode'));
-      await page.waitForTimeout(180);
+      await expect
+        .poll(async () => (await readBorders(host)).field.color, { timeout: 2000 })
+        .toBe('rgb(10, 20, 30)');
       const dark = await readBorders(host);
       expect(dark.panel.color).toBe('rgb(20, 40, 60)');
       expect(dark.field.color).toBe('rgb(10, 20, 30)');
 
       await host.locator('.select-input').evaluate((input) => (input as HTMLInputElement).blur());
       await host.locator('.input-container').hover();
-      await page.waitForTimeout(180);
-      expect((await readBorders(host)).field.color).toBe('rgb(40, 50, 60)');
+      await expect
+        .poll(async () => (await readBorders(host)).field.color, { timeout: 2000 })
+        .toBe('rgb(40, 50, 60)');
 
       await host.locator('.select-input').focus();
-      await page.waitForTimeout(180);
-      expect((await readBorders(host)).field.color).toBe('rgb(70, 80, 90)');
+      await expect
+        .poll(async () => (await readBorders(host)).field.color, { timeout: 2000 })
+        .toBe('rgb(70, 80, 90)');
 
-      await page.emulateMedia({ contrast: 'more' });
-      const highContrast = await readBorders(host);
+      // High-contrast focus ring: validate on a freshly-mounted host created
+      // under prefers-contrast:more (see mountSelect note) so the media rule is
+      // applied deterministically. The interactive token checks above stay in
+      // the no-preference phase.
+      await page.emulateMedia({ contrast: 'no-preference' });
+      const hcHost = await mountSelect(page, mode, 'more');
+      await hcHost.evaluate((element) => {
+        element.style.setProperty('--select-dropdown-border-width', '3px');
+        element.style.setProperty('--select-dropdown-border-style', 'dashed');
+        element.style.setProperty('--select-dropdown-border', 'rgb(20, 40, 60)');
+        element.style.setProperty('--select-input-border', '4px dashed rgb(10, 20, 30)');
+        element.style.setProperty('--select-input-focus-border', 'rgb(70, 80, 90)');
+        element.style.setProperty('--select-high-contrast-focus-outline-width', '3px');
+        element.style.setProperty('--select-high-contrast-focus-outline-color', 'rgb(1, 2, 3)');
+      });
+      await hcHost.locator('.select-input').focus();
+      await expect
+        .poll(async () => (await readBorders(hcHost)).field.color, { timeout: 2000 })
+        .toBe('rgb(70, 80, 90)');
+      const highContrast = await readBorders(hcHost);
       expect(highContrast.field).toEqual({ width: '4px', style: 'dashed', color: 'rgb(70, 80, 90)' });
       expect(highContrast.fieldOutline).toEqual({ width: '3px', style: 'solid', color: 'rgb(1, 2, 3)' });
 
-      await host.evaluate((element) => {
+      await hcHost.evaluate((element) => {
         (element as unknown as EnhancedSelect).updateConfig({ enabled: false });
       });
-      const disabled = await readBorders(host);
+      const disabled = await readBorders(hcHost);
       expect(disabled.inputDisabled).toBe(true);
       expect(disabled.panel.color).toBe('rgb(20, 40, 60)');
     });

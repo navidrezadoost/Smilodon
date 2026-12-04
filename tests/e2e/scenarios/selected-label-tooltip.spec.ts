@@ -436,12 +436,17 @@ test.describe('Selected label and search query tooltip #121 #129 @all', () => {
     const popup = tooltip(host);
     await input.hover();
     await expect(popup).toBeVisible();
+    // Move the pointer off the trigger before reconnecting. A re-inserted
+    // element still under the cursor legitimately receives a fresh
+    // pointerover (Firefox dispatches one); that is correct hover behavior, not
+    // stale state, so clearing the hover isolates what this test asserts.
+    await page.mouse.move(1, 1);
+    await expect(popup).toBeHidden();
     await host.evaluate((element) => {
       element.remove();
       document.body.append(element);
     });
     await expect(popup).toBeHidden();
-    await page.mouse.move(1, 1);
     await input.hover();
     await expect(popup).toBeVisible();
   });

@@ -214,7 +214,11 @@ test.describe('Arrow container positioning CSS token @all', () => {
       expect(noClearMetrics?.position).toBe(position);
       expect(noClearMetrics?.padding).toBe('10px 14px 10px 10px');
       // Keep the flow arrow inside the 10px RTL content inset rather than 52px.
-      expect(noClearMetrics!.arrow.left - noClearMetrics!.shell.left).toBeCloseTo(11, 0);
+      // The exact inset is border-left + padding-left; WebKit renders the 1.5px
+      // default border faithfully (11.5) while Chromium/Firefox snap it to 1px
+      // (11), so assert against the engine's own computed inset rather than a
+      // hard-coded pixel that assumes one engine's border rounding.
+      expect(noClearMetrics!.arrow.left - noClearMetrics!.shell.left).toBeCloseTo(noClearMetrics!.flowInsetLeft, 0);
       expect(noClearMetrics!.arrow.right).toBeLessThan(noClearMetrics!.input.left);
       await withoutClear.locator('.dropdown-arrow-container').click();
       await expect(withoutClear).toHaveAttribute('data-open', 'true');
@@ -240,7 +244,7 @@ test.describe('Arrow container positioning CSS token @all', () => {
       });
       const hiddenMetrics = await arrowMetrics(hiddenClear);
       expect(hiddenMetrics?.clear).toBeNull();
-      expect(hiddenMetrics!.arrow.left - hiddenMetrics!.shell.left).toBeCloseTo(11, 0);
+      expect(hiddenMetrics!.arrow.left - hiddenMetrics!.shell!.left).toBeCloseTo(hiddenMetrics!.flowInsetLeft, 0);
     });
   }
 
@@ -270,7 +274,7 @@ test.describe('Arrow container positioning CSS token @all', () => {
               expect(top).toBe('10px');
               expect(bottom).toBe('10px');
             }
-            expect(metrics!.arrow.left - metrics!.shell.left).toBeCloseTo(11, 0);
+            expect(metrics!.arrow.left - metrics!.shell.left).toBeCloseTo(metrics!.flowInsetLeft, 0);
             expect(metrics!.arrow.right).toBeLessThan(metrics!.content.left);
           } else {
             expect(metrics!.arrow.left).toBeGreaterThan(metrics!.shell.left + metrics!.shell.width / 2);
@@ -298,14 +302,14 @@ test.describe('Arrow container positioning CSS token @all', () => {
 
     await host.evaluate((element) => element.style.setProperty('--select-arrow-container-position', 'static'));
     await host.evaluate((element) => element.style.setProperty('--select-dropdown-arrow-container-padding', '4px'));
-    await expect.poll(async () => (await metrics())?.arrow.left! - (await metrics())?.shell.left!).toBeCloseTo(11, 0);
+    await expect.poll(async () => (await metrics())?.arrow.left! - (await metrics())?.shell.left!).toBeCloseTo((await metrics())!.flowInsetLeft, 0);
     await host.evaluate((element) => element.style.setProperty('--select-input-padding-rtl-flow', '10px 14px 10px 18px'));
     expect((await metrics())?.padding).toBe('10px 14px 10px 18px');
-    expect((await metrics())!.arrow.left - (await metrics())!.shell.left).toBeCloseTo(19, 0);
+    expect((await metrics())!.arrow.left - (await metrics())!.shell.left).toBeCloseTo((await metrics())!.flowInsetLeft, 0);
 
     await host.evaluate((element) => element.style.setProperty('--select-arrow-container-position', 'relative'));
     await expect.poll(async () => (await metrics())?.position).toBe('relative');
-    expect((await metrics())!.arrow.left - (await metrics())!.shell.left).toBeCloseTo(19, 0);
+    expect((await metrics())!.arrow.left - (await metrics())!.shell.left).toBeCloseTo((await metrics())!.flowInsetLeft, 0);
     await host.evaluate((element) => {
       element.style.removeProperty('--select-arrow-container-position');
       element.style.removeProperty('--select-input-padding-rtl-flow');
@@ -380,11 +384,12 @@ test.describe('Arrow container positioning CSS token @all', () => {
         arrowLeft: arrow.getBoundingClientRect().left,
         shellLeft: shell.getBoundingClientRect().left,
         paddingLeft: getComputedStyle(shell).paddingLeft,
+        flowInsetLeft: parseFloat(getComputedStyle(shell).borderLeftWidth) + parseFloat(getComputedStyle(shell).paddingLeft),
       };
     });
     expect(layout.scrollWidth).toBeGreaterThan(layout.clientWidth);
     expect(layout.paddingLeft).toBe('10px');
-    expect(layout.arrowLeft - layout.shellLeft).toBeCloseTo(11, 0);
+    expect(layout.arrowLeft - layout.shellLeft).toBeCloseTo(layout.flowInsetLeft, 0);
   });
 
   test('clear control and horizontal multi-select keep their default action geometry and interactions', async ({ page }) => {
@@ -394,7 +399,12 @@ test.describe('Arrow container positioning CSS token @all', () => {
     await host.locator('.dropdown-arrow-container').click();
     await host.getByRole('option', { name: 'Alpha' }).click();
     await expect.poll(() => host.evaluate((element: any) => element.getSelectedValues())).toEqual(['alpha']);
-    await expect(host).not.toHaveAttribute('data-open');
+    // Multi-select keeps the popup open after a pointer selection so the user
+    // can keep picking; the trigger row (arrow + clear control) is measured
+    // while the dropdown stays open. Asserting the popup had closed here only
+    // held because option presses blurred the input to <body> and the delayed
+    // blur-close raced the selection (Issue #143/#169).
+    await expect(host).toHaveAttribute('data-open', 'true');
     const arrowRect = await host.locator('.dropdown-arrow-container').boundingBox();
     const clearRect = await host.locator('.clear-control-button').boundingBox();
     expect(arrowRect).not.toBeNull();
