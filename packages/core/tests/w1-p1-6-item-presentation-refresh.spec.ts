@@ -127,6 +127,53 @@ function chipLabels(select: EnhancedSelect): string[] {
   ).map((node) => (node as HTMLElement).textContent?.trim() ?? '');
 }
 
+/**
+ * Bounded settlement for a refresh promise. Resolves with its result, or rejects
+ * with an explicit timeout error if the promise never settles — so an
+ * unresolved (leaked) refresh Promise fails the test loudly instead of hanging.
+ */
+function settleWithin<T>(promise: Promise<T>, label: string, timeoutMs = 2000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`refresh "${label}" did not settle within ${timeoutMs}ms`)), timeoutMs);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+/** Wait (bounded) until the projector has no in-flight projection task. */
+async function awaitProjectionSettled(select: EnhancedSelect): Promise<void> {
+  await (select as any)._waitForAcknowledgedProjectionForTest();
+  await vi.waitFor(() => {
+    const projectorInFlight = (select as any)._acknowledged.acknowledgedProjectionPending;
+    if (projectorInFlight) throw new Error('projection still pending');
+  }, { timeout: 2000 });
+}
+
+/** Dispatch a load-more completion WITHOUT awaiting projection (leaves it in flight). */
+async function dispatchLoadMoreInFlight(
+  select: EnhancedSelect,
+  loads: LoadMoreDetail[],
+  cumulative: LocalizedItem[],
+  endStatus: 'succeeded' | 'exhausted' = 'succeeded',
+): Promise<void> {
+  const before = loads.length;
+  await (select as any)._loadMoreItems('manual');
+  await vi.waitFor(() => {
+    if (loads.length <= before) throw new Error('waiting for loadMore');
+  }, { timeout: 2000 });
+  const request = loads[loads.length - 1].request;
+  const result = (select as any)._acceptDataRequestForTest({
+    requestId: request.requestId,
+    queryGeneration: request.queryGeneration,
+    status: endStatus,
+    items: cumulative.slice(),
+    hasMore: endStatus === 'succeeded',
+  });
+  expect(result).toBe('accepted');
+}
+
 async function loadThreePagesWithSelection(
   select: EnhancedSelect,
   endStatus: 'succeeded' | 'exhausted' = 'succeeded',
@@ -588,6 +635,100 @@ describe('W1-P1.6 Issue #144 — item presentation refresh', () => {
       expect(selectedLabel(select)).not.toBe(detachedBefore);
     });
 
+    it('detached selected-record resolver error rejects the refresh as invalid with NO partial commit', async () => {
+      const select = createLocalPageSelect(EN);
+      const loads = collectLoads(select);
+      await markReady(select);
+      await loadCumulativePage(select, loads, EN.slice(0, 6), 'succeeded');
+      select.setSelectedValues(['a']);
+      // Detach 'a' (retained selection absent from the accepted set).
+      await select.replaceDataSet({ items: [{ value: 'c', label: 'Cherry' }], initialPage: 1, hasMore: false });
+      expect(select.getSelectedValues()).toEqual(['a']);
+
+      const acceptedBefore = coordinatorItems(select).map((i) => ({ ...(i as LocalizedItem) }));
+      const labelBefore = selectedLabel(select);
+
+      // Resolver errors ONLY for the detached record 'a'; accepted records 'c'
+      // resolve cleanly. Because detached validation runs BEFORE the commit, the
+      // whole refresh must be rejected and NEITHER the accepted set NOR the
+      // detached label may partially change.
+      const resolver: ItemPresentationResolver = (record) =>
+        record.key === 'a' ? { error: 'detached resolver failure' } : { unchanged: true };
+
+      const result = await select.refreshItemPresentation(resolver, { revision: 1 });
+      expect(result.status).toBe('invalid');
+      // Accepted set unchanged (no partial commit).
+      expect(coordinatorItems(select).map((i) => ({ ...(i as LocalizedItem) }))).toEqual(acceptedBefore);
+      // Detached label unchanged (not a misleading half-refresh).
+      expect(selectedLabel(select)).toBe(labelBefore);
+    });
+
+    it('a relabel preserves group membership and rejects a group-changing replacement', async () => {
+      type GroupedItem = { value: string; label: string; group: string };
+      const seed: GroupedItem[] = [
+        { value: 'a', label: 'Apple', group: 'fruit' },
+        { value: 'b', label: 'Banana', group: 'fruit' },
+        { value: 'c', label: 'Carrot', group: 'veg' },
+      ];
+      const select = document.createElement('enhanced-select') as EnhancedSelect;
+      select.updateConfig({
+        searchable: true,
+        selection: { mode: 'multi', closeOnSelect: false },
+        infiniteScroll: { enabled: true, pageSize: 6, initialPage: 1 },
+      });
+      select.setItems(seed.slice());
+      (select as any)._enableAcknowledgedDataLoadingForTest(
+        { dataLoading: { protocol: 'acknowledged', searchMode: 'local', paginationMode: 'page', fetchLimit: 6 }, infiniteScroll: { pageSize: 6, initialPage: 1 } },
+        { hasMore: true },
+      );
+      document.body.appendChild(select);
+      await markReady(select);
+
+      const groupsOf = () => (coordinatorItems(select) as GroupedItem[]).map((i) => ({ value: i.value, group: i.group }));
+
+      // Group-preserving relabel succeeds and keeps every group intact.
+      const relabel: ItemPresentationResolver = (record) => {
+        const item = record.item as GroupedItem;
+        return { item: { ...item, label: `${item.label}!` } };
+      };
+      const ok = await select.refreshItemPresentation(relabel, { revision: 1 });
+      expect(ok).toEqual({ status: 'applied', revision: 1 });
+      expect(groupsOf()).toEqual(seed.map((i) => ({ value: i.value, group: i.group })));
+      expect((coordinatorItems(select) as GroupedItem[]).every((i) => i.label.endsWith('!'))).toBe(true);
+
+      // A relabel that MOVES a record between groups must be rejected without
+      // mutation (group membership is a stable identity requirement).
+      const before = coordinatorItems(select).map((i) => ({ ...(i as GroupedItem) }));
+      const move: ItemPresentationResolver = (record) => {
+        const item = record.item as GroupedItem;
+        if (item.value === 'a') return { item: { ...item, group: 'veg' } };
+        return { unchanged: true };
+      };
+      const rejected = await select.refreshItemPresentation(move, { revision: 2 });
+      expect(rejected.status).toBe('invalid');
+      expect(coordinatorItems(select).map((i) => ({ ...(i as GroupedItem) }))).toEqual(before);
+    });
+
+    it('refreshItemPresentation is unsupported for non-local-page modes and performs no mutation', async () => {
+      const remote = document.createElement('enhanced-select') as EnhancedSelect;
+      remote.updateConfig({ dataLoading: { protocol: 'acknowledged', searchMode: 'remote', fetchLimit: 6 } });
+      (remote as any)._enableAcknowledgedDataLoadingForTest({ dataLoading: { protocol: 'acknowledged', searchMode: 'remote', fetchLimit: 6 } });
+      document.body.appendChild(remote);
+      await markReady(remote);
+      const remoteBefore = (remote as any)._dataRequestCoordinator.getSnapshot().items.length;
+      const remoteResult = await remote.refreshItemPresentation(localeResolver('fa'), { revision: 1 });
+      expect(remoteResult).toEqual({ status: 'unsupported', reason: 'refreshItemPresentation supports acknowledged local-page pagination only' });
+      expect((remote as any)._dataRequestCoordinator.getSnapshot().items.length).toBe(remoteBefore);
+
+      const cursor = document.createElement('enhanced-select') as EnhancedSelect;
+      cursor.updateConfig({ dataLoading: { protocol: 'acknowledged', searchMode: 'local', paginationMode: 'cursor', fetchLimit: 6 } });
+      (cursor as any)._enableAcknowledgedDataLoadingForTest({ dataLoading: { protocol: 'acknowledged', searchMode: 'local', paginationMode: 'cursor', fetchLimit: 6 } });
+      document.body.appendChild(cursor);
+      await markReady(cursor);
+      const cursorResult = await cursor.refreshItemPresentation(localeResolver('fa'), { revision: 1 });
+      expect(cursorResult.status).toBe('unsupported');
+    });
+
     it('M9: identity-changing and disabled-changing replacements are rejected without mutation', async () => {
       const select = createLocalPageSelect(EN);
       await loadThreePagesWithSelection(select);
@@ -628,19 +769,166 @@ describe('W1-P1.6 Issue #144 — item presentation refresh', () => {
       expect(selectedLabel(select)).toBe('Kiwi');
     });
 
-    it('M11: rapid FA/EN/FA locale changes converge to the newest valid revision', async () => {
+    it('M11 (deterministic): overlapping refresh revisions settle and the newest valid (different) locale wins', async () => {
       const select = createLocalPageSelect(EN);
       await loadThreePagesWithSelection(select);
 
-      const p1 = select.refreshItemPresentation(localeResolver('fa'), { revision: 1 });
-      const p2 = select.refreshItemPresentation(localeResolver('en'), { revision: 2 });
-      const p3 = select.refreshItemPresentation(localeResolver('fa'), { revision: 3 });
-      const results = await Promise.all([p1, p2, p3]);
-      // The newest (rev 3 = FA) must win; earlier in-flight ones are stale or
-      // applied-then-superseded, but the final state is FA.
-      expect(results[2].status === 'applied' || results[2].status === 'stale').toBe(true);
-      expect(selectedLabel(select)).toBe(FA_LABELS.i);
-      expect((coordinatorItems(select) as LocalizedItem[]).every((i) => i.label === FA_LABELS[i.value])).toBe(true);
+      // First locale is FA, final requested/winning locale is EN — the two ends
+      // differ so convergence is unambiguous. rev1 is issued on an idle
+      // instance and its projection is genuinely in flight (projector.inFlight)
+      // when rev2/rev3 are issued, so they are deterministically QUEUED and the
+      // newest-valid drain logic is exercised (not a no-op fast path).
+      const first = localeResolver('fa');
+      const middle = localeResolver('fa');
+      const last = localeResolver('en');
+
+      const rev1 = settleWithin(select.refreshItemPresentation(first, { revision: 1 }), 'rev1');
+      // rev1's applyRefreshRevision is synchronous up to project() (which sets
+      // inFlight before returning), so the projector is already in flight here.
+      expect((select as any)._acknowledged.acknowledgedProjectionPending).toBe(true);
+      const rev2 = settleWithin(select.refreshItemPresentation(middle, { revision: 2 }), 'rev2');
+      const rev3 = settleWithin(select.refreshItemPresentation(last, { revision: 3 }), 'rev3');
+
+      const [r1, r2, r3] = await Promise.all([rev1, rev2, rev3]);
+      // rev1 may apply then be superseded (stale) or report applied; rev2 is
+      // strictly superseded by rev3 → stale; rev3 (newest, EN) must apply.
+      expect(['applied', 'stale']).toContain(r1.status);
+      expect(r2.status).toBe('stale');
+      expect(r3).toEqual({ status: 'applied', revision: 3 });
+
+      // Exact final labels are observable: EN for every accepted record.
+      const accepted = coordinatorItems(select) as LocalizedItem[];
+      expect(accepted).toHaveLength(18);
+      expect(accepted.every((i) => i.label === EN.find((e) => e.value === i.value)!.label)).toBe(true);
+      expect(selectedLabel(select)).toBe('Kiwi');
+    });
+
+    it('settles a refresh queued during an ordinary pagination projection', async () => {
+      const select = createLocalPageSelect(EN);
+      const loads = collectLoads(select);
+      await markReady(select);
+      await loadCumulativePage(select, loads, EN.slice(0, 12), 'succeeded');
+      select.setSelectedValues(['a']);
+
+      // Begin a load-more request, then dispatch its completion WITHOUT
+      // awaiting, and queue the refresh SYNCHRONOUSLY in the same tick so the
+      // pagination projection is observed strictly in flight (pending=true) —
+      // no microtask boundary lets it settle before the refresh is queued.
+      await (select as any)._loadMoreItems('manual');
+      await vi.waitFor(() => { if (!loads.length) throw new Error('waiting for loadMore'); }, { timeout: 2000 });
+      const request = loads[loads.length - 1].request;
+      const acceptResult = (select as any)._acceptDataRequestForTest({
+        requestId: request.requestId,
+        queryGeneration: request.queryGeneration,
+        status: 'succeeded',
+        items: EN.slice(0, 18),
+        hasMore: true,
+      });
+      expect(acceptResult).toBe('accepted');
+      // Projection is in flight synchronously (no await since accept).
+      expect((select as any)._acknowledged.acknowledgedProjectionPending).toBe(true);
+      // Queue the refresh while the PAGINATION projection (not a refresh) is in
+      // flight — synchronously, before any microtask lets it settle.
+      const refresh = settleWithin(
+        select.refreshItemPresentation(localeResolver('fa'), { revision: 1 }),
+        'refresh-during-pagination',
+        5000,
+      );
+
+      const result = await refresh;
+      expect(result).toEqual({ status: 'applied', revision: 1 });
+      await awaitProjectionSettled(select);
+      const accepted = coordinatorItems(select) as LocalizedItem[];
+      expect(accepted).toHaveLength(18);
+      expect(accepted.every((i) => i.label === FA_LABELS[i.value])).toBe(true);
+      expect(selectedLabel(select)).toBe(FA_LABELS.a);
+    });
+
+    it('settles a refresh queued while a previously queued refresh is being drained', async () => {
+      const select = createLocalPageSelect(EN);
+      await loadThreePagesWithSelection(select);
+
+      // rev1 is issued on an idle instance and its projection is in flight.
+      // rev2 is then QUEUED (a pending refresh retained behind rev1). While rev2
+      // is being DRAINED (refreshSettling=true), rev3 is issued from inside
+      // rev2's resolver — i.e. genuinely *during the drain*, not merely queued
+      // behind the in-flight projection. Only the drain loop re-checking the
+      // retained pending after each apply lets rev3 settle.
+      const rev1 = settleWithin(select.refreshItemPresentation(localeResolver('fa'), { revision: 1 }), 'r1');
+      expect((select as any)._acknowledged.acknowledgedProjectionPending).toBe(true);
+
+      const rev3Promise: { current: Promise<PresentationRefreshResult> | null } = { current: null };
+      let firedRev3 = false;
+      const rev2Resolver: ItemPresentationResolver = (record) => {
+        // Fire rev3 synchronously the first time rev2's staging runs (i.e.
+        // while rev2 is being applied inside the drain loop).
+        if (!firedRev3) {
+          firedRev3 = true;
+          rev3Promise.current = settleWithin(
+            select.refreshItemPresentation(localeResolver('en'), { revision: 3 }),
+            'r3',
+            5000,
+          );
+        }
+        const item = record.item as LocalizedItem;
+        const nextLabel = FA_LABELS[item.value];
+        if (nextLabel === record.label) return { unchanged: true };
+        return { item: { ...item, label: nextLabel } };
+      };
+      const rev2 = settleWithin(select.refreshItemPresentation(rev2Resolver, { revision: 2 }), 'r2', 5000);
+
+      const results = await Promise.all([rev1, rev2]);
+      expect(firedRev3).toBe(true);
+      expect(rev3Promise.current).not.toBeNull();
+      // rev3 was reached only through a second drain iteration.
+      const r3 = await rev3Promise.current!;
+      expect(results).toHaveLength(2);
+      expect(r3).toEqual({ status: 'applied', revision: 3 });
+      await awaitProjectionSettled(select);
+      const accepted = coordinatorItems(select) as LocalizedItem[];
+      expect(accepted.every((i) => i.label === EN.find((e) => e.value === i.value)!.label)).toBe(true);
+    });
+
+    it('settles a pending refresh as stale when the dataset is replaced while it is pending', async () => {
+      const select = createLocalPageSelect(EN);
+      await loadThreePagesWithSelection(select);
+
+      // rev1 applies/in-flight; rev2 queued. A replacement supersedes rev2.
+      const rev1 = settleWithin(select.refreshItemPresentation(localeResolver('fa'), { revision: 1 }), 'r1');
+      expect((select as any)._acknowledged.acknowledgedProjectionPending).toBe(true);
+      const rev2 = settleWithin(select.refreshItemPresentation(localeResolver('en'), { revision: 2 }), 'r2', 5000);
+      const replace = select.replaceDataSet({
+        items: [{ value: 'x', label: 'Xigua' }, { value: 'y', label: 'Yam' }],
+        initialPage: 1,
+        hasMore: false,
+      });
+      const [r1, r2, rr] = await Promise.all([rev1, rev2, replace]);
+      // Every promise MUST settle — that is the non-negotiable invariant here.
+      expect(['applied', 'stale']).toContain(r1.status);
+      expect(['applied', 'stale', 'invalid']).toContain(r2.status);
+      expect(['applied', 'stale', 'invalid']).toContain(rr.status);
+      // Coherence of outcomes:
+      //  - if the replacement was refused (a projection was in flight) the
+      //    queued refresh is drained after it → rev2 may still apply; and
+      //  - if the replacement applied, the queued refresh was superseded → stale.
+      if (rr.status === 'applied') {
+        expect(r2.status).toBe('stale');
+      }
+      await awaitProjectionSettled(select);
+    });
+
+    it('settles a pending refresh as stale when the component disconnects while it is pending', async () => {
+      const select = createLocalPageSelect(EN);
+      await loadThreePagesWithSelection(select);
+
+      const rev1 = settleWithin(select.refreshItemPresentation(localeResolver('fa'), { revision: 1 }), 'r1');
+      expect((select as any)._acknowledged.acknowledgedProjectionPending).toBe(true);
+      const rev2 = settleWithin(select.refreshItemPresentation(localeResolver('en'), { revision: 2 }), 'r2', 5000);
+      // Disconnect while rev2 is queued; it must settle (stale), not hang.
+      select.remove();
+      const [r1, r2] = await Promise.all([rev1, rev2]);
+      expect(['applied', 'stale']).toContain(r1.status);
+      expect(r2.status).toBe('stale');
     });
 
     it('M12: refresh and replacement remain coherent during projection settlement', async () => {

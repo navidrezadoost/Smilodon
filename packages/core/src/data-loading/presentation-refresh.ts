@@ -5,6 +5,42 @@
  * exposed by `EnhancedSelect` and forwarded by the React `SelectHandle`. They
  * describe *intent* only; the component owns orchestration and the
  * `DataRequestCoordinator`/projector own authoritative state and settlement.
+ *
+ * ## Supported scope (1.24.0)
+ *
+ * Both APIs are **supported only for acknowledged protocol, local-page
+ * pagination** (`protocol: 'acknowledged'`, `searchMode: 'local'`,
+ * `paginationMode: 'page'`). Remote/hybrid search and cursor pagination are
+ * rejected as `unsupported` *before* any mutation — no remote/hybrid/cursor
+ * refresh support is provided or planned in this increment.
+ *
+ * ## Choosing the right API
+ *
+ * - **Presentation changes** (e.g. locale/translation relabel of already
+ *   accepted records) → use `refreshItemPresentation`.
+ * - **Acknowledged local-page dataset replacement** (a wholly new authoritative
+ *   page set) → use `replaceDataSet`.
+ *
+ * ## Legacy source-sync is unchanged and still limited
+ *
+ * `setItems` / `setGroupedItems` remain the legacy source-sync path. They
+ * rebuild the registry from their argument only and deliberately do **NOT**
+ * update the coordinator's cumulative acknowledged accepted set (a
+ * non-acknowledging replacement). That legacy limitation **remains** and must
+ * not be presented as universally resolved by these APIs; a caller that needs
+ * a coherent acknowledged replacement must use `replaceDataSet`.
+ *
+ * ## Detached records and group identity
+ *
+ * A detached selected record (a selected identity absent from the current
+ * accepted dataset) is validated via the resolver **before** the authoritative
+ * commit; a resolver error on a detached record rejects the whole refresh
+ * (`invalid`) without any partial mutation.
+ *
+ * A relabel MUST preserve **group membership** (a record may not move or merge
+ * groups). For localized *group* presentation, group identity is the stable
+ * `groupKey` returned by the item adapter; relabeling a group display label
+ * must key off that stable identity, never off the (localized) label text.
  */
 import type { SelectKey } from '../engine/contracts.js';
 

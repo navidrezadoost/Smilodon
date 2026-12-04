@@ -122,6 +122,14 @@ export interface AcknowledgedRequestDeps {
    */
   refreshDetachedSelectedRecords: (relabel: (key: SelectKey, item: unknown) => unknown) => void;
   /**
+   * Read-only enumeration of genuinely detached selected records (selected
+   * identities absent from the current accepted dataset). Used to run detached
+   * resolver validation BEFORE the authoritative commit so a resolver error on a
+   * detached record cannot produce an `applied` result over a partially
+   * refreshed state. Must not mutate any component state.
+   */
+  enumerateDetachedSelectedRecords: () => ReadonlyArray<{ key: SelectKey; item: unknown }>;
+  /**
    * Advance the component's async selected-value generation so any in-flight
    * deferred selected-record lookup (`fetchSelectedItems`) issued before a
    * presentation refresh cannot settle afterwards and restore old-locale
@@ -416,6 +424,17 @@ export class AcknowledgedRequestController {
     if (!coordinator || !this.ready) {
       return { status: 'unsupported', reason: 'acknowledged data loading is not active' };
     }
+    // Supported scope for 1.24.0: acknowledged local-page pagination only.
+    // Remote/hybrid search and cursor pagination refresh/remap are not
+    // supported in this increment; reject BEFORE any mutation so an
+    // unsupported caller gets a precise result and the dataset is untouched.
+    const dl = this.deps.dataLoadingConfig();
+    if (dl.searchMode !== 'local' || dl.paginationMode !== 'page') {
+      return {
+        status: 'unsupported',
+        reason: 'refreshItemPresentation supports acknowledged local-page pagination only',
+      };
+    }
     const revision = options?.revision;
     if (typeof revision !== 'number' || !Number.isFinite(revision)) {
       return { status: 'invalid', errors: ['revision must be a finite number'] };
@@ -561,6 +580,80 @@ export class AcknowledgedRequestController {
       return replacement;
     };
 
+    // ---- Detached selected-record validation BEFORE commitment ----
+    // Genuinely detached selected records are selected identities absent from
+    // the current accepted dataset. Their replacements are resolved and
+    // validated HERE, before any authoritative mutation, so:
+    //   - a resolver error on a detached record rejects the refresh as
+    //     `invalid` with NO mutation (never a misleading `applied`), and
+    //   - the already-validated replacements can be applied after the commit
+    //     without re-running the resolver (no reentrancy divergence).
+    const acceptedKeys = new Set<SelectKey>(before.items.map((item, index) => adapter.getKey(item as never, index)));
+    const detachedReplacements = new Map<SelectKey, unknown>();
+    let detachedRecords: ReadonlyArray<{ key: SelectKey; item: unknown }>;
+    try {
+      detachedRecords = this.deps.enumerateDetachedSelectedRecords();
+    } catch (error) {
+      this.deps.handleError(error as Error);
+      detachedRecords = [];
+    }
+    for (const { key, item } of detachedRecords) {
+      if (acceptedKeys.has(key)) continue;
+      const record: ItemPresentationRecord = {
+        key,
+        value: adapter.getValue(item as never, -1),
+        item,
+        label: adapter.getLabel(item as never, -1),
+        disabled: adapter.isDisabled?.(item as never, -1) === true,
+        groupKey: adapter.getGroupKey?.(item as never, -1) ?? null,
+      };
+      let outcome: ReturnType<ItemPresentationResolver>;
+      try {
+        outcome = resolve(record);
+      } catch (error) {
+        stagedErrors.push(`resolver threw for detached key ${String(key)}: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
+      if (outcome && typeof outcome === 'object') {
+        if ('error' in outcome && typeof outcome.error === 'string') {
+          stagedErrors.push(outcome.error || `resolver reported an error for detached key ${String(key)}`);
+          continue;
+        }
+        if ('unchanged' in outcome && outcome.unchanged === true) {
+          continue;
+        }
+        if ('item' in outcome) {
+          // Validate identity/value/disabled/group preservation for the
+          // detached record exactly as for accepted records.
+          const nextKey = adapter.getKey(outcome.item as never, -1);
+          if (nextKey !== key) {
+            stagedErrors.push(`replacement changed identity for detached key ${String(key)}`);
+            continue;
+          }
+          if (!Object.is(adapter.getValue(outcome.item as never, -1), record.value)) {
+            stagedErrors.push(`replacement changed value membership for detached key ${String(key)}`);
+            continue;
+          }
+          if ((adapter.isDisabled?.(outcome.item as never, -1) === true) !== record.disabled) {
+            stagedErrors.push(`replacement changed disabled-selection semantics for detached key ${String(key)}`);
+            continue;
+          }
+          if ((adapter.getGroupKey?.(outcome.item as never, -1) ?? null) !== record.groupKey) {
+            stagedErrors.push(`replacement changed group membership for detached key ${String(key)}`);
+            continue;
+          }
+          detachedReplacements.set(key, outcome.item);
+          continue;
+        }
+      }
+      stagedErrors.push(`resolver returned an unrecognized result for detached key ${String(key)}`);
+    }
+    // A detached resolver error is a pre-commit failure: no mutation, never
+    // reported as applied.
+    if (stagedErrors.length > 0) {
+      return { status: 'invalid', errors: Object.freeze(stagedErrors) };
+    }
+
     let committed: { committed: boolean; actions: readonly DataCoordinatorAction[] };
     try {
       committed = coordinator.refreshAcceptedItems(stageReplacement, identityOf);
@@ -595,48 +688,16 @@ export class AcknowledgedRequestController {
       this.deps.handleError(error as Error);
     }
 
-    // Refresh genuinely detached selected records through the single
-    // SelectedRecordCache. A detached record is a selected identity absent from
-    // the current accepted dataset (not merely an unmounted option); its label
-    // must still track the new locale. Detached records are resolved through the
-    // SAME consumer resolver (against their own item), because they are not part
-    // of the accepted set that was staged above.
-    const acceptedKeys = new Set<SelectKey>(before.items.map((item, index) => adapter.getKey(item as never, index)));
+    // Apply the pre-validated detached replacements through the single
+    // SelectedRecordCache. Resolution + validation already happened BEFORE the
+    // commit, so this step only applies known-good items (no resolver re-run)
+    // and a failure here cannot produce an `invalid`/misleading result over a
+    // committed dataset — it is a presentation best-effort tail.
     try {
-      this.deps.refreshDetachedSelectedRecords((key, item) => {
-        if (acceptedKeys.has(key)) return undefined;
-        const record: ItemPresentationRecord = {
-          key,
-          value: adapter.getValue(item as never, -1),
-          item,
-          label: adapter.getLabel(item as never, -1),
-          disabled: adapter.isDisabled?.(item as never, -1) === true,
-          groupKey: adapter.getGroupKey?.(item as never, -1) ?? null,
-        };
-        let outcome: ReturnType<ItemPresentationResolver>;
-        try {
-          outcome = resolve(record);
-        } catch {
-          return undefined;
-        }
-        if (outcome && typeof outcome === 'object') {
-          if ('item' in outcome) {
-            // Validate identity/value/disabled/group preservation for the
-            // detached record exactly as for accepted records.
-            const nextKey = adapter.getKey(outcome.item as never, -1);
-            if (nextKey !== key) return undefined;
-            if (!Object.is(adapter.getValue(outcome.item as never, -1), record.value)) return undefined;
-            if ((adapter.isDisabled?.(outcome.item as never, -1) === true) !== record.disabled) return undefined;
-            if ((adapter.getGroupKey?.(outcome.item as never, -1) ?? null) !== record.groupKey) return undefined;
-            return outcome.item;
-          }
-          return undefined;
-        }
-        return undefined;
-      });
+      this.deps.refreshDetachedSelectedRecords((key) => detachedReplacements.get(key));
     } catch (error) {
-      // Detached refresh is best-effort presentation; a failure here must not
-      // roll back the already-committed accepted dataset.
+      // Detached application is best-effort presentation; a failure here must
+      // not roll back the already-committed accepted dataset.
       this.deps.handleError(error as Error);
     }
 
@@ -645,11 +706,37 @@ export class AcknowledgedRequestController {
 
   private async settleRefreshProjection(revision: number): Promise<PresentationRefreshResult> {
     const result = await this.projectRefreshAndSettle(revision);
-    // After this revision settles, drain at most the single latest pending
+    // After this revision settles, drain the single retained latest pending
     // revision (if any). This guarantees the newest valid revision eventually
     // applies even though it arrived while this projection was in flight.
     await this.drainPendingRefresh();
     return result;
+  }
+
+  /**
+   * Drain the retained latest pending refresh if one exists and no projection
+   * or drain is currently active. If a projection task is still in flight
+   * (e.g. an ordinary pagination projection that just settled), wait for it to
+   * release before draining so the pending refresh never races an in-flight
+   * snapshot. Bounded: at most one retained pending refresh is ever drained.
+   *
+   * This is called from BOTH the refresh path (`settleRefreshProjection`) and
+   * the generic acknowledgement of *any* projection settlement
+   * (`finishAcknowledgedProjectionSettlement`), so a refresh queued while a
+   * pagination projection was in flight is still guaranteed to settle.
+   */
+  private schedulePendingRefreshDrain(): void {
+    if (this.refreshSettling) return;
+    if (!this.pendingRefresh && this.pendingRefreshResolvers.size === 0) return;
+    const task = this.projector.waitForProjectionTask();
+    if (task) {
+      void task.then(() => {
+        if (this.refreshSettling) return;
+        void this.drainPendingRefresh();
+      });
+    } else {
+      void this.drainPendingRefresh();
+    }
   }
 
   private async projectRefreshAndSettle(revision: number): Promise<PresentationRefreshResult> {
@@ -681,44 +768,52 @@ export class AcknowledgedRequestController {
    * kept). Superseded pending revisions were already resolved `stale` at
    * enqueue time. If the request was invalidated by a disconnect or a newer
    * dataset operation (replacement), its resolver is drained `stale`.
+   *
+   * Loops until no pending refresh remains so a revision that arrives *while an
+   * earlier pending revision is being drained* is still applied (bounded to the
+   * single retained latest pending at any instant; it never builds a queue).
+   * Every enqueued resolver is guaranteed to settle exactly once.
    */
   private async drainPendingRefresh(): Promise<void> {
     if (this.refreshSettling) return;
-    const pending = this.pendingRefresh;
-    if (!pending) return;
-    this.pendingRefresh = null;
-    const pendingRevision = pending.options.revision;
-    const resolveResult = this.pendingRefreshResolvers.get(pendingRevision);
-
-    // Only a revision strictly above the last *applied* revision still applies.
-    // A replacement (fresh epoch) or disconnect invalidates it as stale.
-    if (
-      !this.deps.isConnected()
-      || !this.coordinator
-      || !this.ready
-      || pendingRevision <= this.lastAppliedRevision
-    ) {
-      this.pendingRefreshResolvers.delete(pendingRevision);
-      resolveResult?.({ status: 'stale' });
-      return;
-    }
-
     this.refreshSettling = true;
-    let result: PresentationRefreshResult;
     try {
-      result = await this.applyRefreshRevision(pending.resolve, pendingRevision);
-    } catch (error) {
-      result = {
-        status: 'failed',
-        phase: 'commit',
-        committed: false,
-        reason: error instanceof Error ? error.message : String(error),
-      };
+      while (this.pendingRefresh) {
+        const pending = this.pendingRefresh;
+        this.pendingRefresh = null;
+        const pendingRevision = pending.options.revision;
+        const resolveResult = this.pendingRefreshResolvers.get(pendingRevision);
+
+        // Only a revision strictly above the last *applied* revision still
+        // applies. A replacement (fresh epoch) or disconnect invalidates it.
+        if (
+          !this.deps.isConnected()
+          || !this.coordinator
+          || !this.ready
+          || pendingRevision <= this.lastAppliedRevision
+        ) {
+          this.pendingRefreshResolvers.delete(pendingRevision);
+          resolveResult?.({ status: 'stale' });
+          continue;
+        }
+
+        let result: PresentationRefreshResult;
+        try {
+          result = await this.applyRefreshRevision(pending.resolve, pendingRevision);
+        } catch (error) {
+          result = {
+            status: 'failed',
+            phase: 'commit',
+            committed: false,
+            reason: error instanceof Error ? error.message : String(error),
+          };
+        }
+        this.pendingRefreshResolvers.delete(pendingRevision);
+        resolveResult?.(result);
+      }
     } finally {
       this.refreshSettling = false;
     }
-    this.pendingRefreshResolvers.delete(pendingRevision);
-    resolveResult?.(result);
   }
 
   /**
@@ -902,6 +997,12 @@ export class AcknowledgedRequestController {
     }
 
     if (!this.deps.isConnected() || !this.ready) return;
+
+    // Any projection settlement (including an ordinary pagination projection)
+    // is an opportunity to drain a refresh that was queued while that
+    // projection was in flight. This is what guarantees a pending refresh
+    // settles even when it did not arrive during another *refresh's* projection.
+    this.schedulePendingRefreshDrain();
 
     if (this.configUpdatePending) {
       const requiresSingleLatestQueryRequest = this.deferredModeChange && query !== null;
@@ -1312,6 +1413,21 @@ export class AcknowledgedRequestController {
     if (result !== 'accepted') return result;
     await this.projector.waitForProjectionTask();
     return result;
+  }
+
+  /**
+   * Non-awaited completion seam: dispatches the completion (which starts the
+   * snapshot projection and leaves it in flight) but does NOT await settlement.
+   * Lets a test deterministically queue a refresh while an ordinary
+   * (pagination) projection is still in flight.
+   */
+  acceptForTest(completion: unknown): string {
+    return this.completeDataRequest(completion as DataRequestCompletion);
+  }
+
+  /** Await any currently in-flight projection task (test seam). */
+  waitForProjectionForTest(): Promise<void> {
+    return this.projector.waitForProjectionTask() ?? Promise.resolve();
   }
 
   failNextProjection(stage: 'before-publish' | 'after-publish' = 'before-publish'): void {
