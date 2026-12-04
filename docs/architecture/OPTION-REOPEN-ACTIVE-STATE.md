@@ -41,3 +41,7 @@ Local results on Node `20.20.2` / npm `10.8.2`:
 - Lint: 0 errors, 6 existing warnings. `git diff --check` passed.
 
 Firefox, WebKit, and repository-pinned Chromium were not run. This is a local qualification record; no commit, push, PR, merge, version change, or package publication was made.
+
+## Related fix: pointer selection in multi-select (Issue #143)
+
+This record covers pointer *reopen*. A sibling case is pointer *selection* in multi-select: because the dropdown stays open after a selection, the clicked option could keep a persistent active highlight after the pointer moved away. The #143 fix clears the engine's active key (through normal engine dispatch) for a pointer-driven multi-select selection or deselection, so the option keeps only its selected styling. Keyboard and programmatic activation still establish the active option. See the Core README ("Pointer selection in multi-select") and [docs/STYLING.md](../STYLING.md#pointer-selection-does-not-keep-options-active-issue-143).
