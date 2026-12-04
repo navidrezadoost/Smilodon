@@ -100,6 +100,13 @@ test.describe('Option hover geometry @all', () => {
     )).toBe('First option');
 
     await input.focus();
+    // Selecting closes the single-select popup while leaving focus on the input,
+    // so a following input.focus() is a no-op and does not reopen the popup.
+    // The first ArrowDown reopens on the selected option (index 0); the second
+    // advances past the disabled option (index 1) to the next enabled (index 2).
+    await input.press('ArrowDown');
+    await expect(select).toHaveAttribute('data-open', 'true');
+    await expect.poll(() => select.evaluate((element: any) => element._state.activeIndex)).toBe(0);
     await input.press('ArrowDown');
     await expect.poll(() => select.evaluate((element: any) => element._state.activeIndex)).toBe(2);
     const disabled = select.getByRole('option', { name: 'Disabled option' });
