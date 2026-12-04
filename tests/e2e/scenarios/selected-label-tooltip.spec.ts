@@ -434,20 +434,78 @@ test.describe('Selected label and search query tooltip #121 #129 @all', () => {
     const host = await addSelect(page, 'issue121-reconnect');
     const input = host.locator('[part="input"]');
     const popup = tooltip(host);
+    // Step 1: a tooltip is visibly active before the component is touched.
     await input.hover();
     await expect(popup).toBeVisible();
-    // Move the pointer off the trigger before reconnecting. A re-inserted
-    // element still under the cursor legitimately receives a fresh
-    // pointerover (Firefox dispatches one); that is correct hover behavior, not
-    // stale state, so clearing the hover isolates what this test asserts.
-    await page.mouse.move(1, 1);
-    await expect(popup).toBeHidden();
-    await host.evaluate((element) => {
+    const describedBy = await input.getAttribute('aria-describedby');
+    expect(describedBy).not.toBeNull();
+    const tooltipId = await popup.getAttribute('id');
+
+    // Step 2: disconnect the component WHILE the tooltip is active. We retain
+    // live references to the host and its tooltip/input nodes so we can inspect
+    // cleanup after detachment. A bare visibility assertion on a removed node
+    // would pass for the wrong reason (detachment alone hides it), so instead we
+    // read the node's own hidden flag and the trigger's released
+    // aria-describedby link while the component is detached.
+    const detachedState = await page.evaluate(() => {
+      const element = document.getElementById('issue121-reconnect') as any;
+      const root = element.shadowRoot as ShadowRoot;
+      const tooltip = root.querySelector<HTMLElement>('[role="tooltip"]')!;
+      const input = root.querySelector<HTMLInputElement>('[part="input"]')!;
+      const wasVisibleBeforeDisconnect = !tooltip.hidden && input.getAttribute('aria-describedby') !== null;
+      // Keep the exact detached node on window so the reconnect step can
+      // re-append the SAME element and read the SAME tooltip/input instances.
+      (window as any).__issue121DetachedHost = element;
       element.remove();
-      document.body.append(element);
+      return {
+        wasVisibleBeforeDisconnect,
+        hiddenWhileDetached: tooltip.hidden,
+        describedByWhileDetached: input.getAttribute('aria-describedby'),
+        stillDetached: !element.isConnected,
+      };
     });
+
+    expect(detachedState.wasVisibleBeforeDisconnect).toBe(true);
+    expect(detachedState.stillDetached).toBe(true);
+    // Step 3: cleanup verified while detached — hide(true) hid the tooltip node
+    // and released the trigger's description ownership (ARIA linkage). The
+    // hidden node's retained textContent is an internal buffer not cleared by
+    // hide() and is inert while hidden and unowned, so it is not asserted.
+    expect(detachedState.hiddenWhileDetached).toBe(true);
+    expect(detachedState.describedByWhileDetached).toBeNull();
+
+    // Step 4: move the pointer away before reconnecting. Disconnect removed the
+    // connection-scoped listeners, so this is plain pointer movement, not an
+    // in-component pointerout; it must not resurrect tooltip state.
+    await page.mouse.move(1, 1);
+
+    // Step 5: reconnect without stale presentation. Nothing was hovered after
+    // reconnection, so no pointerover is fired; the tooltip must remain hidden
+    // with its ARIA linkage still absent (cleanup persisted across reconnect).
+    const reconnectedState = await page.evaluate((tooltipId) => {
+      const element = (window as any).__issue121DetachedHost as any;
+      document.body.append(element);
+      const root = element.shadowRoot as ShadowRoot;
+      const tooltip = root.querySelector<HTMLElement>('[role="tooltip"]')!;
+      const input = root.querySelector<HTMLInputElement>('[part="input"]')!;
+      return {
+        connected: element.isConnected,
+        hidden: tooltip.hidden,
+        describedBy: input.getAttribute('aria-describedby'),
+        sameTooltipId: tooltip.id === tooltipId,
+      };
+    }, tooltipId);
+    expect(reconnectedState.connected).toBe(true);
+    expect(reconnectedState.hidden).toBe(true);
+    expect(reconnectedState.describedBy).toBeNull();
+    expect(reconnectedState.sameTooltipId).toBe(true);
     await expect(popup).toBeHidden();
+
+    // Step 6: a subsequent legitimate hover shows the tooltip again, proving the
+    // earlier hidden state was cleanup and the re-open path still works.
     await input.hover();
     await expect(popup).toBeVisible();
+    await expect(popup).toHaveText(longLabel);
+    await expect(input).toHaveAttribute('aria-describedby', new RegExp(tooltipId ?? '$^'));
   });
 });
