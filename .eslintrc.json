@@ -31,13 +31,19 @@
         "**/*.config.cjs",
         "**/*.config.mjs",
         "**/scripts/**/*.{js,ts}",
+        "**/scripts/**/*.mjs",
         "**/tests/**/*.{js,ts}",
+        "**/tests/**/*.mjs",
         "**/*.spec.{js,ts}",
         "**/*.spec.{tsx,jsx}",
         "**/*.cjs"
       ],
       "env": {
         "node": true
+      },
+      "parserOptions": {
+        "ecmaVersion": 2022,
+        "sourceType": "module"
       },
       "globals": {
         "__dirname": "readonly",
