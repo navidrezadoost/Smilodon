@@ -52,6 +52,8 @@ The exact versioned candidate was qualified locally with Node.js `26.10.0` and n
 - Firefox could not reach assertions because of a local fixture transport error. Firefox, pinned Chromium, and WebKit are not qualified by this candidate.
 - Consumer-defined keyframes were demonstrated through `::part(chip)` and `::part(chip-exiting)` in Chrome. Document-defined keyframes supplied only through internal Shadow DOM animation tokens are not claimed as portable.
 
+> **Post-release clarification (W1-R19C.6).** Chromium does not run outer-tree `::part()` animations on shadow-internal elements deterministically, so the above Chrome demonstration reflected that Chrome run's behaviour rather than guaranteed portability for pinned Chromium. W1-R19C.6 makes consumer `::part(chip)` / `::part(chip-exiting)` animations execute deterministically on both pinned Chromium and Firefox with no API or token change by having Core own the chip enter/exit animation through the Web Animations API (it reads the declared animation, resolves the matching `@keyframes`, suppresses the engine animation, and runs a Core-owned animation). See [`ISSUE-128`](../architecture/ISSUE-128-REACT-REMOVE-ICON-OWNERSHIP.md#w1-r19c6--classification-of-the-chrome-133-cause-and-portable-correction). This note does not change the published-version text above.
+
 The packed artifact contains 56 files (package manifest, Core README, generated `dist` JavaScript, source maps, and declarations), with size 1,553,071 bytes and unpacked size 7,561,846 bytes. Tests, Playwright scenarios, playground files, architecture/release records, local browser configuration, coverage, and `node_modules` are absent from the tarball.
 
 | Artifact field | Candidate value |

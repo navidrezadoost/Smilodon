@@ -20,11 +20,76 @@ function makeAnimation(endTime = 300) {
   return { animation, finish };
 }
 
+// W1-R19C.6 (Option A): the presenter now owns the exit lifecycle via WAAPI. It
+// reads the *declared* animation from the badge's computed style, suppresses the
+// engine animation, and creates a presenter-owned animation via `badge.animate()`.
+// To exercise that seam in jsdom (which implements neither `Element.animate()`
+// nor computed `animation-*`), we:
+//   - report a declared `consumerChipExit` animation for any badge registered in
+//     `declaredExits` via a single shared `getComputedStyle` spy (not per-badge,
+//     so several badges in one test each resolve to their own declared animation),
+//   - stub the badge's `animate()` to return a controllable fake `Animation`,
+//   - install a real `@keyframes consumerChipExit` rule so the presenter can
+//     resolve it from `document.styleSheets` (jsdom parses `@keyframes`).
+const pristineGetComputedStyle = window.getComputedStyle.bind(window);
+const declaredExits = new Map<Element, { animation: TestAnimation; endTime: number }>();
+let computedStyleSpy: ReturnType<typeof vi.spyOn> | null = null;
+let keyframesStyleEl: HTMLStyleElement | null = null;
+
+function ensureExitHarness() {
+  if (computedStyleSpy) return;
+  keyframesStyleEl = document.createElement('style');
+  keyframesStyleEl.setAttribute('data-test-keyframes', '');
+  keyframesStyleEl.textContent =
+    '@keyframes consumerChipExit { from { opacity: 1; } to { opacity: 0; } }';
+  document.head.appendChild(keyframesStyleEl);
+  computedStyleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element: Element) => {
+    const entry = declaredExits.get(element);
+    if (entry) {
+      return {
+        animationName: 'consumerChipExit',
+        animationDuration: `${entry.endTime}ms`,
+        animationTimingFunction: 'linear',
+        animationDelay: '0s',
+        animationIterationCount: '1',
+        animationDirection: 'normal',
+        animationFillMode: 'both',
+        getPropertyValue: () => '',
+      } as unknown as CSSStyleDeclaration;
+    }
+    return pristineGetComputedStyle(element);
+  });
+}
+
+type DeclaredExit = { animation: TestAnimation; finish: () => void; restore: () => void };
+
+function stubExit(badge: HTMLElement, endTime = 300): DeclaredExit {
+  ensureExitHarness();
+  const { animation, finish } = makeAnimation(endTime);
+  declaredExits.set(badge, { animation, endTime });
+  const restoreAnimate = badge.animate;
+  (badge as unknown as { animate: () => TestAnimation }).animate =
+    vi.fn(() => animation) as unknown as () => TestAnimation;
+  return {
+    animation,
+    finish,
+    restore: () => {
+      declaredExits.delete(badge);
+      (badge as unknown as { animate: unknown }).animate = restoreAnimate;
+    },
+  };
+}
+
 describe('multi-select chip presentation lifecycle', () => {
   const selects: EnhancedSelect[] = [];
 
   afterEach(() => {
     selects.splice(0).forEach((select) => select.remove());
+    declaredExits.clear();
+    computedStyleSpy?.mockRestore();
+    computedStyleSpy = null;
+    keyframesStyleEl?.remove();
+    keyframesStyleEl = null;
   });
 
   async function createSelect(values = ['a', 'b']): Promise<EnhancedSelect> {
@@ -83,8 +148,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('retains an inaccessible exit node until all its animations finish', async () => {
     const select = await createSelect();
     const [alpha, beta] = chips(select);
-    const exit = makeAnimation();
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha);
     (alpha.querySelector('[part="chip-remove"]') as HTMLButtonElement).click();
 
     expect(select.getSelectedValues()).toEqual(['b']);
@@ -109,8 +173,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('keeps the placeholder hidden until the final outgoing chip is removed', async () => {
     const select = await createSelect(['a']);
     const [alpha] = chips(select);
-    const exit = makeAnimation(300);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha, 300);
     const input = (select as any)._input as HTMLInputElement;
     input.placeholder = 'Choose a product';
 
@@ -134,8 +197,7 @@ describe('multi-select chip presentation lifecycle', () => {
     select.updateConfig({ searchable: true });
     select.open();
     const [alpha] = chips(select);
-    const exit = makeAnimation(300);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha, 300);
     const input = (select as any)._input as HTMLInputElement;
     input.focus();
     input.value = 'pharma';
@@ -181,8 +243,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('restores synchronously when reduced motion is requested and keeps focus on the input', async () => {
     const select = await createSelect(['a']);
     const [alpha] = chips(select);
-    const exit = makeAnimation(300);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha, 300);
     const input = (select as any)._input as HTMLInputElement;
     const removeButton = alpha.querySelector<HTMLButtonElement>('[part="chip-remove"]')!;
     const originalMatchMedia = window.matchMedia;
@@ -207,10 +268,8 @@ describe('multi-select chip presentation lifecycle', () => {
   it('waits for every simultaneous exit and does not reset scroll while an active chip remains', async () => {
     const select = await createSelect(['a', 'b']);
     const [alpha, beta] = chips(select);
-    const alphaExit = makeAnimation(100);
-    const betaExit = makeAnimation(500);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [alphaExit.animation] });
-    Object.defineProperty(beta, 'getAnimations', { value: () => [betaExit.animation] });
+    const alphaExit = stubExit(alpha, 100);
+    const betaExit = stubExit(beta, 500);
     const input = (select as any)._input as HTMLInputElement;
     const content = (select as any)._inputContent as HTMLElement;
     input.placeholder = 'Choose a product';
@@ -244,8 +303,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('keeps the placeholder hidden when a chip is reselected during its exit', async () => {
     const select = await createSelect(['a']);
     const [alpha] = chips(select);
-    const exit = makeAnimation(300);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha, 300);
     const input = (select as any)._input as HTMLInputElement;
     input.placeholder = 'Choose a product';
 
@@ -265,8 +323,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('does not replace search text when the final exit restores the placeholder', async () => {
     const select = await createSelect(['a']);
     const [alpha] = chips(select);
-    const exit = makeAnimation(300);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha, 300);
     const input = (select as any)._input as HTMLInputElement;
 
     (alpha.querySelector('[part="chip-remove"]') as HTMLButtonElement).click();
@@ -282,8 +339,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('cancels a pending exit when the same key is selected again', async () => {
     const select = await createSelect();
     const [alpha] = chips(select);
-    const exit = makeAnimation();
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha);
     await select.setSelectedValues(['b']);
     expect(alpha.dataset.motion).toBe('exiting');
 
@@ -301,10 +357,8 @@ describe('multi-select chip presentation lifecycle', () => {
   it('finishes independent exits independently and clears pending exits on disconnect', async () => {
     const select = await createSelect();
     const [alpha, beta] = chips(select);
-    const alphaExit = makeAnimation(100);
-    const betaExit = makeAnimation(800);
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [alphaExit.animation] });
-    Object.defineProperty(beta, 'getAnimations', { value: () => [betaExit.animation] });
+    const alphaExit = stubExit(alpha, 100);
+    const betaExit = stubExit(beta, 800);
     await select.setSelectedValues([]);
     expect(select.getSelectedValues()).toEqual([]);
     expect(alpha.isConnected).toBe(true);
@@ -327,8 +381,7 @@ describe('multi-select chip presentation lifecycle', () => {
     const [alpha] = chips(select);
     vi.useFakeTimers();
     try {
-      const neverFinishes = makeAnimation(Number.POSITIVE_INFINITY);
-      Object.defineProperty(alpha, 'getAnimations', { value: () => [neverFinishes.animation] });
+      const neverFinishes = stubExit(alpha, Number.POSITIVE_INFINITY);
       await select.setSelectedValues([]);
       expect(alpha.isConnected).toBe(true);
 
@@ -343,8 +396,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('clears pending visual exits immediately when selection mode changes', async () => {
     const select = await createSelect();
     const [alpha, beta] = chips(select);
-    const exit = makeAnimation();
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha);
     await select.setSelectedValues(['b']);
     expect(alpha.isConnected).toBe(true);
 
@@ -359,8 +411,7 @@ describe('multi-select chip presentation lifecycle', () => {
   it('moves focus out of an exiting chip and never focuses an inert remove control', async () => {
     const select = await createSelect();
     const [alpha, beta] = chips(select);
-    const exit = makeAnimation();
-    Object.defineProperty(alpha, 'getAnimations', { value: () => [exit.animation] });
+    const exit = stubExit(alpha);
     const alphaRemove = alpha.querySelector<HTMLButtonElement>('[part="chip-remove"]')!;
     alphaRemove.focus();
 

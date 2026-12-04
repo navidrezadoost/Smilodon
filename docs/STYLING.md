@@ -414,6 +414,8 @@ The component exposes the following parts for styling:
 | `group-header` | Div | Header element that appears above each group of options. |
 | `checkmark` | Icon | Selected check icon (if visible). |
 | `chip` | Chip | Selected item chip in multi-select. |
+| `chip-label` | Span | The text label inside a chip. |
+| `chip-exiting` | Chip | A chip currently playing its exit animation (temporarily `inert` / `aria-hidden`, then removed). |
 | `chip-remove` | Button | Close button on a chip. |
 | `clear-button` | Button | Clear control button in input area (optional). |
 | `clear-icon` | Span | Icon/text content inside clear button. |
@@ -532,6 +534,28 @@ The entry animation applies only when Core creates a new selected chip. Existing
 keyed chips keep their DOM nodes and do not replay entry motion on unrelated
 updates. Exit defaults to immediate removal and also becomes immediate under a
 reduced-motion preference.
+
+**Portability note (W1-R19C.6).** Engine behaviour differs: Firefox runs
+outer-tree `::part(chip)` / `::part(chip-exiting)` animations on the
+shadow-internal badge directly, but Chromium does not run them deterministically
+— the rule's `animation-name` appears in the computed style yet the exiting
+chip's animation is never instantiated (and the enter animation can be replayed
+by an unrelated update). To keep a single, backward-compatible authoring model,
+Core takes ownership of the chip's enter/exit motion through the Web Animations
+API: it reads the animation(s) declared for the part being presented, finds the
+matching `@keyframes` (built-in `badgeEnter` / `badgeExit` from the shadow
+stylesheet, or your own names from the document), suppresses the engine
+animation, and runs one Core-owned animation materialised from those keyframes.
+You keep authoring ordinary `::part(chip)` / `::part(chip-exiting)` rules; no
+configuration or API change is required. The owned animations are cancelled and
+released when the chip finishes exiting, is reselected, or the component tears
+down, so repeated selection cycles do not accumulate work. The animation remains
+purely presentational: it never drives selection state, and the exit node is
+removed by the first of animation completion or a bounded fallback. One
+implementation detail worth knowing: while Core owns a badge's animation, that
+badge's *computed* `animation-name` / `animation-duration` read `none` / `0s`
+(the declarative animation is suppressed); the authored duration still applies to
+the Core-owned animation.
 
 You can also replace the default chip remove mark with custom markup:
 

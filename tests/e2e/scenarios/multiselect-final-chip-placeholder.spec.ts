@@ -56,7 +56,12 @@ async function capture(host: Locator) {
       inputRect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       scrollLeft: content.scrollLeft,
       animations: chips.flatMap((chip) => chip.getAnimations().map((animation: Animation) => ({
+        // W1-R19C.6 (Option A): chip motion is driven by presenter-owned WAAPI
+        // animations, which have no `animationName`. Identify an owned animation
+        // by having keyframes, and keep the (now usually undefined) CSS name for
+        // diagnostics.
         name: (animation as CSSAnimation).animationName,
+        owned: ((animation.effect as KeyframeEffect | null)?.getKeyframes?.() ?? []).length > 0,
         state: animation.playState,
         currentTime: animation.currentTime,
         endTime: animation.effect?.getComputedTiming().endTime,
@@ -80,7 +85,7 @@ test.describe('final multi-select chip placeholder lifecycle', () => {
     expect(during.domChipCount).toBe(1);
     expect(during.exitingChipCount).toBe(1);
     expect(during.placeholderText).toBe('');
-    expect(during.animations.some((animation) => animation.name === 'finalChipExit' && animation.state === 'running')).toBe(true);
+    expect(during.animations.some((animation) => animation.owned && animation.state === 'running')).toBe(true);
 
     await page.waitForTimeout(250);
     const midpoint = await capture(host);

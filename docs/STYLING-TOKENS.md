@@ -507,3 +507,17 @@ its remove control disabled. It is removed when all finite CSS animations
 finish, with a bounded fallback; `animation: none` and reduced-motion
 preferences remove it immediately. Entry animations run only for newly created
 chips, and keyed chips retain DOM identity through unrelated updates.
+
+These `::part`-authored consumer keyframes are portable across engines
+(W1-R19C.6). Where an engine does not run outer-tree `::part()` animations on
+shadow-internal elements deterministically (Chromium), Core takes ownership of the
+chip's enter/exit motion through the Web Animations API: it reads the animation(s)
+declared for the part being presented, resolves the matching `@keyframes`
+(built-in names from Core's shadow stylesheet, consumer names from the document),
+suppresses the engine animation, and runs one Core-owned animation. The owned
+animations are cancelled and released on exit completion, reselect, and teardown,
+so repeated cycles do not accumulate work. No token or API change is required; see
+[docs/STYLING.md](./STYLING.md) for the full explanation. (While Core owns a
+badge's animation, that badge's *computed* `animation-name` / `animation-duration`
+read `none` / `0s`; the authored duration still applies to the Core-owned
+animation.)
