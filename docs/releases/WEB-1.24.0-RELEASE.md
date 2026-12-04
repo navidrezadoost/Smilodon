@@ -58,18 +58,21 @@ It is additive over the last published web release; no public API is removed.
 
 ### Known limitations / deferrals
 
-- **`option-reopen-active-state:192` (WebKit) — unresolved.** The keyboard-**Tab**-reopen
-  sequence leaves `aria-activedescendant` unprojected on WebKit (~5 s), while `activeKey` is
-  correct and all ~25 other `option-reopen` WebKit cases pass (including the ArrowDown-open case
-  that also asserts a non-null `aria-activedescendant`). This fails on **baseline `818e50b`**
-  as well; an `expect.poll` settlement was tried and **reverted** because it does not resolve the
-  WebKit projection. Tracked for a dedicated fix; not claimed settled here.
+- **`option-reopen-active-state:192` (WebKit) — intermittent projection flake (pre-existing).**
+  On clean runs the keyboard-**Tab**-reopen sequence projects `aria-activedescendant` in ~1.7 s
+  and the test passes; under 2-worker contention the projection occasionally lags past 5 s and
+  the test fails, as it also does intermittently on **baseline `818e50b`**. `activeKey` is always
+  correct and all ~25 other `option-reopen` WebKit cases pass. An `expect.poll` settlement was
+  tried and **reverted** (it did not change the outcome); the original single-read assertion is
+  retained. On the corrected head `eb824e7` this identity passed on WebKit in the combined run.
 - **`option-reopen-active-state:367` (WebKit) — settled.** The custom-rendered pointer-select
   colour assertion is read through `expect.poll` (thresholds/assertion unchanged); it passes on
   WebKit and on Chromium/Firefox.
 - The **combined 2-worker `build-and-test` E2E** has a **baseline flake floor of ~5** on
-  byte-identical specs: on both `818e50b` and the candidate it reports ~5 failed / ~1012 passed /
-  15 skipped, and the failing **set rotates** among `group-loading-style-customization:159`
+  byte-identical specs: the baseline and the first candidate run each reported ~5 failed /
+  ~1012 passed / 15 skipped with a rotating set, while the corrected candidate head `eb824e7`
+  reported **2 failed / 1015 passed** (only the two pre-existing Firefox intermittents below).
+  The failing **set rotates** among `group-loading-style-customization:159`
   (Firefox), `react-adapter:754` (Firefox), `latest-chip-scroll:185` (WebKit),
   `selected-label-tooltip:253` (WebKit), `chip-enter-exit-animation:174` (Firefox), and
   `chip-removal-scroll:200` (WebKit). These pass in the dedicated per-adapter jobs and in

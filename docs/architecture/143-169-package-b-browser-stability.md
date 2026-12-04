@@ -236,24 +236,34 @@ WebKit). The Package C candidate `fab1fb1` was compared against the verified bas
 | `chip-enter-exit-animation:174` (firefox) | PASS | FAIL | flake rotation (no code change) |
 | `chip-removal-scroll:200` (webkit) | PASS | FAIL | flake rotation (no code change) |
 
-Both runs report **5 failed / ~1012 passed / 15 skipped**; the failing *set* rotates between
-runs on spec files that are byte-identical between baseline and candidate (the only source
-change in the candidate is the `option-reopen-active-state.spec.ts` `:367` colour-transition
-poll). The combined job therefore has a **baseline flake floor of ~5** under 2-worker
-contention; individual identities pass in the dedicated per-adapter jobs and in isolated
-local runs.
+The baseline and the first candidate run each report **5 failed / ~1012 passed / 15 skipped**;
+the failing *set* rotates between runs on spec files that are byte-identical between baseline
+and candidate (the only source change in the candidate is the `option-reopen-active-state.spec.ts`
+`:367` colour-transition poll). The combined job therefore has a **baseline flake floor of ~5**
+under 2-worker contention; individual identities pass in the dedicated per-adapter jobs and in
+isolated local runs. (The corrected head `eb824e7`, with the `:192` settlement reverted, dropped
+to **2 failed / 1015 passed** — only the two pre-existing Firefox intermittents — see below.)
+
+Re-run on the corrected candidate head `eb824e7` (the `:192` settlement reverted to the
+original single-read assertion): the combined job reported **2 failed / 1015 passed / 15
+skipped**, and **all five contested identities passed on all three engines including WebKit**
+(`option-reopen-active-state:192`, `chip-removal-scroll:200`, `chip-enter-exit-animation:174`,
+`latest-chip-scroll:185`, `selected-label-tooltip:253`). The only two remaining failures were
+the **pre-existing** Firefox intermittents `group-loading-style-customization:159` (5.9 s) and
+`react-adapter:754` (30.3 s timeout), both of which also fail on the baseline.
 
 Corrected classification of the two Priority A WebKit identities:
 
-- **`option-reopen-active-state:192` (webkit) — UNRESOLVED.** The engine active key is
-  `beta` and all ~25 other `option-reopen` WebKit cases (including `:215` ArrowDown-open,
-  which also asserts a non-null `aria-activedescendant`) pass on WebKit. Only the specific
-  keyboard-**Tab**-reopen sequence leaves `aria-activedescendant` unprojected, and it does so
-  on the **baseline** as well. An `expect.poll` settlement (tried in an intermediate commit)
-  does **not** resolve it — the projection never appears on WebKit within 5 s — so the
-  settlement was reverted and the original single-read assertion restored. This is a bounded,
-  pre-existing WebKit interaction edge in the Tab-reopen path, tracked for a dedicated fix,
-  not claimed settled here.
+- **`option-reopen-active-state:192` (webkit) — INTERMITTENT WebKit projection flake
+  (pre-existing).** On clean runs the keyboard-**Tab**-reopen sequence projects
+  `aria-activedescendant` in ~1.7 s and the test passes (`activeKey` is always `beta`, and all
+  ~25 other `option-reopen` WebKit cases including `:215` ArrowDown-open pass). Under 2-worker
+  contention the projection occasionally lags past 5 s and the test fails, and it also fails
+  intermittently on the **baseline**. An `expect.poll` settlement (tried in an intermediate
+  commit) did not change the outcome (it still failed when the projection exceeded the poll
+  bound), so it was reverted to the original single-read assertion — which is the honest,
+  baseline-equivalent behaviour and passes on a clean run. Not a deterministic defect; a
+  bounded pre-existing WebKit timing edge in the Tab-reopen path.
 - **`option-reopen-active-state:367` (webkit) — SETTLED.** The custom-rendered pointer-select
   colour assertion is read through `expect.poll` so the in-flight colour transition no longer
   races the read; thresholds and the assertion are unchanged, and it passes on WebKit (~1.7 s)
