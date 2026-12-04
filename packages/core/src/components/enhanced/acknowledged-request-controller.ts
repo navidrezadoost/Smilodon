@@ -24,6 +24,14 @@ import {
   type DataSearchMode,
 } from '../../data-loading/request-coordinator.js';
 import type {
+  DatasetReplacement,
+  DatasetReplacementResult,
+  ItemPresentationRecord,
+  ItemPresentationResolver,
+  PresentationRefreshOptions,
+  PresentationRefreshResult,
+} from '../../data-loading/presentation-refresh.js';
+import type {
   DataLoadingConfigErrorDetail,
   DataLoadingStateSnapshot,
   DataProjectionEventDetail,
@@ -125,6 +133,8 @@ export class AcknowledgedRequestController {
   private pendingSearchQuery: string | null = null;
   private lastRequest: DataRequest | null = null;
   private readonly projector: AcknowledgedSnapshotProjector;
+  /** Highest presentation-refresh revision applied (or in flight) on this instance. */
+  private lastAppliedRevision = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly deps: AcknowledgedRequestDeps) {
     this.projector = new AcknowledgedSnapshotProjector(this.createProjectorDeps());
@@ -361,6 +371,169 @@ export class AcknowledgedRequestController {
   retryAcknowledgedProjection(): Promise<void> {
     const snapshot = this.coordinator?.getSnapshot() ?? null;
     return this.projector.retry(snapshot);
+  }
+
+  // ---- refreshItemPresentation (SM-144) ----
+
+  /**
+   * Apply a locale/presentation remap to every accepted record through the
+   * consumer's resolver, then project the refreshed snapshot through the
+   * existing acknowledged projection lifecycle and await settlement.
+   *
+   * Returns a truthful asynchronous result: `applied` only once this revision's
+   * projection has settled; `stale` when a newer revision (or a disconnect)
+   * superseded it; `invalid` on resolver error before any mutation; `failed`
+   * when a resolved projection fails after authoritative commit.
+   */
+  async refreshItemPresentation(
+    resolve: ItemPresentationResolver,
+    options: PresentationRefreshOptions,
+  ): Promise<PresentationRefreshResult> {
+    const coordinator = this.coordinator;
+    if (!coordinator || !this.ready) {
+      return { status: 'unsupported', reason: 'acknowledged data loading is not active' };
+    }
+    const revision = options?.revision;
+    if (typeof revision !== 'number' || !Number.isFinite(revision)) {
+      return { status: 'invalid', errors: ['revision must be a finite number'] };
+    }
+    if (revision <= this.lastAppliedRevision) {
+      // Not strictly newer than an accepted/in-flight revision: refuse to let a
+      // stale bridge overwrite a more recent localization.
+      return { status: 'stale' };
+    }
+    if (this.projector.inFlight) {
+      // A completion/pagination projection is settling; a presentation refresh
+      // must not race it. The caller can retry with the same (still-newer)
+      // revision once the in-flight projection clears.
+      return { status: 'stale' };
+    }
+
+    // Stage records first: run the resolver over a snapshot copy and validate
+    // before any authoritative mutation. A resolver error aborts with no commit.
+    const sourceSnapshot = coordinator.getSnapshot();
+    const stagedErrors: string[] = [];
+    const staged = sourceSnapshot.items.map((item, index) => {
+      const key = this.deps.itemAdapter().getKey(item, index);
+      const record: ItemPresentationRecord = {
+        key,
+        value: this.deps.itemAdapter().getValue(item, index),
+        item,
+        label: this.deps.itemAdapter().getLabel(item, index),
+        disabled: this.deps.itemAdapter().isDisabled?.(item, index) === true,
+        groupKey: this.deps.itemAdapter().getGroupKey?.(item, index) ?? null,
+      };
+      let outcome: ReturnType<ItemPresentationResolver>;
+      try {
+        outcome = resolve(record);
+      } catch (error) {
+        stagedErrors.push(`resolver threw for key ${String(key)}: ${error instanceof Error ? error.message : String(error)}`);
+        return item;
+      }
+      if (outcome && typeof outcome === 'object') {
+        if ('error' in outcome && typeof outcome.error === 'string') {
+          stagedErrors.push(outcome.error || `resolver reported an error for key ${String(key)}`);
+          return item;
+        }
+        if ('item' in outcome) return outcome.item;
+        if ('unchanged' in outcome && outcome.unchanged === true) return item;
+      }
+      stagedErrors.push(`resolver returned an unrecognized result for key ${String(key)}`);
+      return item;
+    });
+    if (stagedErrors.length > 0) {
+      return { status: 'invalid', errors: Object.freeze(stagedErrors) };
+    }
+
+    // Apply the staged presentation to the coordinator's current accepted items.
+    // We only rely on the staged length matching the accepted length; if a
+    // completion landed between snapshot and commit (length drift), skip.
+    const committed = coordinator.refreshAcceptedItems((items) =>
+      items.length === staged.length ? staged : undefined,
+    );
+    if (!committed) {
+      // Length drifted between snapshot and commit (e.g. a completion landed).
+      // No authoritative mutation happened; treat as stale so the caller can
+      // re-run against the new dataset with a fresh revision.
+      return { status: 'stale' };
+    }
+    // Record the applied revision only after a successful authoritative commit
+    // so a failed/rolled-back attempt never advances the monotonic guard.
+    this.lastAppliedRevision = revision;
+
+    return this.settleRefreshProjection(revision);
+  }
+
+  private async settleRefreshProjection(revision: number): Promise<PresentationRefreshResult> {
+    const coordinator = this.coordinator;
+    if (!coordinator) return { status: 'stale' };
+    try {
+      await this.projector.project(coordinator.getSnapshot(), null, false);
+    } catch (error) {
+      return {
+        status: 'failed',
+        phase: 'projection',
+        committed: true,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
+    // A newer revision replaced ours while settling, or we disconnected.
+    if (!this.deps.isConnected()) return { status: 'stale' };
+    if (this.lastAppliedRevision > revision) return { status: 'stale' };
+    if (this.projector.projectionPending) {
+      // Projection failed and remained pending for retry recovery: report the
+      // honest failure while leaving the coordinator's committed items intact.
+      return { status: 'failed', phase: 'projection', committed: true, reason: 'projection pending recovery' };
+    }
+    return { status: 'applied', revision };
+  }
+
+  // ---- replaceDataSet (SM-144) ----
+
+  /**
+   * Atomically replace the accepted dataset for an acknowledged local-page
+   * setup, then project it through the existing lifecycle.
+   *
+   * Selection is intentionally untouched here; the component reconciles
+   * selection retention after the new dataset is committed.
+   */
+  async replaceDataSet(dataset: DatasetReplacement): Promise<DatasetReplacementResult> {
+    const coordinator = this.coordinator;
+    if (!coordinator || !this.ready) {
+      return { status: 'unsupported', reason: 'acknowledged data loading is not active' };
+    }
+    if (this.deps.dataLoadingConfig().searchMode !== 'local') {
+      // Remote/hybrid/cursor replacement is not authorized in this increment.
+      return { status: 'unsupported', reason: 'replaceDataSet supports acknowledged local-page pagination only' };
+    }
+    if (this.projector.inFlight) {
+      return { status: 'stale' };
+    }
+
+    const result = coordinator.replaceAcceptedDataSet({
+      items: dataset?.items ?? [],
+      initialPage: dataset?.initialPage,
+      hasMore: dataset?.hasMore,
+    });
+    if (!result.ok) {
+      return { status: 'invalid', errors: result.errors };
+    }
+
+    try {
+      await this.projector.project(coordinator.getSnapshot(), null, false);
+    } catch (error) {
+      return {
+        status: 'failed',
+        phase: 'projection',
+        committed: true,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (!this.deps.isConnected()) return { status: 'stale' };
+    if (this.projector.projectionPending) {
+      return { status: 'failed', phase: 'projection', committed: true, reason: 'projection pending recovery' };
+    }
+    return { status: 'applied' };
   }
 
   // ---- acknowledgedSnapshotDiffersFromLoadedItems ----

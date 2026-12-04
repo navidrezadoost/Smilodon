@@ -39,6 +39,11 @@ import type {
   DataRequestCompletionResult,
   ResolvedDataLoadingConfig,
   EmptyStateContext,
+  ItemPresentationResolver,
+  PresentationRefreshOptions,
+  PresentationRefreshResult,
+  DatasetReplacement,
+  DatasetReplacementResult,
 } from "@smilodon/core";
 
 type CoreModule = typeof import("@smilodon/core");
@@ -443,6 +448,25 @@ export interface SelectHandle {
 
   /** Programmatically set grouped items */
   setGroupedItems: (groups: GroupedItem[]) => void;
+
+  /**
+   * Refresh the localized presentation of the currently accepted dataset
+   * (acknowledged pagination only) without changing identity, order, pagination
+   * or selection. Prefer this over `setItems` for locale switches. Resolves once
+   * the requested revision's projection has settled.
+   */
+  refreshItemPresentation: (
+    resolve: ItemPresentationResolver,
+    options: PresentationRefreshOptions,
+  ) => Promise<PresentationRefreshResult>;
+
+  /**
+   * Atomically replace the accepted dataset (acknowledged local-page only) with
+   * an explicit page seed and `hasMore`. Selection is retained by identity.
+   */
+  replaceDataSet: (
+    dataset: DatasetReplacement,
+  ) => Promise<DatasetReplacementResult>;
 
   /** Clear the selection */
   clear: () => void;
@@ -1602,6 +1626,23 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     },
     setGroupedItems: (groups: GroupedItem[]) => {
       elementRef.current?.setGroupedItems(groups);
+    },
+    refreshItemPresentation: (
+      resolve: ItemPresentationResolver,
+      options: PresentationRefreshOptions,
+    ): Promise<PresentationRefreshResult> => {
+      const element = elementRef.current;
+      if (!element?.refreshItemPresentation) {
+        return Promise.resolve({ status: "unsupported", reason: "Core does not support presentation refresh" });
+      }
+      return element.refreshItemPresentation(resolve, options);
+    },
+    replaceDataSet: (dataset: DatasetReplacement): Promise<DatasetReplacementResult> => {
+      const element = elementRef.current;
+      if (!element?.replaceDataSet) {
+        return Promise.resolve({ status: "unsupported", reason: "Core does not support dataset replacement" });
+      }
+      return element.replaceDataSet(dataset);
     },
     clear: () => {
       elementRef.current?.setSelectedValues([]);
