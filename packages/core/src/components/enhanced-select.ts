@@ -543,6 +543,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     observeSelectedLabelTooltipTargets: () => this._chipPresenter.observeTargets(),
     refreshSelectedLabelTooltipMeasurements: () => this._chipPresenter.refreshMeasurements(),
     refreshDetachedSelectedRecords: (relabel) => this._refreshDetachedSelectedRecords(relabel),
+    enumerateDetachedSelectedRecords: () => this._enumerateDetachedSelectedRecords(),
     invalidateAsyncSelectionLookups: () => { this._asyncGeneration += 1; },
     handleSearch: (query) => this._handleSearch(query),
     handleOpen: () => this._handleOpen(),
@@ -1396,6 +1397,25 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._updateInputDisplay();
     this._chipPresenter.observeTargets();
     this._chipPresenter.refreshMeasurements();
+  }
+  /**
+   * Read-only enumeration of genuinely detached selected records: selected
+   * identities that are absent from the current accepted item registry. Mirrors
+   * the lookup used by `_refreshDetachedSelectedRecords` without mutating any
+   * state, so the controller can validate detached replacements before the
+   * authoritative presentation-refresh commit.
+   */
+  private _enumerateDetachedSelectedRecords(): Array<{ key: SelectKey; item: unknown }> {
+    const detached: Array<{ key: SelectKey; item: unknown }> = [];
+    const selectedEntries = this._getSelectedEntries();
+    for (const key of [...this._selectedRecordCache.keys()]) {
+      if (this._itemRegistry.keyToRecord.has(key)) continue;
+      const entry = selectedEntries.find((candidate) => candidate.key === key);
+      const current = entry ?? this._selectedRecordCache.resolve(key, this._itemRegistry);
+      if (!current) continue;
+      detached.push({ key, item: current.item });
+    }
+    return detached;
   }
 
 
@@ -5475,6 +5495,15 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   /** Test-only completion seam; accepted snapshots are projected from coordinator state. */
   private async _completeDataRequestForTest(completion: unknown): Promise<string> {
     return this._acknowledged.completeForTest(completion);
+  }
+
+  /** Test-only NON-awaited completion seam (leaves the projection in flight). */
+  private _acceptDataRequestForTest(completion: unknown): string {
+    return this._acknowledged.acceptForTest(completion);
+  }
+
+  private _waitForAcknowledgedProjectionForTest(): Promise<void> {
+    return this._acknowledged.waitForProjectionForTest();
   }
 
   private _failNextAcknowledgedProjectionForTest(stage: 'before-publish' | 'after-publish' = 'before-publish'): void {
