@@ -205,6 +205,226 @@ test.describe("Issue #144 presentation refresh", () => {
 });
 
 /**
+ * A6 browser qualification matrix — mandated corrective cases exercised in a
+ * real browser across Chromium/Firefox/WebKit: stale in-flight completion (M6),
+ * stale in-flight selected-record lookup (M7), rapid revisions convergence
+ * (M11), and single-select round-trip.
+ */
+test.describe("Issue #144 A6 browser matrix", () => {
+  test("M6: a previous-locale completion arriving after a refresh is stale (no page applied, labels stay FA)", async ({ page }) => {
+    const select = await setupPagedSelect(page);
+    await loadCumulative(select, EN.slice(0, 12));
+
+    // Start a page-3 load in the EN generation without completing it.
+    const before = await select.evaluate(() => (window as any).__issue144Loads.length);
+    await select.evaluate(async (el: any) => { await el._loadMoreItems("manual"); });
+    await expect
+      .poll(async () => select.evaluate(() => (window as any).__issue144Loads.length))
+      .toBeGreaterThan(before);
+    const pending = await select.evaluate((el: any) => {
+      const req = (window as any).__issue144Loads[(window as any).__issue144Loads.length - 1].request;
+      return { requestId: req.requestId, queryGeneration: req.queryGeneration };
+    });
+
+    expect(await refreshLocale(select, "fa", 1)).toEqual({ status: "applied", revision: 1 });
+    expect(await select.evaluate((el: any) => el._dataRequestCoordinator.getSnapshot().items.length)).toBe(12);
+
+    // The stale EN completion (18 EN records) must be rejected.
+    const outcome = await select.evaluate(
+      (el: any, payload) => el._completeDataRequestForTest(payload),
+      {
+        requestId: (pending as any).requestId,
+        queryGeneration: (pending as any).queryGeneration,
+        status: "succeeded",
+        items: EN.slice(0, 18),
+        hasMore: true,
+      },
+    );
+    expect(outcome).toBe("stale");
+    const accepted = await select.evaluate((el: any) =>
+      el._dataRequestCoordinator.getSnapshot().items.map((i: any) => ({ value: i.value, label: i.label })),
+    );
+    expect(accepted).toHaveLength(12);
+    expect(accepted.every((i: { value: string; label: string }) => i.label === FA[i.value])).toBe(true);
+  });
+
+  test("M7: a stale in-flight selected-record lookup emits no spurious change event and cannot clobber FA", async ({ page }) => {
+    await page.goto(playgroundUrl);
+    await page.waitForLoadState("networkidle");
+    const select = page.locator("#issue-144-m7-select");
+    await page.evaluate(async ({ en }) => {
+      await customElements.whenDefined("enhanced-select");
+      const s = document.createElement("enhanced-select") as any;
+      s.id = "issue-144-m7-select";
+      const resolvers: Array<(items: unknown[]) => void> = [];
+      let calls = 0;
+      s.updateConfig({
+        searchable: true,
+        selection: { mode: "multi", closeOnSelect: false },
+        infiniteScroll: { enabled: true, pageSize: 6, initialPage: 1 },
+        serverSide: {
+          enabled: true,
+          fetchSelectedItems: (values: unknown[]) => {
+            const call = calls;
+            calls += 1;
+            return new Promise<unknown[]>((resolve) => {
+              resolvers[call] = () => resolve(values.map((v) => en.find((e: any) => e.value === v)));
+            });
+          },
+        },
+      });
+      s.setItems(en.slice(0, 6));
+      document.body.appendChild(s);
+      (window as any).__m7Resolvers = resolvers;
+      (window as any).__m7Changes = [];
+      s.addEventListener("change", () => (window as any).__m7Changes.push("change"));
+      s._enableAcknowledgedDataLoadingForTest(
+        { dataLoading: { protocol: "acknowledged", searchMode: "local", paginationMode: "page", fetchLimit: 6 }, infiniteScroll: { pageSize: 6, initialPage: 1 } },
+        { hasMore: true },
+      );
+      await s._setAcknowledgedDataLoadingReadyForTest();
+    }, { en: EN });
+
+    // Establish 'i' selected (fetch 0 resolves immediately).
+    await select.evaluate((el: any) => { el.setSelectedValues(["i"]); });
+    await expect.poll(async () => select.evaluate(() => (window as any).__m7Resolvers.length)).toBeGreaterThan(0);
+    await select.evaluate(() => (window as any).__m7Resolvers[0](null));
+    await expect.poll(async () => select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe("Kiwi");
+
+    // Make 'i' detached and refresh to FA.
+    await select.evaluate((el: any, payload) => el.replaceDataSet(payload), { items: EN.slice(0, 6), initialPage: 1, hasMore: true });
+    await select.evaluate((el: any, payload) => {
+      const resolve = (record: any) => {
+        const next = payload.fa[String(record.value)];
+        if (next === record.label) return { unchanged: true };
+        return { item: { ...record.item, label: next } };
+      };
+      return el.refreshItemPresentation(resolve, { revision: 1 });
+    }, { fa: FA });
+    await expect.poll(async () => select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe(FA.i);
+
+    // Start a deferred lookup (fetch 1) that is IN FLIGHT before a second refresh.
+    await select.evaluate((el: any) => { el.setSelectedValues(["i"]); });
+    await expect.poll(async () => select.evaluate(() => (window as any).__m7Resolvers.length)).toBeGreaterThan(1);
+    await select.evaluate((el: any, payload) => {
+      const resolve = (record: any) => {
+        const next = payload.fa[String(record.value)];
+        if (next === record.label) return { unchanged: true };
+        return { item: { ...record.item, label: next } };
+      };
+      return el.refreshItemPresentation(resolve, { revision: 2 });
+    }, { fa: FA });
+    // Reset change log, then let the stale EN lookup resolve.
+    await select.evaluate(() => { (window as any).__m7Changes = []; });
+    await select.evaluate(() => (window as any).__m7Resolvers[1](null));
+
+    // Detached record still FA and NO spurious change event from the stale lookup.
+    await expect.poll(async () => select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe(FA.i);
+    expect(await select.evaluate(() => (window as any).__m7Changes.length)).toBe(0);
+  });
+
+  test("M11: rapid FA/EN/FA revisions converge to the newest (FA) with no throwing", async ({ page }) => {
+    const select = await setupPagedSelect(page);
+    await loadCumulative(select, EN.slice(0, 12));
+    await loadCumulative(select, EN.slice(0, 18));
+    await select.evaluate((el: any) => el.setSelectedValues(["i"]));
+
+    const results = await select.evaluate(
+      (el: any, { en, fa }) => {
+        const mk = (lang: "en" | "fa") => (record: any) => {
+          const value = String(record.value);
+          const next = lang === "fa" ? fa[value] : en.find((i: any) => i.value === value)!.label;
+          if (next === record.label) return { unchanged: true };
+          return { item: { ...record.item, label: next } };
+        };
+        return Promise.all([
+          el.refreshItemPresentation(mk("fa"), { revision: 1 }),
+          el.refreshItemPresentation(mk("en"), { revision: 2 }),
+          el.refreshItemPresentation(mk("fa"), { revision: 3 }),
+        ]);
+      },
+      { en: EN, fa: FA },
+    );
+    expect(["applied", "stale"]).toContain((results[2] as any).status);
+    expect(await select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe(FA.i);
+    const accepted = await select.evaluate((el: any) =>
+      el._dataRequestCoordinator.getSnapshot().items.map((i: any) => ({ value: i.value, label: i.label })),
+    );
+    expect(accepted.every((i: { value: string; label: string }) => i.label === FA[i.value])).toBe(true);
+  });
+
+  test("single-select: EN -> FA -> EN round-trip refreshes the input display only", async ({ page }) => {
+    await page.goto(playgroundUrl);
+    await page.waitForLoadState("networkidle");
+    const select = page.locator("#issue-144-single-select");
+    await page.evaluate(async ({ en }) => {
+      await customElements.whenDefined("enhanced-select");
+      const s = document.createElement("enhanced-select") as any;
+      s.id = "issue-144-single-select";
+      s.updateConfig({
+        searchable: true,
+        selection: { mode: "single", closeOnSelect: false },
+        infiniteScroll: { enabled: true, pageSize: 6, initialPage: 1 },
+      });
+      s.setItems(en.slice(0, 6));
+      document.body.appendChild(s);
+      (window as any).__singleLoads = [];
+      s.addEventListener("loadMore", (e: CustomEvent) => (window as any).__singleLoads.push((e as CustomEvent).detail));
+      s._enableAcknowledgedDataLoadingForTest(
+        { dataLoading: { protocol: "acknowledged", searchMode: "local", paginationMode: "page", fetchLimit: 6 }, infiniteScroll: { pageSize: 6, initialPage: 1 } },
+        { hasMore: true },
+      );
+      await s._setAcknowledgedDataLoadingReadyForTest();
+    }, { en: EN });
+
+    const loadOnce = async () => {
+      const before = await select.evaluate(() => (window as any).__singleLoads.length);
+      await select.evaluate((el: any) => el._loadMoreItems("manual"));
+      await expect.poll(async () => select.evaluate(() => (window as any).__singleLoads.length)).toBeGreaterThan(before);
+    };
+    await loadOnce();
+    let req = await select.evaluate((el: any) => {
+      const r = (window as any).__singleLoads[(window as any).__singleLoads.length - 1].request;
+      return { requestId: r.requestId, queryGeneration: r.queryGeneration };
+    });
+    await select.evaluate((el: any, payload) => el._completeDataRequestForTest(payload), {
+      requestId: (req as any).requestId, queryGeneration: (req as any).queryGeneration, status: "succeeded", items: EN.slice(0, 12), hasMore: true,
+    });
+    await loadOnce();
+    req = await select.evaluate((el: any) => {
+      const r = (window as any).__singleLoads[(window as any).__singleLoads.length - 1].request;
+      return { requestId: r.requestId, queryGeneration: r.queryGeneration };
+    });
+    await select.evaluate((el: any, payload) => el._completeDataRequestForTest(payload), {
+      requestId: (req as any).requestId, queryGeneration: (req as any).queryGeneration, status: "succeeded", items: EN.slice(0, 18), hasMore: true,
+    });
+    await select.evaluate((el: any) => el.setSelectedValues(["k"]));
+
+    const faApplied = await select.evaluate((el: any, payload) => {
+      const resolve = (record: any) => {
+        const next = payload.fa[String(record.value)];
+        if (next === record.label) return { unchanged: true };
+        return { item: { ...record.item, label: next } };
+      };
+      return el.refreshItemPresentation(resolve, { revision: 1 });
+    }, { fa: FA });
+    expect(faApplied).toEqual({ status: "applied", revision: 1 });
+    expect(await select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe(FA.k);
+
+    const enApplied = await select.evaluate((el: any, payload) => {
+      const resolve = (record: any) => {
+        const next = payload.en.find((i: any) => i.value === record.value)!.label;
+        if (next === record.label) return { unchanged: true };
+        return { item: { ...record.item, label: next } };
+      };
+      return el.refreshItemPresentation(resolve, { revision: 2 });
+    }, { en: EN });
+    expect(enApplied).toEqual({ status: "applied", revision: 2 });
+    expect(await select.evaluate((el: any) => el.getSelectedItems()[0]?.label)).toBe("Mango");
+  });
+});
+
+/**
  * Public-flow consumer fixture (review Finding 7): uses ONLY the public API —
  * `updateConfig({ dataLoading })`, the real `loadMore` event + public
  * `completeDataRequest(...)` (cumulative payload), `loadMore` trigger button and

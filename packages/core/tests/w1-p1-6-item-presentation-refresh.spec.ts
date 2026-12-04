@@ -148,30 +148,59 @@ describe('W1-P1.6 Issue #144 — item presentation refresh', () => {
     resetSelectConfig();
   });
 
-  describe('baseline reproduction: legacy setItems() does NOT refresh coherently', () => {
-    it('setItems(seed-sized FA list) discards cumulative accepted pages (the reported bug)', async () => {
+  // Documented PRE-FIX defect (not an endorsed contract). `setItems`/`setGroupedItems`
+  // remain the legacy source-sync path: they rebuild the registry from their
+  // argument only and deliberately do NOT touch the coordinator's cumulative
+  // accepted set. The two cases below pin that legacy divergence so the defect
+  // is traceable — the COHERENT replacement is exercised by the companion tests
+  // and by `replaceDataSet` / `refreshItemPresentation` below.
+  describe('legacy setItems() source sync diverges from the coordinator (pre-fix defect)', () => {
+    it('legacy setItems(seed-sized FA list) drops registry to 6 while coordinator keeps 18 (documented defect)', async () => {
       const select = createLocalPageSelect(EN);
       await loadThreePagesWithSelection(select);
 
       // Consumer emulates the React prop-sync with only the initial seed.
       select.setItems(EN.slice(0, 6).map((item) => ({ ...item, label: FA_LABELS[item.value] })));
 
-      // Defect: coordinator keeps 18 accepted records but the registry drops to 6,
-      // and the coordinator still holds the OLD (English) label — divergence.
+      // Pre-fix defect (pinned honestly, NOT an accepted success state):
+      // coordinator keeps 18 accepted records but the registry drops to 6, and
+      // the coordinator still holds the OLD (English) label — divergence.
       expect(coordinatorItems(select)).toHaveLength(18);
       expect(registryRecords(select)).toHaveLength(6);
     });
 
-    it('setItems(full FA list) rebuilds the view but leaves the coordinator on the old locale (divergence)', async () => {
+    it('legacy setItems(full FA list) refreshes the view but leaves the coordinator on the old locale (documented defect)', async () => {
       const select = createLocalPageSelect(EN);
       await loadThreePagesWithSelection(select);
 
       select.setItems(EN.slice(0, 18).map((item) => ({ ...item, label: FA_LABELS[item.value] })));
 
       const accepted = coordinatorItems(select) as LocalizedItem[];
-      // Registry refreshed, coordinator not: labels disagree.
+      // Pre-fix defect: registry refreshed, coordinator not — labels disagree.
       expect(accepted.find((i) => i.value === 'i')!.label).toBe('Kiwi');
       expect(registryRecords(select).find((r) => r.key === 'i')!.label).toBe(FA_LABELS.i);
+    });
+
+    it('coherent replacement (replaceDataSet) keeps registry and coordinator identical', async () => {
+      // The endorsed replacement path: a wholesale dataset change goes through
+      // replaceDataSet, which commits the coordinator's accepted set and projects
+      // it back so the registry and coordinator NEVER diverge (contrast with the
+      // pinned legacy defect above).
+      const select = createLocalPageSelect(EN);
+      await loadThreePagesWithSelection(select);
+
+      const faSeed = EN.slice(0, 6).map((item) => ({ ...item, label: FA_LABELS[item.value] }));
+      const result = await select.replaceDataSet({ items: faSeed, initialPage: 1, hasMore: true });
+      expect(result).toEqual({ status: 'applied' });
+
+      const accepted = coordinatorItems(select) as LocalizedItem[];
+      const registry = registryRecords(select);
+      expect(accepted).toHaveLength(6);
+      expect(registry).toHaveLength(accepted.length);
+      expect(registry.map((r) => r.key)).toEqual(accepted.map((i) => i.value));
+      expect(registry.map((r) => r.label)).toEqual(accepted.map((i) => i.label));
+      // Every visible label is the new locale — no residual EN record.
+      expect(accepted.every((i) => i.label === FA_LABELS[i.value])).toBe(true);
     });
   });
 
@@ -414,50 +443,122 @@ describe('W1-P1.6 Issue #144 — item presentation refresh', () => {
       expect(accepted.find((i) => i.value === 'i')!.label).toBe(FA_LABELS.i);
     });
 
-    it('M6: a previous-locale completion arriving after a refresh is rejected (not applied)', async () => {
+    it('M6: a previous-locale completion arriving after a refresh is stale and the refreshed labels are unchanged', async () => {
       const select = createLocalPageSelect(EN);
       const loads = collectLoads(select);
       await markReady(select);
       await loadCumulativePage(select, loads, EN.slice(0, 12), 'succeeded');
 
-      // Start page-3 load, then refresh before completing it.
+      // Start page-3 load in the EN generation, then refresh to FA before it completes.
       await (select as any)._loadMoreItems('manual');
       await vi.waitFor(() => { if (loads.length < 2) throw new Error('waiting'); }, { timeout: 2000 });
       const pending = loads[loads.length - 1].request;
 
       expect((await select.refreshItemPresentation(localeResolver('fa'), { revision: 1 })).status).toBe('applied');
+      const nextBefore = coordinatorItems(select).length;
+      expect(nextBefore).toBe(12);
 
-      // The in-flight request (issued in the pre-refresh generation) completion
-      // is still for the SAME generation (refresh does not bump generation), so
-      // it is accepted — but it must NOT overwrite the refreshed labels of the
-      // 12 already-accepted records; only the newly returned page is added.
+      // The refresh invalidated the in-flight EN-generation request; its
+      // completion (still carrying EN labels for 18 records) MUST be stale and
+      // MUST NOT overwrite the just-applied FA presentation.
       const outcome = await complete(select, pending, {
         status: 'succeeded',
         items: EN.slice(0, 18),
         hasMore: true,
       });
-      expect(outcome).toBe('accepted');
-      // The host returned EN labels for the cumulative 18; but the accepted set
-      // remains internally consistent (all-or-nothing committed snapshot). What
-      // must NOT happen is a partial mixed EN/FA set from a stale resolution.
+      expect(outcome).toBe('stale');
       const accepted = coordinatorItems(select) as LocalizedItem[];
-      const labels = new Set(accepted.map((i) => i.label === FA_LABELS[i.value] ? 'fa' : 'en'));
-      expect(labels.size).toBe(1);
+      expect(accepted).toHaveLength(12); // unchanged: no stale page was applied
+      expect(accepted.every((i) => i.label === FA_LABELS[i.value])).toBe(true);
+      expect(select.getDataLoadingState().hasMore).toBe(true);
+
+      // A valid current-generation request at the correct next page (page 3)
+      // must succeed and carry localized cumulative data.
+      const before = loads.length;
+      await (select as any)._loadMoreItems('manual');
+      await vi.waitFor(() => { if (loads.length <= before) throw new Error('waiting page 3'); }, { timeout: 2000 });
+      const current = loads[loads.length - 1].request as any;
+      expect(current.position).toEqual({ mode: 'page', page: 3 });
+      const cumulativeFA = EN.slice(0, 18).map((item) => ({ ...item, label: FA_LABELS[item.value] }));
+      const ok = await complete(select, current, { status: 'succeeded', items: cumulativeFA, hasMore: true });
+      expect(ok).toBe('accepted');
+      const after = coordinatorItems(select) as LocalizedItem[];
+      expect(after).toHaveLength(18);
+      expect(after.every((i) => i.label === FA_LABELS[i.value])).toBe(true);
     });
 
-    it('M7: a previous selected-record lookup after refresh cannot restore stale labels', async () => {
-      const select = createLocalPageSelect(EN);
-      await loadThreePagesWithSelection(select);
-      expect(selectedLabel(select)).toBe('Kiwi');
+    it('M7: an actual deferred selected-record lookup that resolves after a refresh cannot restore stale labels', async () => {
+      // Real deferred fetchSelectedItems lookup whose stale resolution must NOT
+      // overwrite a refreshed, DETACHED selected record. Detachment is the case
+      // where the fetched (old-locale) record would otherwise win over the
+      // retained refreshed presentation.
+      const fetchResolvers: Array<(items: unknown[]) => void> = [];
+      let fetchCalls = 0;
+      const select = document.createElement('enhanced-select') as EnhancedSelect;
+      select.updateConfig({
+        searchable: true,
+        selection: { mode: 'multi', closeOnSelect: false },
+        infiniteScroll: { enabled: true, pageSize: 6, initialPage: 1 },
+        serverSide: {
+          enabled: true,
+          fetchSelectedItems: (values: unknown[]) => {
+            const call = fetchCalls;
+            fetchCalls += 1;
+            return new Promise<unknown[]>((resolve) => {
+              fetchResolvers[call] = () => resolve(
+                values.map((value) => EN.find((e) => e.value === value)!),
+              );
+            });
+          },
+        } as any,
+      });
+      select.setItems(EN.slice(0, 6));
+      (select as any)._enableAcknowledgedDataLoadingForTest(
+        { dataLoading: { protocol: 'acknowledged', searchMode: 'local', paginationMode: 'page', fetchLimit: 6 }, infiniteScroll: { pageSize: 6, initialPage: 1 } },
+        { hasMore: true },
+      );
+      document.body.appendChild(select);
+      await markReady(select);
 
+      // First lookup establishes the 'i' selection (resolved immediately).
+      const first = select.setSelectedValues(['i']);
+      await vi.waitFor(() => { if (!fetchResolvers[0]) throw new Error('waiting fetch 0'); }, { timeout: 2000 });
+      fetchResolvers[0](null as never);
+      await first;
+      await vi.waitFor(() => { expect(selectedLabel(select)).toBe('Kiwi'); }, { timeout: 2000 });
+
+      // Replace the dataset so 'i' becomes DETACHED (still selected, absent from
+      // the accepted set), then refresh its presentation to FA.
+      await select.replaceDataSet({ items: EN.slice(0, 6), initialPage: 1, hasMore: true });
+      expect(select.getSelectedValues()).toEqual(['i']);
       expect((await select.refreshItemPresentation(localeResolver('fa'), { revision: 1 })).status).toBe('applied');
       expect(selectedLabel(select)).toBe(FA_LABELS.i);
 
-      // Force a legacy selection re-projection (as a prop re-sync would) and
-      // verify the retained-lookup path does NOT resurrect the EN label.
-      (select as any)._syncLegacySelectionFromEngine?.();
+      // Start a deferred selected-record re-sync whose fetch is IN FLIGHT before
+      // the refresh and resolves with the OLD-locale (EN) record AFTER it. The
+      // refresh advances the shared async selection generation at commit time,
+      // so this lookup's generation is superseded: it must be dropped entirely
+      // — no stale record retained AND no spurious change event emitted.
+      const lookup = select.setSelectedValues(['i']);
+      await vi.waitFor(() => { if (!fetchResolvers[1]) throw new Error('waiting fetch 1'); }, { timeout: 2000 });
+
+      // Refresh to FA while the lookup is still in flight.
+      expect((await select.refreshItemPresentation(localeResolver('fa'), { revision: 2 })).status).toBe('applied');
+      expect(selectedLabel(select)).toBe(FA_LABELS.i);
+
+      const changes: string[] = [];
+      select.addEventListener('change', () => changes.push('change'));
+
+      // Now let the stale EN lookup resolve.
+      fetchResolvers[1](null as never);
+      await lookup;
+
+      // The detached record must still present the refreshed FA label, and the
+      // superseded lookup must NOT emit a spurious change event.
+      await vi.waitFor(() => { expect(selectedLabel(select)).toBe(FA_LABELS.i); }, { timeout: 2000 });
       expect(selectedLabel(select)).toBe(FA_LABELS.i);
       expect(chipLabels(select)).toContain(FA_LABELS.i);
+      expect(changes).toEqual([]);
     });
 
     it('M8: a genuinely detached selected record (absent from accepted set) receives its updated label', async () => {

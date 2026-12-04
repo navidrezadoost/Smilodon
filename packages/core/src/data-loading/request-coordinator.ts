@@ -937,17 +937,28 @@ export class DataRequestCoordinator {
    *    total (throw on an unidentifiable record) so ambiguous identities are
    *    rejected rather than silently coalesced.
    *
-   * The refresh is rejected (returns `false`, no mutation) if any record's
-   * identity changes, if duplicate identities appear, or if `identify`/`remap`
-   * throw. Because the browse snapshot is re-mapped from its own records, a
-   * filtered snapshot's staged values can never be substituted into another
-   * snapshot on the basis of equal length.
+   * The refresh is rejected (returns `{ committed: false }`, no mutation) if
+   * any record's identity changes, if duplicate identities appear, or if
+   * `identify`/`remap` throw. Because the browse snapshot is re-mapped from its
+   * own records, a filtered snapshot's staged values can never be substituted
+   * into another snapshot on the basis of equal length.
+   *
+   * A successful refresh also invalidates any *in-flight* request that was
+   * issued under the previous presentation: the query generation is advanced
+   * and the established cancellation envelope is returned so the caller emits
+   * it. A completion for that prior request — even one carrying labels in the
+   * old locale — is therefore `stale` and never overwrites the refreshed set.
+   * Pagination continuity (last committed page, next eligible position, and
+   * legitimate exhaustion) is preserved: the generation epoch advances but the
+   * committed items, position and `hasMore` do not.
    */
   refreshAcceptedItems(
     remap: (item: unknown, index: number) => unknown,
     identify: (item: unknown) => SelectIdentity,
-  ): boolean {
-    if (typeof remap !== 'function' || typeof identify !== 'function') return false;
+  ): { committed: boolean; actions: readonly DataCoordinatorAction[] } {
+    if (typeof remap !== 'function' || typeof identify !== 'function') {
+      return { committed: false, actions: immutableActions([]) };
+    }
 
     const stageItems = (
       source: readonly unknown[],
@@ -988,20 +999,50 @@ export class DataRequestCoordinator {
     };
 
     const accepted = stageItems(this.items);
-    if (!accepted.ok) return false;
+    if (!accepted.ok) return { committed: false, actions: immutableActions([]) };
 
     // Re-map the browse snapshot's OWN identities (no cross-snapshot reuse),
     // validating it independently before any authoritative mutation.
     let nextBrowse: CoordinatorDataState | null = this.browseState;
     if (this.browseState) {
       const browse = stageItems(this.browseState.items);
-      if (!browse.ok) return false;
+      if (!browse.ok) return { committed: false, actions: immutableActions([]) };
       nextBrowse = { ...this.browseState, items: browse.items };
     }
 
+    // Invalidate any request issued under the *old* presentation epoch. The
+    // generation advances so its (possibly old-locale) completion is `stale`;
+    // the committed items, last page, next eligible position and `hasMore` are
+    // preserved, so pagination continuity and legitimate exhaustion survive.
+    const actions: DataCoordinatorAction[] = [];
+    const cancellation = this.invalidateActive('query-changed');
+    if (cancellation) {
+      actions.push(cancellation);
+      this.queryGeneration += 1;
+    }
+
     this.items = accepted.items;
+    if (nextBrowse) {
+      // The browse snapshot shares the refreshed epoch; drop any stale
+      // retry/error/status carried from the invalidated request so a later
+      // restore does not resurrect pre-refresh continuation state.
+      nextBrowse = {
+        ...nextBrowse,
+        retryAvailable: false,
+        retryPosition: undefined,
+        retryKind: undefined,
+        error: null,
+      };
+    }
     if (nextBrowse) this.browseState = nextBrowse;
-    return true;
+    if (cancellation) {
+      this.retryAvailable = false;
+      this.retryPosition = undefined;
+      this.retryKind = undefined;
+      this.error = null;
+      this.status = this.hasMore ? 'idle' : 'exhausted';
+    }
+    return { committed: true, actions: immutableActions(actions) };
   }
 
   /**
