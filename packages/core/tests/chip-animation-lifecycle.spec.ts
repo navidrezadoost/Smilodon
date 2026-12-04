@@ -69,7 +69,7 @@ function stubExit(badge: HTMLElement, endTime = 300): DeclaredExit {
   declaredExits.set(badge, { animation, endTime });
   const restoreAnimate = badge.animate;
   (badge as unknown as { animate: () => TestAnimation }).animate =
-    vi.fn(() => animation) as unknown as typeof badge.animate;
+    vi.fn(() => animation) as unknown as () => TestAnimation;
   return {
     animation,
     finish,
