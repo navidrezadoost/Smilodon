@@ -301,6 +301,20 @@ select.updateConfig({
 });
 ```
 
+### Smooth scroll correction on chip removal (Core 1.24.0; Issue #142)
+
+Removing a chip from the inline end of a horizontal chip viewport shrinks the scrollable range. When the current offset would exceed the new maximum, the browser used to clamp `scrollLeft` abruptly in a single frame. Core now moves the viewport smoothly to the nearest still-valid offset. Control it with `scrollOnChipRemovalBehavior` (`'smooth'` default, `'auto'` for an immediate correction); `prefers-reduced-motion` forces the instant path. It is independent of `scrollToLatestChip`/`scrollToLatestChipBehavior` (which govern a newly added chip) and preserves the offset when it is still valid.
+
+```ts
+select.updateConfig({
+  multiSelectDisplay: {
+    mode: 'horizontal',
+    overflowX: 'auto',
+    scrollOnChipRemovalBehavior: 'smooth',
+  },
+});
+```
+
 ### Custom empty-state content (Vanilla 1.11.0; Issue #93)
 
 Append a child with `slot="empty-state"` to customize terminal empty presentation. Core retains its built-in fallback when the slot has no assigned content. Listen for `emptyStateChange` to receive `{ context: { query, reason } }` or `{ context: null }`, and call `getEmptyStateContext()` for a readonly snapshot.

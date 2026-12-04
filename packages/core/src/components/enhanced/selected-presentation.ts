@@ -262,6 +262,13 @@ export interface ChipPresenterEffects {
   onRemove: (index: number, key: SelectKey) => void;
   /** Whether the host is currently connected (gates post-exit reconciliation). */
   isConnected: () => boolean;
+  /**
+   * #142: called synchronously immediately BEFORE the exiting chip's DOM node is
+   * detached. The component uses this to reserve the chip's laid-out width so the
+   * horizontal scroll range does not shrink (and clamp `scrollLeft`) inside the
+   * same frame as the removal. It must not mutate the badge.
+   */
+  beforeChipRemoved?: (badge: HTMLSpanElement) => void;
   /** Called after a chip finishes exiting (placeholder/tooltip refresh). */
   onExitFinished: () => void;
   /** Move focus out of an exiting chip before its exit animation starts. */
@@ -729,6 +736,8 @@ export class ChipPresenter {
     // `cancelOwnedAnimations` cancels every presenter-owned animation for the
     // badge (the exit animations are owned), so they are cancelled exactly once.
     this.elements.delete(key);
+    // #142: let the component reserve the chip's width before it leaves layout.
+    this.effects.beforeChipRemoved?.(expected);
     expected.remove();
     this.cancelOwnedAnimations(expected);
     if (this.effects.isConnected()) this.effects.onExitFinished();

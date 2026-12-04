@@ -1,0 +1,581 @@
+{
+  "direction": "ltr",
+  "before": {
+    "scrollLeft": 1634,
+    "scrollWidth": 1840,
+    "activeChips": 8
+  },
+  "final": {
+    "scrollLeft": 1416,
+    "scrollWidth": 1622,
+    "max": 1416,
+    "activeChips": 7
+  },
+  "removalFrameIdx": 19,
+  "firstShrinkIdx": 19,
+  "maxJump": 218,
+  "jumpFrame": 19,
+  "movingFrameCount": 1,
+  "samples": [
+    {
+      "t": 0,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 8,
+      "exiting": 0,
+      "removedConnected": true
+    },
+    {
+      "t": 17,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 33,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 50,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 67,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 83,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 100,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 117,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 133,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 150,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 167,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 183,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 200,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 217,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 233,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 250,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 267,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 283,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 300,
+      "scrollLeft": 1634,
+      "scrollWidth": 1840,
+      "clientWidth": 206,
+      "maxAbs": 1634,
+      "activeChips": 7,
+      "exiting": 1,
+      "removedConnected": true
+    },
+    {
+      "t": 317,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 333,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 350,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 367,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 383,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 400,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 417,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 433,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 450,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 467,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 483,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 500,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 516,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 533,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 550,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 567,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 583,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 600,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 616,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 633,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 650,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 666,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 683,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 700,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 717,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 733,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 750,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 767,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 783,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 800,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 816,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 833,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 850,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 867,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 883,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 900,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    },
+    {
+      "t": 903,
+      "scrollLeft": 1416,
+      "scrollWidth": 1622,
+      "clientWidth": 206,
+      "maxAbs": 1416,
+      "activeChips": 7,
+      "exiting": 0,
+      "removedConnected": false
+    }
+  ]
+}
