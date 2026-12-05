@@ -89,6 +89,89 @@ test.describe('React adapter browser certification @react-adapter', () => {
     await expect(page.locator('#controlled-value')).toHaveText('apple');
   });
 
+  test('SM-ARROW-REOPEN-01: pointer selection then arrowIcon reopen stays open with one onOpen and no extra onChange', async ({ page }) => {
+    await page.goto(`${fixtureUrl}?scenario=issue-119-custom-arrow`);
+    await waitForReactReady(page);
+
+    // Resolve the acknowledged remote page for an empty query so the real
+    // fixture options become selectable through the pointer path. The
+    // issue-119 fixture is intentionally excluded from waitForReactReady's
+    // search-event gate, so poll for the request before reading it.
+    const readRequest = () => page.evaluate(() =>
+      window.__smilodonReactCertification!.events
+        .filter((event) => event.type === 'searchEvent')
+        .map((event) => (event.detail as { request?: { requestId: string; queryGeneration: number } }).request)
+        .filter((request): request is { requestId: string; queryGeneration: number } => Boolean(request))
+        .at(-1) ?? null);
+    await expect.poll(readRequest).not.toBeNull();
+    const request = await readRequest();
+    expect(request).toBeTruthy();
+    await page.evaluate((req) => window.__smilodonReactCertification!.complete({
+      requestId: req!.requestId,
+      queryGeneration: req!.queryGeneration,
+      status: 'succeeded',
+      items: [
+        { value: 'apple', label: 'Apple' },
+        { value: 'banana', label: 'Banana' },
+        { value: 'cherry', label: 'Cherry' },
+      ],
+      hasMore: true,
+      nextCursor: 'arrow-reopen-cursor',
+    }), request).then((result) => expect(result).toBe('accepted'));
+
+    const host = page.locator('enhanced-select');
+    const input = host.locator('input');
+    const path = host.locator('[slot="arrow"] svg path');
+    await page.evaluate(() => window.__smilodonReactCertification!.clearEvents());
+
+    // Genuine pointer selection (never setSelectedValues) through the real option.
+    await input.click();
+    await expect(host.locator('select-option', { hasText: 'Banana' })).toBeVisible();
+    await host.locator('select-option', { hasText: 'Banana' }).click();
+    await expect(page.locator('#controlled-value')).toHaveText('banana');
+    await expect.poll(() => host.getAttribute('data-open')).toBeNull();
+    await expect.poll(async () => (await readEvents(page)).filter((event) => event.type === 'change').length).toBe(1);
+    expect((await readEvents(page)).filter((event) => event.type === 'open')).toHaveLength(1);
+    expect((await readEvents(page)).filter((event) => event.type === 'close')).toHaveLength(1);
+
+    // Arrow reopen — observe stability across the blur-close/settlement window
+    // in-page so the synchronous open activation is not missed.
+    await page.evaluate(() => {
+      const el = document.querySelector('enhanced-select')!;
+      const shadow = el.shadowRoot!;
+      const input2 = shadow.querySelector('input')!;
+      const dropdown = shadow.querySelector('.select-dropdown') as HTMLElement;
+      const state = () => `${el.getAttribute('data-open') === 'true'}/${input2.getAttribute('aria-expanded') === 'true'}/${getComputedStyle(dropdown).display !== 'none'}`;
+      (window as any).__smReactObs = { transitions: [] as string[], done: false };
+      const onClick = async () => {
+        el.removeEventListener('click', onClick, true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const start = performance.now();
+        let last = '';
+        while (performance.now() - start < 500) {
+          const key = state();
+          if (key !== last) { (window as any).__smReactObs.transitions.push(key); last = key; }
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+        (window as any).__smReactObs.done = true;
+      };
+      el.addEventListener('click', onClick, true);
+    });
+    await path.click();
+    await page.waitForFunction(() => (window as any).__smReactObs?.done === true, undefined, { timeout: 5000 });
+    const transitions = await page.evaluate(() => (window as any).__smReactObs.transitions as string[]);
+    expect(transitions).toEqual(['true/true/true']);
+
+    // Exactly one onOpen for the activation, no additional onClose/onChange.
+    expect((await readEvents(page)).filter((event) => event.type === 'open')).toHaveLength(2);
+    expect((await readEvents(page)).filter((event) => event.type === 'close')).toHaveLength(1);
+    expect((await readEvents(page)).filter((event) => event.type === 'change')).toHaveLength(1);
+    await expect(page.locator('#controlled-value')).toHaveText('banana');
+    await expect(host).toHaveAttribute('data-open', 'true');
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(await page.evaluate(() => window.__smilodonReactCertification?.selectedValues())).toEqual(['banana']);
+  });
+
   test('renders through the React package with controlled value, callback mapping, and className', async ({ page }) => {
     const host = page.locator('enhanced-select.react-certification-select');
     await expect(host).toHaveAttribute('class', 'react-certification-select');
