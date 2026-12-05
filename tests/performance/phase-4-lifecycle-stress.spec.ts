@@ -384,7 +384,9 @@ async function createAndRunCycle(
       connected: host.isConnected,
       scrollListenerAttached: host._guardedScrollListenerAttached,
       hasGuardedResizeObserver: Boolean(host._guardedOptionResizeObserver),
-      observedOptionCount: host._guardedObservedOptions?.size ?? null,
+      // Authoritative owner is GuardedVirtualizationController.observedOptions (private, no accessor);
+      // the live LifecycleResizeObserver probe reports the same targets via disconnectedResources.resizeTargets.
+      observedOptionCount: disconnectedResources.resizeTargets,
       hasVirtualizer: Boolean(host._guardedVirtualizer),
       pendingLifecycleRafs: host._lifecycleRafs?.size ?? null,
       pendingLifecycleTimers: host._lifecycleTimers?.size ?? null,
