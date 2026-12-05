@@ -172,7 +172,8 @@ test('attribute component scroll listeners across construction and connection li
     entry.phase === 'add' && entry.owner === result.ownerId && entry.target.includes('options-container'));
   expect(virtualizerRegistrations).toHaveLength(2);
   expect(virtualizerRegistrations[0].callbackId).toBe(virtualizerRegistrations[1].callbackId);
-  expect(virtualizerRegistrations.every((entry: any) => entry.stack.some((frame: string) => frame.includes('_ensureGuardedVirtualizer')))).toBe(true);
+  expect(virtualizerRegistrations.every((entry: any) => entry.stack.some((frame: string) =>
+    frame.includes('_ensureGuardedVirtualizer') || frame.includes('GuardedVirtualizationController.ensureVirtualizer')))).toBe(true);
   expect(result.registrations.some((entry: any) =>
     entry.phase === 'add' && entry.owner === result.ownerId && entry.stack.some((frame: string) => frame.includes('_performOpenSelectedScroll')))).toBe(false);
 });

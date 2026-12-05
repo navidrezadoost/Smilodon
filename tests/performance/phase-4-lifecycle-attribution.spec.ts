@@ -324,7 +324,10 @@ async function runComponentCycle(
       staticInstanceCount: (customElements.get('enhanced-select') as any)._instances?.size ?? null,
       scrollListenerAttached: host._guardedScrollListenerAttached,
       resizeObserverPresent: Boolean(host._guardedOptionResizeObserver),
-      resizeTargetCount: host._guardedObservedOptions?.size ?? null,
+      // Authoritative owner is GuardedVirtualizationController.observedOptions (private, no accessor).
+      // The live AttributionResizeObserver probe in `probeResources` measures the same observation
+      // counts from the observer side; the host field `_guardedObservedOptions` no longer exists.
+      resizeTargetCount: probeResources ? probeResources.resizeTargets : null,
       pendingAnimationFrames: host._lifecycleRafs?.size ?? null,
       pendingTimers: host._lifecycleTimers?.size ?? null,
       connectionAborted: !host._connectionController || host._connectionController.signal.aborted,
@@ -370,7 +373,12 @@ async function runComponentCycle(
     // Drop local references before returning so the cycle's component/data graph can be collected.
     if (deepNodes !== expectedNodes) throw new Error(`Component DOM did not return to baseline: ${deepNodes} !== ${expectedNodes}`);
     if (cleanupState.staticInstanceCount !== 0) throw new Error(`EnhancedSelect._instances retained ${cleanupState.staticInstanceCount} instances after cleanup.`);
-    if (cleanupState.scrollListenerAttached || cleanupState.resizeObserverPresent || cleanupState.resizeTargetCount !== 0
+    // `resizeTargetCount` is sourced from the live instrumentation probe, which only exists in the
+    // instrumented arm. A present guard resize observer implies retained targets; the authoritative
+    // `resizeObserverPresent` getter (false) covers the uninstrumented arm, and the probe covers the
+    // instrumented arm. When instrumented, require the observed-target count to be exactly zero.
+    const resizeTargetsRemain = cleanupState.resizeTargetCount !== null && cleanupState.resizeTargetCount !== 0;
+    if (cleanupState.scrollListenerAttached || cleanupState.resizeObserverPresent || resizeTargetsRemain
       || cleanupState.pendingAnimationFrames !== 0 || cleanupState.pendingTimers !== 0 || !cleanupState.connectionAborted) {
       throw new Error(`Component-owned resources remain after cleanup: ${JSON.stringify(cleanupState)}`);
     }
