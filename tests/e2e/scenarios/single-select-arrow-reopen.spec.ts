@@ -23,7 +23,7 @@ declare global {
     __smArrowObs?: {
       activation: string | null;
       transitions: string[];
-      longestOpenRun: number;
+      longestOpenMs: number;
       unexpectedCloses: number;
       bodyFocusLosses: number;
       settled: boolean;
@@ -59,7 +59,7 @@ declare global {
     __smArrowObs?: {
       activation: string | null;
       transitions: string[];
-      longestOpenRun: number;
+      longestOpenMs: number;
       unexpectedCloses: number;
       bodyFocusLosses: number;
       settled: boolean;
@@ -152,8 +152,13 @@ type OpenObservation = {
   activation: string | null;
   /** Distinct logical/aria/visible states across the settlement window. */
   transitions: string[];
-  /** Longest uninterrupted run of the fully-open state, in rAF samples. */
-  longestOpenRun: number;
+  /**
+   * Longest uninterrupted wall-clock span (ms) the popup stayed fully open.
+   * Measured with performance.now() deltas so it is independent of the
+   * requestAnimationFrame cadence, which is throttled under heavy CI load and
+   * made a sample-count threshold flaky.
+   */
+  longestOpenMs: number;
   /** How many logical closes occurred after the activation. */
   unexpectedCloses: number;
   /** Shadow-root focus losses to <body> recorded during the window. */
@@ -181,7 +186,7 @@ async function armOpenObservation(page: Page, selectId: string, durationMs: numb
     const api = {
       activation: null as string | null,
       transitions: [] as string[],
-      longestOpenRun: 0,
+      longestOpenMs: 0,
       unexpectedCloses: 0,
       bodyFocusLosses: 0,
       settled: false,
@@ -203,9 +208,13 @@ async function armOpenObservation(page: Page, selectId: string, durationMs: numb
       api.activation = state();
       const start = performance.now();
       let last = '';
-      let run = 0;
       let sawOpen = false;
+      // Track the continuous fully-open span by wall-clock time, not sample
+      // count: throttled rAF under CI load produces few samples even while the
+      // popup stays open the whole window.
+      let openStart: number | null = null;
       while (performance.now() - start < duration) {
+        const now = performance.now();
         const key = state();
         if (key !== last) {
           api.transitions.push(key);
@@ -214,12 +223,21 @@ async function armOpenObservation(page: Page, selectId: string, durationMs: numb
         }
         if (key === 'true/true/true') {
           sawOpen = true;
-          run += 1;
-          if (run > api.longestOpenRun) api.longestOpenRun = run;
+          if (openStart === null) openStart = now;
+          const span = now - openStart;
+          if (span > api.longestOpenMs) api.longestOpenMs = span;
         } else {
-          run = 0;
+          if (openStart !== null) {
+            const span = now - openStart;
+            if (span > api.longestOpenMs) api.longestOpenMs = span;
+            openStart = null;
+          }
         }
         await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      if (openStart !== null) {
+        const span = performance.now() - openStart;
+        if (span > api.longestOpenMs) api.longestOpenMs = span;
       }
       document.removeEventListener('focusout', onFocusLoss, true);
       api.settled = true;
@@ -235,7 +253,7 @@ async function readOpenObservation(page: Page): Promise<OpenObservation> {
     return {
       activation: api.activation,
       transitions: api.transitions,
-      longestOpenRun: api.longestOpenRun,
+      longestOpenMs: api.longestOpenMs,
       unexpectedCloses: api.unexpectedCloses,
       bodyFocusLosses: api.bodyFocusLosses,
     };
@@ -246,7 +264,10 @@ function expectStableReopen(observation: OpenObservation): void {
   expect(observation.activation).toBe('true/true/true');
   expect(observation.transitions).toEqual(['true/true/true']);
   expect(observation.unexpectedCloses).toBe(0);
-  expect(observation.longestOpenRun).toBeGreaterThan(5);
+  // The popup must stay open across the 150 ms blur-close delay plus the
+  // popup exit/presentation settlement. 300 ms of continuous open time is the
+  // load-independent guarantee that a stale blur-close did not fire.
+  expect(observation.longestOpenMs).toBeGreaterThanOrEqual(300);
   expect(observation.bodyFocusLosses).toBe(0);
 }
 
