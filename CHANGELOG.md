@@ -19,6 +19,16 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ### Added
 
+### Fixed
+
+---
+
+## [1.24.0] - Unreleased
+
+Web release candidate: Core `1.24.0` and React `1.16.0` (Vue/Solid/Vanilla/Svelte unchanged at their Core peer `^1.23.0`). Combines the Package A feature completion (Issue #144 presentation refresh / dataset replacement) with the Package B browser-stability corrections (#142, #143, #169). React now requires Core `^1.24.0` because its `SelectHandle` forwarders depend on Core 1.24.0 types. Release evidence and qualification status are tracked in [the Web 1.24.0 release record](docs/releases/WEB-1.24.0-RELEASE.md).
+
+### Added
+
 - **Item presentation refresh & atomic dataset replacement for acknowledged pagination (Issue #144):** switching an application locale (or otherwise re-presenting the same records) under acknowledged pagination previously went through `setItems`, which rebuilds the item registry from its argument only. That discarded the coordinator's cumulative accepted pages and/or left the coordinator holding the old locale's labels while the registry showed the new ones — a later-page selected item kept a stale label and infinite scroll could stall. Two methods now route presentation changes through the coordinator (the sole authority over accepted items):
   - `select.refreshItemPresentation(resolve, { revision })` (core `EnhancedSelect`, plus a typed `SelectHandle` ref forwarding in `@smilodon/react`) remaps labels/groups/disabled across the cumulative accepted records in place, preserving identity, order, pagination, and selection. `revision` is **required** and must be monotonic; the resolver is synchronous and returns `{ item }`, `{ unchanged: true }`, or `{ error }`. The async result is `applied` (after projection settles) / `stale` / `invalid` / `unsupported` / `failed` (`phase: 'commit' | 'projection'`, `committed`).
   - `select.replaceDataSet({ items, initialPage, hasMore })` (core + React handle) atomically replaces the accepted dataset for a wholesale query/dataset change, with an **explicit** `initialPage` (never inferred from item count), advancing the query generation so in-flight work completes as `stale` and retaining selection by identity. Local-page mode only.
