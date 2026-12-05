@@ -23,6 +23,16 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ---
 
+## [1.24.1] - Unreleased
+
+Core `1.24.1` patch (React unchanged at `1.16.0`; React Core peer remains `^1.24.0`). Core-only production correction for a reported single-select arrow-reopen regression.
+
+### Fixed
+
+- **Single-select custom-arrow reopen after pointer selection (SM-ARROW-REOPEN-01):** after selecting an option by pointer (which closes the popup while keeping focus on the input), pressing a custom slotted arrow (e.g. `<span slot="arrow"><svg><path/></svg></span>`) opened and then immediately closed the popup. The arrow container is a plain `<div>` and the input-container `pointerdown` handler deliberately ignores arrow targets, so nothing prevented the browser's default focus transfer: the focused input blurred to `<body>` and scheduled the 150 ms blur-close, which then fired against the freshly reopened popup. Core now calls `preventDefault()` on the arrow container's `pointerdown` for primary-button presses when the select is enabled — keeping focus on the trigger exactly as the clear-control and option paths already do. The arrow click handler remains the sole owner of open/close intent; middle/right buttons and disabled selects fall through unchanged. No public API change; single-select close-after-selection semantics and keyboard/focus behavior are preserved, and React `1.16.0` is unaffected. Covered by a cross-browser regression suite (`tests/e2e/scenarios/single-select-arrow-reopen.spec.ts`) and a React adapter certification case. The acceptance manifest is unchanged (digest `3b186209…`). Targeted for the next Core patch (`1.24.1`), unpublished.
+
+---
+
 ## [1.24.0] - Unreleased
 
 Web release candidate: Core `1.24.0` and React `1.16.0` (Vue/Solid/Vanilla/Svelte unchanged at their Core peer `^1.23.0`). Combines the Package A feature completion (Issue #144 presentation refresh / dataset replacement) with the Package B browser-stability corrections (#142, #143, #169). React now requires Core `^1.24.0` because its `SelectHandle` forwarders depend on Core 1.24.0 types. Release evidence and qualification status are tracked in [the Web 1.24.0 release record](docs/releases/WEB-1.24.0-RELEASE.md).

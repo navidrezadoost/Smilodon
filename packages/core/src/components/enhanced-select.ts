@@ -2162,6 +2162,24 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     } });
     // Arrow click handler
     if (this._arrowContainer) {
+      // SM-ARROW-REOPEN-01: the arrow container is a plain <div> (not a focus
+      // sink), and the input-container pointerdown handler deliberately returns
+      // early for arrow targets (`_isArrowOrClearControlEvent`). Nothing then
+      // prevents the browser's default pointerdown focus transfer, so pressing
+      // the arrow (including slotted SVG/path) blurs the focused input and
+      // moves focus to <body>. The input blur handler schedules a delayed
+      // close; when the click handler reopens the popup, that schedule is still
+      // live and, once the original input has lost focus to <body>, it closes
+      // the freshly reopened popup. Preserve focus on the trigger at
+      // pointerdown time, exactly like the clear control and option paths do.
+      // The click handler below remains the sole owner of open/close intent.
+      // Primary button only; middle/right buttons and non-primary pointers
+      // fall through unchanged.
+      bindings.push({ target: this._arrowContainer, type: 'pointerdown', listener: (event: PointerEvent) => {
+        if (this._config.enabled && event.button === 0) {
+          event.preventDefault();
+        }
+      } });
       this._boundArrowClick = (e: Event) => {
         e.stopPropagation();
         e.preventDefault();
