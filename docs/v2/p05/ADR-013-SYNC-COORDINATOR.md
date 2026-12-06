@@ -1,6 +1,6 @@
 # ADR-013 — Synchronization Coordinator
 
-- **Status:** Accepted (P05-W01)
+- **Status:** Accepted (P05-W01); validated by P05-W08/W09 conformance, performance and cross-engine evidence.
 - **Program:** Smilodon 2.0, P05 — Synchronization, Revision Consistency and Recovery
 - **Directive:** `V2-P05` (approval `V2-GATE-012`)
 - **Date:** 2026-12-06
@@ -122,3 +122,22 @@ returns a commit outcome, at which point the coordinator advances the registry a
 - **Push all policy logic into the coordinator** — rejected: conflates coordination with protocol; the
   strategy boundary keeps the five policies independently testable.
 - **Rely on P06 for fencing** — rejected by directive R4; P05 must be correct immediately.
+
+## Validation (P05-W08 / W09)
+
+This decision is backed by acceptance-grade evidence:
+
+- **Conformance:** `P05-CONFORMANCE-MATRIX.md` maps the four phase invariants to 24 closed criteria
+  (`SYNC-01…24`) and to executable tests that assert **both** the `SyncResult` and the committed
+  persistent state (`conformance.spec.ts`, `storage-integrity.spec.ts`). Sync suite 151 tests; full
+  data-hub suite 317 tests, all passing.
+- **Performance:** `P05-PERFORMANCE-RESULTS.md` — real browser, native IDB, D12-ack wall-clock. 5k/50k
+  characterized; 100k reported as a scalability limit. Two characterized follow-up candidates: O(N)
+  delta application and no old-revision GC (not fixed under P05; scheduled by TL).
+- **Cross-engine:** `P05-W09-REPORT.md` §4 — Chromium 147, Firefox 148, WebKit 26.4 all pass checks
+  E1–E7 (install-publish, delta-atomic, conflict, generation-fence, partial-not-active, recovery,
+  tombstone), each asserting committed state.
+- **Regression:** full vitest + typecheck regression green (W09).
+
+No claim in this ADR depends on a P06 feature; the generation CAS in the W04 publish transaction
+provides the required cross-instance fencing today.
