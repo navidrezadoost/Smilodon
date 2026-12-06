@@ -88,5 +88,16 @@ export type {
 export { HostTransportBackend } from './host-transport-backend';
 export type { HostTransportBackendOptions } from './host-transport-backend';
 
+// Revision consistency for Search / Navigation / Query (P05-W05).
+export {
+  RevisionTracker,
+  RevisionChangedSignal,
+  IncompatibleRevisionError,
+  assertRevisionMatches,
+  assertConsistentRevisions,
+  refSyncIdentityKey,
+} from './revision-consistency';
+export type { RevisionObservation, RevisionTrackerOptions, RevisionChangeListener } from './revision-consistency';
+
 // NOTE: `MockSyncBackend` is intentionally NOT exported here — use `sync/testing.ts`. Tests import
 // it from the testing entrypoint so the mock can never enter a production import graph.
