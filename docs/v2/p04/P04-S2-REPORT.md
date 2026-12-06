@@ -18,7 +18,7 @@ behavior is **not** modified; the provider is **opt-in**.
 - Worktree: `/tmp/smilodon-p00`
 - Parent: `76c82aa` (P04-S1 ratified)
 - Baseline (untouched primary worktree): `9c43739` @ `fix/single-select-arrow-reopen` (clean, verified)
-- This change is authored on top of `76c82aa` (commit hash appended to §12 on commit).
+- This change is committed as **`3db1765`** on top of `76c82aa`.
 
 ## 2. Changed / added files
 
