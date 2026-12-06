@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-06T16:58:22.767Z",
-  "node": "v24.13.1",
+  "generatedAt": "2026-12-06T17:09:23.418Z",
+  "node": "v24.14.1",
   "isolation": "one fresh browser context (fresh origin storage) per (browser, case)",
   "timeoutMs": 120000,
   "consoleErrors": [],
@@ -12,7 +12,7 @@
         "gc-active-preserved": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 142,
+          "wallMs": 141,
           "detail": {
             "reclaimed": 0,
             "deferredByPolicy": 0,
@@ -24,7 +24,7 @@
         "gc-resumable": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 137,
+          "wallMs": 123,
           "detail": {
             "abortedDeleted": 0,
             "afterAbortRows": 600,
@@ -35,7 +35,7 @@
         "recover-staging": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 49,
+          "wallMs": 47,
           "detail": {
             "beforeStaging": 1,
             "recovered": 1,
@@ -47,7 +47,7 @@
         "pinned-reclaimed": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 67,
+          "wallMs": 59,
           "detail": {
             "reclaimed": 1,
             "threwRevisionUnavailable": true
@@ -56,7 +56,7 @@
         "cross-tab-lock": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 66,
+          "wallMs": 64,
           "detail": {
             "hasWebLocks": true,
             "reclaimedA": 1,
@@ -70,7 +70,7 @@
         "cross-tab-two-pages": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 113,
+          "wallMs": 132,
           "detail": {
             "setup": {
               "r1": 1,
@@ -97,7 +97,7 @@
         "gc-active-preserved": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 515,
+          "wallMs": 593,
           "detail": {
             "reclaimed": 0,
             "deferredByPolicy": 0,
@@ -109,7 +109,7 @@
         "gc-resumable": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 239,
+          "wallMs": 197,
           "detail": {
             "abortedDeleted": 0,
             "afterAbortRows": 600,
@@ -120,7 +120,7 @@
         "recover-staging": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 142,
+          "wallMs": 136,
           "detail": {
             "beforeStaging": 1,
             "recovered": 1,
@@ -132,7 +132,7 @@
         "pinned-reclaimed": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 152,
+          "wallMs": 153,
           "detail": {
             "reclaimed": 1,
             "threwRevisionUnavailable": true
@@ -141,7 +141,7 @@
         "cross-tab-lock": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 147,
+          "wallMs": 148,
           "detail": {
             "hasWebLocks": true,
             "reclaimedA": 1,
@@ -155,7 +155,92 @@
         "cross-tab-two-pages": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 283,
+          "wallMs": 288,
+          "detail": {
+            "setup": {
+              "r1": 1,
+              "r2": 2
+            },
+            "reclaim": {
+              "hasWebLocks": true,
+              "reclaimed": 1,
+              "active": 2
+            },
+            "verifyActiveIntact": {
+              "active": 2,
+              "resolvesUntouched": true
+            },
+            "twoDistinctConnections": true
+          }
+        }
+      }
+    },
+    "webkit": {
+      "browser": "webkit 26.4",
+      "launched": true,
+      "cases": {
+        "gc-active-preserved": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 152,
+          "detail": {
+            "reclaimed": 0,
+            "deferredByPolicy": 0,
+            "protectedAncestorsRetained": true,
+            "activeRows": 403,
+            "viewIntact": true
+          }
+        },
+        "gc-resumable": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 188,
+          "detail": {
+            "abortedDeleted": 0,
+            "afterAbortRows": 600,
+            "pass2Reclaimed": 1,
+            "afterPass2Rows": 300
+          }
+        },
+        "recover-staging": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 128,
+          "detail": {
+            "beforeStaging": 1,
+            "recovered": 1,
+            "afterStaging": 0,
+            "activeRev": 1,
+            "activeIntact": true
+          }
+        },
+        "pinned-reclaimed": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 148,
+          "detail": {
+            "reclaimed": 1,
+            "threwRevisionUnavailable": true
+          }
+        },
+        "cross-tab-lock": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 138,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimedA": 1,
+            "reclaimedB": 0,
+            "totalReclaimed": 1,
+            "activeIsR2": true,
+            "activeResolves": true,
+            "r1": 1
+          }
+        },
+        "cross-tab-two-pages": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 254,
           "detail": {
             "setup": {
               "r1": 1,
