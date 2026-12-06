@@ -1,0 +1,101 @@
+{
+  "browser": "Chromium 147.0.7727.15",
+  "node": "v24.13.1",
+  "samples": 3,
+  "isolation": "one fresh browser context (fresh DB) per (size, op, sample)",
+  "consoleErrors": [],
+  "results": [
+    {
+      "size": 5000,
+      "cold": {
+        "samples": 3,
+        "median": 673,
+        "p95": 673,
+        "max": 783,
+        "min": 673,
+        "mean": 710,
+        "raw": [
+          783,
+          673,
+          673
+        ]
+      },
+      "warm": {
+        "samples": 3,
+        "median": 767,
+        "p95": 767,
+        "max": 780,
+        "min": 707,
+        "mean": 751,
+        "raw": [
+          767,
+          707,
+          780
+        ]
+      },
+      "delta": {
+        "samples": 3,
+        "median": 694,
+        "p95": 694,
+        "max": 701,
+        "min": 679,
+        "mean": 691,
+        "raw": [
+          694,
+          701,
+          679
+        ]
+      },
+      "coldRevision": 1,
+      "warmRevision": 2,
+      "deltaRevision": 2,
+      "finalRecordCount": 4990
+    },
+    {
+      "size": 50000,
+      "cold": {
+        "samples": 3,
+        "median": 33713,
+        "p95": 33713,
+        "max": 34787,
+        "min": 33699,
+        "mean": 34066,
+        "raw": [
+          34787,
+          33699,
+          33713
+        ]
+      },
+      "warm": {
+        "samples": 3,
+        "median": 49328,
+        "p95": 49328,
+        "max": 71304,
+        "min": 47019,
+        "mean": 55883,
+        "raw": [
+          47019,
+          49328,
+          71304
+        ]
+      },
+      "delta": {
+        "samples": 3,
+        "median": 55547,
+        "p95": 55547,
+        "max": 56672,
+        "min": 45416,
+        "mean": 52545,
+        "raw": [
+          56672,
+          45416,
+          55547
+        ]
+      },
+      "coldRevision": 1,
+      "warmRevision": 2,
+      "deltaRevision": 2,
+      "finalRecordCount": 49990
+    }
+  ]
+}
