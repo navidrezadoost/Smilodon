@@ -322,19 +322,28 @@ describe('W05 — HTTP chunk source via host transport', () => {
 // -- WorkerBridge (fake Worker) ----------------------------------------------
 
 /**
+ * The exact message shape the bridge posts: a {@link WorkerRequest} plus the idempotent DB
+ * `init` block (see `WorkerBridge.call`). Typing the fake's received log this way keeps the
+ * `init` assertion below type-correct without changing any runtime behavior.
+ */
+type PostedRequest = WorkerRequest & {
+  readonly init: { databaseName: string; schemaVersion: number };
+};
+
+/**
  * A fake Worker that routes posted messages to a handler and posts responses back
  * asynchronously, mimicking structured-clone round-trips.
  */
 class FakeWorker implements WorkerLike {
   onmessage: ((ev: MessageEvent) => void) | null = null;
   onerror: ((ev: ErrorEvent) => void) | null = null;
-  readonly received: WorkerRequest[] = [];
+  readonly received: PostedRequest[] = [];
   terminated = false;
 
   constructor(private readonly handler: (req: WorkerRequest) => WorkerResponse | null | Promise<WorkerResponse | null>) {}
 
   postMessage(msg: unknown): void {
-    const req = msg as WorkerRequest;
+    const req = msg as PostedRequest;
     this.received.push(req);
     void Promise.resolve(this.handler(req)).then((res) => {
       if (res) this.onmessage?.({ data: res } as MessageEvent);

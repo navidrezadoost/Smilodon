@@ -1,4 +1,10 @@
 {
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/dist",
+    "docs/**/evidence/**"
+  ],
   "compilerOptions": {
     "target": "ES2020",
     "module": "ESNext",
