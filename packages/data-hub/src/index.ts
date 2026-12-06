@@ -49,3 +49,20 @@ export type {
   WorkerFailure,
   WorkerChunkMessage,
 } from './transport/protocol';
+
+// W07 — bootstrap + cache reuse
+export {
+  bootstrap,
+  decideReuse,
+  getCachedManifest,
+  lastGoodRevision,
+  manifestProbeUrl,
+} from './bootstrap';
+export type {
+  BootstrapOutcome,
+  BootstrapDecision,
+  BootstrapOptions,
+  BootstrapResult,
+  CachedManifest,
+  SnapshotProvider,
+} from './bootstrap';
