@@ -174,6 +174,14 @@ Flattening resolves `origin + overlays` into a **new** base revision `B'`:
 
 ## Storage layout (additive)
 
+> **Resolution note (P05-R1 completion).** The overlay chain is **structural**: a live delta resolves
+> keys that live only in an ancestor (`origin`, `origin.origin`, …, base), not just in the active
+> revision. This has a hard consequence for **ADR-014 GC**: reclamation MUST protect the active
+> revision's **entire `resolveChain(activeRev)`**, not merely the active revision itself. Reclaiming an
+> ancestor silently corrupts the active resolved view. This was found and fixed during P05-R1
+> completion (`reclaimRetired` now skips every revision in `resolveChain(activeRev)`); see
+> `P05-R1-GC-AND-SCALABILITY-REPORT.md` §2.1 and the cross-browser `gc-active-preserved` case.
+
 - **Reuse** the `records` store and `recordKey(scope, dataset, rev, key)` layout — a revision's own
   rows are its overlay; an origin base's rows are its full set. No new store is required for the data.
 - Manifest additions (additive, on the existing manifest row from ADR-014):

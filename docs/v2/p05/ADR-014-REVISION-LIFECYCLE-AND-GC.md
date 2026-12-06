@@ -1,6 +1,8 @@
 # ADR-014 — Revision Lifecycle and Reclamation (GC)
 
-- **Status:** Proposed (P05-R1-W02)
+- **Status:** Accepted — engine implemented and qualified (P05-R1 completion); V2-GATE-014 remains
+  open pending TL ratification. Ancestor-protection invariant (§2.1) added after a merge-02
+  finding; covered by failure-injection + cross-browser real-IndexedDB evidence.
 - **Program:** Smilodon 2.0, P05-R1 — Storage/Sync Scalability Remediation
 - **Directive:** `V2-GATE-013` → `SYNCHRONIZATION_ACCEPTED_WITH_MANDATORY_SCALABILITY_REMEDIATION`
 - **Date:** 2026-12-06
@@ -78,9 +80,19 @@ against the active pointer, re-checked inside the reclaim transaction).
 
 ### 2. Safety invariants (all enforced; each has a failure-injection test)
 
-1. **Never delete the active revision.** The reclaimer re-reads the active pointer **inside** the
-   deletion transaction and aborts if the target revision equals it (CAS-style guard, same pattern as
-   the publish transaction's generation check).
+1. **Never delete the active revision, nor any revision its resolved view depends on.** The reclaimer
+   re-reads the active pointer **inside** the deletion transaction and aborts if the target revision
+   equals it (CAS-style guard, same pattern as the publish transaction's generation check).
+   **Overlay-chain protection invariant (added P05-R1 completion):** under the incremental storage
+   strategy (ADR-015), the active revision's *resolved view* is computed by replaying its
+   base-revision chain (`resolveChain(active)`) — a delta/overlay revision reads rows from its
+   ancestor revisions. The reclaimer therefore computes
+   `protectedRevs = { activeRevision } ∪ resolveChain(activeRevision)` and skips **any** candidate in
+   that set. Prior to this fix the reclaimer excluded only the active revision itself, so it could
+   reclaim an ancestor an overlay chain still depended on, silently corrupting the active resolved
+   view (partial/mixed reads). This is enforced in `reclaimRetired`
+   (`packages/data-hub/src/storage/installer.ts`) and covered by the failure-injection and
+   cross-browser real-IndexedDB harnesses (see §"Status").
 2. **Never expose an incomplete revision.** GC only ever *removes* data for revisions that are not
    active; it never writes/converts the active revision. A reader pinned to a revision is served from
    that revision's rows until the revision is reclaimed (see lease, §3).
@@ -242,3 +254,21 @@ this case because nothing was ever deleted).
   (must stay bounded), reclaim throughput, interruption recovery, and that P02–P05 consistency tests
   still pass with GC active. No invented PASS thresholds — measured baselines + proposed targets for
   TL, per R1-W04.
+
+## Status / qualification evidence (P05-R1 completion)
+
+Engine implemented in `packages/data-hub/src/storage/` (`reclaimRetired`, `gcNavProjections`,
+`recover`, resumable batched deletion). Evidence:
+
+- **Safety + failure-injection:** `gc-failure-injection.spec.ts` (crash-after-publish, concurrent
+  GC+delta, snapshot-during-flatten, revocation, repeated recovery) and `gc-adr014.spec.ts`
+  (17 tests) pass.
+- **Ancestor protection:** `gc-active-preserved` (reclaimed=0, view intact across a 3-deep overlay
+  chain) and `gc-resumable`, `recover-staging`, `pinned-reclaimed` all pass on **real native
+  IndexedDB** in Chromium 147 and Firefox 148 (`docs/v2/p06/evidence/cross-browser-gc/`).
+- **Cross-tab:** `cross-tab-lock` (totalReclaimed=1) and `cross-tab-two-pages` (true two-tab race,
+  two distinct connections, reclaimed=1) pass — GC never double-deletes or deletes a live revision.
+- **100k scalability:** `docs/v2/p05/P05-R1-100K-PERFORMANCE.md`.
+- **Full suite:** 410 passed | 5 skipped (BENCH-gated), no P02–P05 regressions.
+- **WebKit:** pending host library install (`sudo npx playwright install-deps`); documented
+  environment gap, not a product defect.
