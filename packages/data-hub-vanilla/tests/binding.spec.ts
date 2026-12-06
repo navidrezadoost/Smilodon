@@ -109,8 +109,11 @@ describe('P03 — attachDataHubSelect', () => {
   function fakeHost() {
     const calls: Array<{ type: string; listener: (e: { detail?: unknown }) => void }> = [];
     const items: unknown[][] = [];
+    // Mirror the real element: `setItems` REPLACES the current list (it is not additive).
+    let current: unknown[] = [];
     const host: SelectHost = {
       setItems(pageItems) {
+        current = [...pageItems];
         items.push([...pageItems]);
       },
       addEventListener(type, listener) {
@@ -121,7 +124,9 @@ describe('P03 — attachDataHubSelect', () => {
       },
     };
     const fire = (type: string, detail?: unknown) => calls.find((c) => c.type === type)?.listener({ detail });
-    return { host, items, fire, calls };
+    // The element's live list after the latest setItems (what a user would actually see).
+    const live = () => current;
+    return { host, items, fire, calls, live };
   }
 
   it('loads the initial page into the host on attach', async () => {
@@ -162,9 +167,52 @@ describe('P03 — attachDataHubSelect', () => {
     await binding.search('');
     await binding.loadMore();
     await binding.loadMore();
-    // The attach-time initial load also calls setItems, so compare the tail of the sequence.
-    expect(items.slice(-3).map((p) => p.length)).toEqual([10, 10, 5]);
+    // Each setItems call now carries the ACCUMULATED set, so page lengths grow (replacement-safe).
+    expect(items.slice(-3).map((p) => p.length)).toEqual([10, 20, 25]);
     expect(await binding.loadMore()).toBeNull();
+    binding.detach();
+    await store.close();
+  });
+
+  it('REGRESSION: loadMore accumulates into the live list (setItems is replacement-only)', async () => {
+    // Before the P03-S2 fix, loadMore pushed only the new page into setItems, and because
+    // the real element REPLACES its list, scrolling would drop every earlier page. Assert
+    // the element's LIVE list grows to the full accumulated set.
+    const { store, hub, revision } = await setup(records('acc', 25));
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(revision);
+    const { host, live } = fakeHost();
+    const binding = attachDataHubSelect({ host, source });
+    await new Promise((r) => setTimeout(r, 10)); // attach-time load
+    await binding.search('');
+    expect(live().length).toBe(10); // page 1
+    await binding.loadMore();
+    expect(live().length).toBe(20); // pages 1+2 accumulated, not just 10
+    await binding.loadMore();
+    expect(live().length).toBe(25); // pages 1+2+3
+    // The live list is the full ordered set with no duplicates.
+    const values = live().map((i) => (i as { value: string }).value);
+    expect(values).toEqual(Array.from({ length: 25 }, (_, i) => `acc${String(i).padStart(3, '0')}`));
+    binding.detach();
+    await store.close();
+  });
+
+  it('REGRESSION: a new search RESETS the accumulated list (does not append to prior query)', async () => {
+    const mixed: StoredRecord[] = [...records('aaa', 12), ...records('bbb', 5)];
+    const { store, hub, revision } = await setup(mixed);
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(revision);
+    const { host, live } = fakeHost();
+    const binding = attachDataHubSelect({ host, source });
+    await new Promise((r) => setTimeout(r, 10));
+    await binding.search('aaa');
+    await binding.loadMore(); // aaa now has 12 accumulated
+    expect(live().length).toBe(12);
+    // A new query must start fresh, not keep the 12 aaa items alongside bbb.
+    await binding.search('bbb');
+    expect(live().map((i) => (i as { value: string }).value)).toEqual([
+      'bbb000', 'bbb001', 'bbb002', 'bbb003', 'bbb004',
+    ]);
     binding.detach();
     await store.close();
   });

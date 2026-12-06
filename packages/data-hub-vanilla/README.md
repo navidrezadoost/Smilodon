@@ -10,11 +10,25 @@ ESM and CJS bundles).
 ## What it does
 
 - **Cursor pagination** (`loadMore`): pages records of a pinned revision in option-key order,
-  reading only the page size (+1 lookahead) — never enumerating the dataset.
+  reading only the page size (+1 lookahead) — never enumerating the dataset. Loaded pages are
+  **accumulated** in the binding and re-sent through `setItems()` on each update, because the
+  element's `setItems()` is replacement-only (the ratified contract requires callers that page
+  data to provide the full accumulated set; Core performs no implicit append/dedup).
 - **Prefix search**: on the element's `search` event, the query is normalized with the Data Hub
-  **D9** policy (default `fa`, canonical kaf `ک` U+06A9) and applied as a key-prefix filter.
-- **Gate-before-fetch**: locked / revoked / cross-scope sources reject before any storage access.
+  **D9** policy (default `fa`, canonical kaf `ک` U+06A9) and applied as a **key-prefix** filter on
+  the option key (not a label/relevance search). A new query resets the accumulated set.
+- **Gate-before-fetch**: locked / revoked / cross-scope sources reject before any storage access;
+  failures surface through `onError` and are never converted to an empty success.
 - **Revision pinning**: `refresh(revision)` re-pins to a new revision (never mixes revisions).
+
+## Integration protocol (P03-S2)
+
+This reference binding deliberately targets Smilodon Select's **legacy** data-loading protocol
+(`setItems()` + `search`/`loadMore` events). It does **not** use the acknowledged
+request/completion coordinator (`completeDataRequest`, `protocol: 'acknowledged'`) and therefore
+makes **no** acknowledged-protocol guarantees (no `requestId`/`queryGeneration` identity, no
+stale-completion rejection). It does not silently fall back — this is the intended model for the
+reference binding. Acknowledged-mode bindings, if needed, are a separate future effort.
 
 ## Usage
 

@@ -6,10 +6,27 @@
  *  - loads the first page on attach,
  *  - on `search`, resets the cursor and loads the first prefix-filtered page,
  *  - on `loadMore`, loads the next page using the stored cursor,
- *  - pushes every page into the element via `setItems`.
+ *  - pushes the ACCUMULATED result set into the element via `setItems`.
  *
- * Gate violations (locked/revoked/cross-scope) surface as rejected promises from `refresh`/
- * `search`, so the host/app can render a denied state; nothing is silently returned.
+ * ### Integration protocol (P03-S2, deliberately LEGACY)
+ *
+ * This binding uses Smilodon Select's **legacy** data-loading protocol
+ * (`setItems()` + `search`/`loadMore` events), NOT the acknowledged
+ * request/completion coordinator (`completeDataRequest`, `protocol: 'acknowledged'`).
+ * It therefore makes no acknowledged-protocol guarantees (no requestId/queryGeneration
+ * identity, no stale-completion rejection). It does NOT silently fall back — it simply
+ * targets the legacy model, which the ratified contract (PHASE-2A/2F) documents.
+ *
+ * Critically, `setItems()` is **replacement-only**: the ratified contract
+ * (`docs/architecture/PUBLIC-API-COMPATIBILITY.md` §`_loadMoreItems`) states callers that
+ * page data "must provide the desired accumulated items". This adapter therefore buffers
+ * the items it has loaded for the current query and passes the full accumulated list on
+ * every `setItems` call, so `loadMore` never discards earlier pages. Core performs no
+ * implicit appending or deduplication; the accumulation happens here.
+ *
+ * Gate violations (locked/revoked/cross-scope) surface through `onError` as the original
+ * error (never silently converted to an empty success), and rejected-method promises from
+ * `search`/`refresh`, so the host/app can render a denied state.
  *
  * No DOM API is referenced directly here beyond `addEventListener`; a minimal {@link SelectHost}
  * interface keeps this testable with a fake host.
@@ -48,9 +65,12 @@ export function attachDataHubSelect(options: AttachDataHubSelectOptions): DataHu
   let cursor: string | null = null;
   let lastQuery = '';
   let detached = false;
+  // Accumulated items for the current query. `setItems` is replacement-only, so we must
+  // re-send the full list (including prior pages) on every update.
+  let accumulated: DataHubSelectItem[] = [];
 
-  const emitPage = (page: DataHubPage): DataHubPage => {
-    host.setItems(page.items);
+  const pushAccumulated = (page: DataHubPage): DataHubPage => {
+    host.setItems(accumulated);
     onPage?.(page);
     return page;
   };
@@ -59,15 +79,21 @@ export function attachDataHubSelect(options: AttachDataHubSelectOptions): DataHu
     if (detached) throw new Error('binding detached');
     lastQuery = query;
     const page = await source.first(query);
+    // A new query resets the accumulated set to just this first page.
+    accumulated = [...page.items];
     cursor = page.nextCursor;
-    return emitPage(page);
+    return pushAccumulated(page);
   };
 
   const loadMore = async (): Promise<DataHubPage | null> => {
     if (detached || cursor === null) return null;
     const page = await source.more(cursor);
+    // Append the new page to the accumulated set. Cursor pagination guarantees no overlap
+    // between pages (each page resumes strictly after the previous cursor), so the pages
+    // concatenate without duplicates and Core does not need to deduplicate.
+    accumulated = [...accumulated, ...page.items];
     cursor = page.nextCursor;
-    return emitPage(page);
+    return pushAccumulated(page);
   };
 
   const refresh = async (revision: number): Promise<DataHubPage> => {
