@@ -1,0 +1,57 @@
+{
+  "total": 10,
+  "passed": 10,
+  "results": [
+    {
+      "name": "S1 initial render from persisted dataset",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S2 open + normalized prefix search",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S3 genuine pagination via loadMore (accumulates)",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S4 select an item from a later page",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S5 close + reopen retains selection",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S6 rapid consecutive searches → last query wins",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S7 revision change during active query (refresh re-pins)",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S8 revoke during active read surfaces error (not empty success)",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S9 detach + remount",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "name": "S10 cached dataset reused on reopen (no re-download)",
+      "ok": true,
+      "detail": {}
+    }
+  ],
+  "consoleErrors": []
+}
