@@ -29,6 +29,7 @@ import {
   SnapshotInvalidError,
   StaleGenerationError,
   StorageQuotaError,
+  SyncRevisionConflictError,
 } from '../errors';
 import type {
   DatasetRef,
@@ -64,6 +65,10 @@ interface StagedManifestRow {
   readonly integrityMetadata: IntegrityMetadata;
   readonly stagingId: string;
   readonly createdAt: number;
+  /** Opaque sync checkpoint committed atomically with this revision (P05). */
+  readonly checkpoint?: unknown;
+  /** ETag/validator of this representation (P05 conditional-snapshot). */
+  readonly etag?: string;
 }
 
 interface StagedRow {
@@ -95,6 +100,39 @@ export interface InstallResult {
   readonly datasetRevision: DatasetRevision;
   readonly snapshotGeneration: SnapshotGeneration;
   readonly integrityMetadata: IntegrityMetadata;
+}
+
+/** A single upsert (add/replace) or delete operation in a delta change set. */
+export type DeltaOp =
+  | { readonly op: 'upsert'; readonly key: string; readonly value: unknown }
+  | { readonly op: 'delete'; readonly key: string };
+
+/** Options for {@link SnapshotInstaller.applyDelta} (P05-W04). */
+export interface ApplyDeltaOptions {
+  /**
+   * The revision the change set is based on. Must equal the currently-active revision or the
+   * application is rejected with a {@link SyncRevisionConflictError} (the caller must resync).
+   */
+  readonly baseRevision: DatasetRevision;
+  /**
+   * CAS guard: the snapshot generation observed by the caller when it captured `baseRevision`.
+   * If a newer generation has already published, the delta is rejected (stale) rather than applied
+   * onto a different base. Optional; when omitted, baseRevision equality is the sole guard.
+   */
+  readonly baseGeneration?: SnapshotGeneration;
+  /** The opaque sync checkpoint to commit atomically with the new revision (W04). */
+  readonly checkpoint?: unknown;
+  /** ETag/validator of the new representation, stored on the manifest (conditional-snapshot). */
+  readonly etag?: string;
+  /** Called after the publish transaction commits (never before the ack). */
+  readonly onPublished?: (result: InstallResult) => void;
+}
+
+export interface DeltaApplyResult extends InstallResult {
+  readonly baseRevision: DatasetRevision;
+  readonly upserts: number;
+  readonly deletes: number;
+  readonly deletedKeys: readonly string[];
 }
 
 export interface InstallerOptions {
@@ -133,6 +171,7 @@ export class SnapshotInstaller {
   async install(
     ref: DatasetRef,
     chunks: AsyncIterable<SnapshotChunk> | Iterable<SnapshotChunk>,
+    opts: { readonly checkpoint?: unknown; readonly etag?: string } = {},
   ): Promise<InstallResult> {
     const generation = await this.store.allocateGeneration(ref);
     const stagingId = stagingIdFor(ref, generation);
@@ -157,6 +196,8 @@ export class SnapshotInstaller {
       },
       stagingId,
       createdAt: created,
+      checkpoint: opts.checkpoint,
+      etag: opts.etag,
     };
 
     // (2) write the staged manifest, invisible to readers (readers only follow the active pointer).
@@ -241,6 +282,266 @@ export class SnapshotInstaller {
       }
       throw new PublicationAbortedError('snapshot install failed; staged data abandoned', e);
     }
+  }
+
+  /**
+   * Atomically apply a DELTA change set onto the active revision (P05-W04).
+   *
+   * Reuses the SAME staged→published publish transaction as {@link install} — there is no
+   * independent persistence path. The new revision is materialized by reading the base revision's
+   * records, applying upserts/deletes, and staging the result under a fresh generation; the
+   * publish step then copies staged→published and flips the active pointer atomically.
+   *
+   * Invariants:
+   *  - The base revision MUST equal the currently-active revision (otherwise
+   *    {@link SyncRevisionConflictError}); the caller must resync from a fresh base.
+   *  - If `baseGeneration` is supplied, a newer already-published generation rejects the delta
+   *    (stale) instead of applying onto a different base (transactional fencing).
+   *  - On ANY failure the staged rows are abandoned; the previous published revision stays active.
+   *  - The returned promise resolves only after the publish transaction commits (D12 ack rule).
+   *  - A delta of zero ops is a no-op that still advances the checkpoint (see `advanceCheckpoint`).
+   */
+  async applyDelta(
+    ref: DatasetRef,
+    ops: readonly DeltaOp[],
+    opts: ApplyDeltaOptions,
+  ): Promise<DeltaApplyResult> {
+    // Validate ops before doing any work.
+    for (const op of ops) {
+      if (!op || typeof op !== 'object') throw new SnapshotInvalidError('delta op is not an object');
+      if (typeof op.key !== 'string' || op.key.length === 0) {
+        throw new SnapshotInvalidError('delta op key must be a non-empty string');
+      }
+      if (op.op !== 'upsert' && op.op !== 'delete') {
+        throw new SnapshotInvalidError(`unknown delta op: ${String((op as { op?: unknown }).op)}`);
+      }
+    }
+
+    const generation = await this.store.allocateGeneration(ref);
+    const stagingId = stagingIdFor(ref, generation);
+    const revision: DatasetRevision = generation;
+    const created = Date.now();
+
+    // Base CAS at publication time handles the race; but verify base is active up front for
+    // a fast, clear error (the publish transaction re-checks authoritatively).
+    const active = await this.store.getActiveManifest(ref);
+    const activeRev = active ? active.datasetRevision : null;
+    if (activeRev !== opts.baseRevision) {
+      throw new SyncRevisionConflictError('delta base revision is not the active revision', {
+        baseRevision: opts.baseRevision,
+        activeRevision: activeRev,
+      });
+    }
+    if (opts.baseGeneration !== undefined && active && active.snapshotGeneration > opts.baseGeneration) {
+      throw new StaleGenerationError('a newer generation published since delta was captured', {
+        capturedGeneration: opts.baseGeneration,
+        activeGeneration: active.snapshotGeneration,
+      });
+    }
+
+    const stagedManifest: StagedManifestRow = {
+      id: manifestKey(ref.datasetKey, ref.scopeIdentity, revision),
+      kind: 'manifest',
+      datasetKey: ref.datasetKey,
+      scopeIdentity: ref.scopeIdentity,
+      schemaVersion: this.opts.schemaVersion,
+      datasetRevision: revision,
+      snapshotGeneration: generation,
+      publicationStatus: 'staged',
+      integrityMetadata: {
+        algorithm: 'fnv1a32',
+        recordCount: 0,
+        chunkCount: 0,
+        chunkDigests: [],
+        aggregateDigest: '',
+      },
+      stagingId,
+      createdAt: created,
+      checkpoint: opts.checkpoint,
+      etag: opts.etag,
+    };
+
+    await this.writeStagedManifest(stagedManifest);
+
+    let upserts = 0;
+    let deletes = 0;
+    const deletedKeys: string[] = [];
+    try {
+      // Build a key→value map from the base revision, streamed in bounded pages (never the whole
+      // dataset at once beyond the materialized map, which is O(records in this revision) — the
+      // new revision is a full materialization, same order as a snapshot at publish time).
+      const materialized = new Map<string, unknown>();
+      for await (const rec of this.store.streamOrdered(ref, opts.baseRevision)) {
+        materialized.set(rec.optionKey, rec.value);
+      }
+
+      // Apply ops in order; last write for a key wins (deterministic).
+      for (const op of ops) {
+        if (op.op === 'upsert') {
+          materialized.set(op.key, op.value);
+          upserts += 1;
+        } else {
+          if (materialized.delete(op.key)) deletedKeys.push(op.key);
+          deletes += 1;
+        }
+      }
+
+      // Stage the materialized result in deterministic key order (chunked for bounded writes).
+      const keys = [...materialized.keys()].sort();
+      const per = 1000;
+      const chunkDigests: string[] = [];
+      let recordCount = 0;
+      let chunkIndex = 0;
+      for (let i = 0; i < keys.length; i += per) {
+        const slice = keys.slice(i, i + per);
+        const rows: StagedRow[] = slice.map((key, j) => ({
+          id: stageKey(stagingId, chunkIndex, j),
+          stagingId,
+          chunkIndex,
+          recordIndex: j,
+          optionKey: key,
+          value: materialized.get(key),
+        }));
+        await this.stageRows(rows);
+        chunkDigests.push(
+          digestChunk(slice.map((k) => ({ key: k, value: materialized.get(k) }))),
+        );
+        recordCount += rows.length;
+        chunkIndex += 1;
+      }
+      // A fully-emptied dataset is legal: keys.length === 0 yields zero chunks / zero records,
+      // and publishDelta validates by record count (not chunk count), so it publishes fine.
+
+      const integrityMetadata: IntegrityMetadata = {
+        algorithm: 'fnv1a32',
+        recordCount,
+        chunkCount: chunkDigests.length,
+        chunkDigests,
+        aggregateDigest: digestChunks(chunkDigests),
+      };
+      await this.updateStagedIntegrity(stagedManifest, integrityMetadata);
+
+      // Atomic publish (guards: base revision must still be active + generation CAS).
+      await this.publishDelta(ref, revision, generation, stagedManifest, integrityMetadata, opts.baseRevision);
+
+      const result: DeltaApplyResult = {
+        datasetKey: ref.datasetKey,
+        scopeIdentity: ref.scopeIdentity,
+        datasetRevision: revision,
+        snapshotGeneration: generation,
+        integrityMetadata,
+        baseRevision: opts.baseRevision,
+        upserts,
+        deletes,
+        deletedKeys,
+      };
+      opts.onPublished?.(result);
+      return result;
+    } catch (e) {
+      await this.abandon(ref, revision, generation, stagingId).catch(() => undefined);
+      if (
+        e instanceof SnapshotInvalidError ||
+        e instanceof SnapshotIntegrityError ||
+        e instanceof SyncRevisionConflictError ||
+        e instanceof StaleGenerationError
+      ) {
+        throw e;
+      }
+      if (isQuotaError(e)) {
+        throw new StorageQuotaError('storage quota exceeded during delta apply', e);
+      }
+      throw new PublicationAbortedError('delta apply failed; staged data abandoned', e);
+    }
+  }
+
+  /**
+   * Atomic publish for a delta: same transaction shape as {@link publish}, but additionally
+   * enforces that the base revision is still the active one (transactional fencing).
+   */
+  private async publishDelta(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    generation: SnapshotGeneration,
+    stagedManifest: StagedManifestRow,
+    integrityMetadata: IntegrityMetadata,
+    baseRevision: DatasetRevision,
+  ): Promise<void> {
+    const db = await this.store.getDb();
+    await withTransaction(
+      db,
+      [STORE_META, STORE_MANIFESTS, STORE_RECORDS, STORE_STAGING],
+      'readwrite',
+      async (s) => {
+        const activeMeta = await s.get<MetaRow>(
+          STORE_META,
+          metaActiveKey(ref.datasetKey, ref.scopeIdentity),
+        );
+        const activeRev = activeMeta ? (activeMeta.value as DatasetRevision) : 0;
+        if (activeRev !== baseRevision) {
+          // The base changed under us; refuse to apply onto a different base.
+          throw new SyncRevisionConflictError('base revision changed during delta publish', {
+            baseRevision,
+            activeRevision: activeRev,
+          });
+        }
+        const activeManifest = activeRev
+          ? await s.get<StagedManifestRow>(
+              STORE_MANIFESTS,
+              manifestKey(ref.datasetKey, ref.scopeIdentity, activeRev),
+            )
+          : undefined;
+        if (activeManifest && activeManifest.snapshotGeneration >= generation) {
+          throw new StaleGenerationError('a newer/equal generation is already published', {
+            attemptedGeneration: generation,
+            activeGeneration: activeManifest.snapshotGeneration,
+          });
+        }
+
+        const stagedRows = await s.getAll<StagedRow>(STORE_STAGING);
+        const mine = stagedRows.filter((r) => r.stagingId === stagedManifest.stagingId);
+        if (mine.length !== integrityMetadata.recordCount) {
+          throw new SnapshotIntegrityError(
+            `staged record count ${mine.length} != expected ${integrityMetadata.recordCount}`,
+            { staged: mine.length, expected: integrityMetadata.recordCount },
+          );
+        }
+
+        const writes: Promise<unknown>[] = [];
+        for (const r of mine) {
+          const pub: PublishedRow = {
+            id: recordKey(ref.datasetKey, ref.scopeIdentity, revision, r.optionKey),
+            datasetKey: ref.datasetKey,
+            scopeIdentity: ref.scopeIdentity,
+            datasetRevision: revision,
+            optionKey: r.optionKey,
+            value: r.value,
+          };
+          writes.push(s.put(STORE_RECORDS, pub));
+        }
+
+        writes.push(
+          s.put(STORE_MANIFESTS, {
+            ...stagedManifest,
+            integrityMetadata,
+            publicationStatus: 'published',
+          } satisfies StagedManifestRow),
+        );
+        writes.push(
+          s.put(STORE_META, {
+            id: metaActiveKey(ref.datasetKey, ref.scopeIdentity),
+            value: revision,
+          } satisfies MetaRow),
+        );
+        writes.push(
+          s.put(STORE_META, {
+            id: metaGenerationKey(ref.datasetKey, ref.scopeIdentity),
+            value: generation,
+          } satisfies MetaRow),
+        );
+        for (const r of mine) writes.push(s.del(STORE_STAGING, r.id));
+        await Promise.all(writes);
+      },
+    );
   }
 
   private async writeStagedManifest(row: StagedManifestRow): Promise<void> {

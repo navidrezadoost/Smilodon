@@ -66,6 +66,8 @@ export interface DatasetManifest {
   readonly publicationStatus: PublicationStatus;
   /** Reserved, opaque sync checkpoint for P05 (stored, never interpreted by P02). */
   readonly checkpoint?: unknown;
+  /** ETag/validator of this representation as seen by the sync transport (P05 conditional-snapshot). */
+  readonly etag?: string;
   /** Wall-clock creation time (ms). Informational only. */
   readonly createdAt: number;
 }
