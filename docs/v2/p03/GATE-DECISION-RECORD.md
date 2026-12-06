@@ -62,3 +62,17 @@ obligation or records a remediation before proceeding.
 | Scope status | Reference binding + Search Runtime **QUALIFIED**; react + third-party engines **DEFERRED** |
 | Technical Lead sign-off | `V2-GATE-005` · 2026-12-06 |
 | Next | Proceed to remaining P03 scope (react binding / engines) per program sequencer, or to `V2-P04` as directed |
+
+## F. V2-GATE-006 — implementation checkpoint (React binding)
+
+| Field | Value |
+|---|---|
+| Review | `V2-GATE-006` |
+| Type | **Implementation checkpoint — NOT a completed P03 phase gate** |
+| Disposition | **`REACT_BINDING_IMPLEMENTATION_ACCEPTED — BROWSER_QUALIFICATION_PENDING`** |
+| `@smilodon/data-hub-react` level | **`IMPLEMENTED`** (unit-tested; browser qualification pending) |
+| Gating evidence | P03-S4 RB-01..RB-10 real-browser suite (`docs/v2/p03/evidence/react-browser/`) |
+| Scope status | React `IMPLEMENTED`; browser INTEGRATION_QUALIFIED pending P03-S4; third-party engines deferred |
+| P04 | **Not yet authorized** — do not start until P03 exit criteria + deferrals reviewed |
+| Merge / publish / version bump | Not authorized |
+| Technical Lead sign-off | `V2-GATE-006` · 2026-12-06 |

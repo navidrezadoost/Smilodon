@@ -30,6 +30,12 @@ import both the public adapter and Data Hub; Core stays Data-Hub-free.
   data-loading contract (`onSearch` / `onLoadMore`, acknowledged protocol, page/cursor pagination)
   and, where the adapter supports it, the types-only `ViewportDataSource` window reads.
 - Access is enforced by `ScopedHub`; the binding never bypasses the gate.
+- **Legacy protocol caveat:** the delivered bindings drive the adapter's **legacy** `onSearch` /
+  `onLoadMore` protocol with replacement-only `setItems` accumulation. This is an **intermediate
+  compatibility layer**. It does **NOT** provide acknowledged request/completion semantics,
+  random-access viewport projection, or full-text search. It performs a Data-Hub **key-prefix**
+  read and re-sends the accumulated page list; Core may additionally apply its own local
+  label-substring filter. Acknowledged-protocol and viewport bindings remain a separate deliverable.
 
 ## 3. Initial scope (this phase)
 
@@ -41,6 +47,17 @@ import both the public adapter and Data Hub; Core stays Data-Hub-free.
 | `@smilodon/data-hub-angular` | follow-on — OPEN | Separate build (fesm) |
 | `@smilodon/data-hub-react-native` | **EXCLUDED** | Deferred per ADR-012 / OD-12 |
 | `@smilodon/data-hub-minisearch` / `-flexsearch` | **OUT OF SCOPE (SPI ready)** | Search Runtime SPI + conformance delivered; adapters deferred |
+
+**Maturity vocabulary (used throughout P03):**
+- **`IMPLEMENTED`** — code + unit tests exist and pass; not yet proven in a real browser against
+  the real adapter. **Not** a qualification.
+- **`INTEGRATION_QUALIFIED`** — proven in a real browser against the real adapter, real IndexedDB
+  and persisted data, driven by real input (the RB-* scenario suite).
+- **`RELEASE_QUALIFIED`** — integration-qualified **and** reproducible from a clean environment
+  (clean install, deterministic build, packed ESM/CJS consumers) with the regression matrix green.
+
+Engineers may propose a level; the Technical Lead ratifies. `IMPLEMENTED` is never to be reported
+as qualification, and `INTEGRATION_QUALIFIED`/`RELEASE_QUALIFIED` are never pre-ratified in docs.
 
 **Search runtime (delivered under V2-GATE-005):** `SearchEngineAdapter` SPI, `indexeddb-range`
 (key-prefix), explicit `worker-scan` (label, inline/worker), lazy `IndexRegistry` (single-flight,

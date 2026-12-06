@@ -102,6 +102,14 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
   const [error, setError] = useState<unknown>(null);
   const [cursor, setCursor] = useState<OptionKey | null>(null);
 
+  // Keep the latest caller callbacks in refs so the public onSearch/onLoadMore handlers
+  // keep a stable identity across renders (the legacy contract Core subscribes to). A
+  // fresh onPage/onError closure must NOT churn the handlers or trigger re-reads.
+  const onPageRef = useRef(onPage);
+  const onErrorRef = useRef(onError);
+  onPageRef.current = onPage;
+  onErrorRef.current = onError;
+
   // Stable source across renders; recreated only when identity inputs change.
   const source = useMemo<DataHubItemSource>(
     () => createDataHubItemSource({ hub, ref, revision, pageSize, policy, toItem }),
@@ -138,10 +146,10 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
       cursorRef.current = page.nextCursor;
       setItems(accumulatedRef.current);
       setCursor(page.nextCursor);
-      onPage?.(page);
+      onPageRef.current?.(page);
       return page;
     },
-    [onPage],
+    [],
   );
 
   const search = useCallback(
@@ -158,14 +166,14 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
       } catch (e) {
         if (!isStale(gen)) {
           setError(e);
-          onError?.(e);
+          onErrorRef.current?.(e);
         }
         throw e;
       } finally {
         endRead();
       }
     },
-    [source, isStale, beginRead, endRead, publish, onError],
+    [source, isStale, beginRead, endRead, publish],
   );
 
   const loadMore = useCallback(async (): Promise<DataHubPage | null> => {
@@ -182,13 +190,13 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
     } catch (e) {
       if (!isStale(gen)) {
         setError(e);
-        onError?.(e);
+        onErrorRef.current?.(e);
       }
       throw e;
     } finally {
       endRead();
     }
-  }, [source, isStale, beginRead, endRead, publish, onError]);
+  }, [source, isStale, beginRead, endRead, publish]);
 
   // Adapter callbacks (legacy signatures; extra args ignored).
   const onSearch = useCallback<DataHubSearchHandler>(

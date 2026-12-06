@@ -86,11 +86,14 @@ exports + `react` (INV-01/11 preserved; no Core internals).
    query-generation guarantees from the adapter itself — SPI already supports the semantics.
 2. **Label substring search** remains out of scope for the binding's prefix reader; use Data Hub
    Search Runtime `worker-scan` for that.
-3. **Real-browser smoke for the React binding** not added this slice (hook is unit-tested via
-   `@testing-library/react` + jsdom + fake-indexeddb). The vanilla reference binding carries the
-   real-DOM evidence (10/10).
+3. **Real-browser qualification for the React binding** — **required before release qualification.**
+   The hook is unit-tested via `@testing-library/react` + jsdom + fake-indexeddb, which does **not**
+   prove behavior against the real `@smilodon/react` adapter in a real browser. P03-S4 adds the
+   RB-01..RB-10 real-browser suite (real IndexedDB, persisted data, real input) as the gating
+   evidence (`P03-S4-REPORT.md`).
 
-## 8. Request
+## 8. Disposition (V2-GATE-006)
 
-Approve **`V2-GATE-006` (P03-S3 accepted)**. **Not requested/not performed:** additional framework
-bindings, third-party engines, real-browser React smoke, merge, publish, version bump.
+**`REACT_BINDING_IMPLEMENTATION_ACCEPTED — BROWSER_QUALIFICATION_PENDING`.** The implementation is
+accepted as `IMPLEMENTED`; browser certification is P03-S4. **Not performed:** additional framework
+bindings, third-party engines, merge, publish, version bump.

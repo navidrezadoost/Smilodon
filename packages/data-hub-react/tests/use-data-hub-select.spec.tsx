@@ -174,6 +174,70 @@ describe('P03-S3 — useDataHubSelect', () => {
     await store.close();
   });
 
+  // Step 4 (P03-S4) — legacy callback contract audit, encoded as regressions.
+  it('legacy contract: onSearch/onLoadMore are stable across renders and do not reset on prop churn', async () => {
+    const { store, gate, hub, revision } = await setup(records('s', 30));
+    void gate;
+    const readSpy = vi.spyOn(hub, 'readPage');
+    // `hub`/`ref` are stable identities (the hook requires callers to memoize them);
+    // only the onPage/onError closures churn per render — which must NOT cause reads.
+    const stableRef = REF;
+    const { result, rerender, unmount } = renderHook(
+      ({ n }: { n: number }) =>
+        useDataHubSelect({
+          hub,
+          ref: stableRef,
+          revision,
+          pageSize: 10,
+          onPage: () => void n,
+          onError: () => void n,
+        }),
+      { initialProps: { n: 0 } },
+    );
+    await waitFor(() => expect(result.current.items.length).toBe(10));
+    const readsAfterMount = readSpy.mock.calls.length;
+    const firstSearch = result.current.onSearch;
+    const firstLoadMore = result.current.onLoadMore;
+    const itemsAfterMount = values(result.current.items);
+
+    // Re-render repeatedly with equivalent fresh props.
+    rerender({ n: 1 });
+    rerender({ n: 2 });
+    rerender({ n: 3 });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // (a) no extra reads caused by rerenders; (b) items unchanged (no reset/dup);
+    // (c) adapter callbacks keep stable identity so Core's subscription/teardown is unaffected.
+    expect(readSpy.mock.calls.length).toBe(readsAfterMount);
+    expect(values(result.current.items)).toEqual(itemsAfterMount);
+    expect(result.current.onSearch).toBe(firstSearch);
+    expect(result.current.onLoadMore).toBe(firstLoadMore);
+
+    // (d) loadMore still accumulates after churn (replacement-safe, no duplicate page).
+    await act(async () => {
+      await result.current.onLoadMore(2);
+    });
+    await waitFor(() => expect(result.current.items.length).toBe(20));
+    expect(new Set(values(result.current.items)).size).toBe(20);
+    readSpy.mockRestore();
+    unmount();
+    await store.close();
+  });
+
+  it('legacy contract: onLoadMore before any page is loaded is a no-op (no cursor)', async () => {
+    const { store, hub, revision } = await setup(records('n', 5));
+    const { result, unmount } = renderHook(() =>
+      useDataHubSelect({ hub, ref: REF, revision, pageSize: 10, autoLoad: false }),
+    );
+    // No search yet → cursor null → loadMore is a no-op and does not throw.
+    expect(result.current.cursor).toBeNull();
+    act(() => result.current.onLoadMore());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current.items).toEqual([]);
+    unmount();
+    await store.close();
+  });
+
   it('re-pins and reloads when the revision changes', async () => {
     const { store, hub, revision } = await setup(records('a', 3));
     const { result, rerender, unmount } = renderHook(
