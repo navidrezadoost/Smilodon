@@ -88,4 +88,37 @@ export default [
       }),
     ],
   },
+  // P04-S1 ADDITIVE sparse viewport entry (opt-in `@smilodon/core/sparse`).
+  // Kept OUT of the default bundle: a distinct input/output pair.
+  {
+    input: 'src/sparse/index.ts',
+    output: {
+      file: 'dist/sparse.js',
+      format: 'esm',
+      sourcemap: true,
+    },
+    plugins: [
+      resolve(),
+      typescript({
+        tsconfig: './tsconfig.build.json',
+        declaration: false,
+      }),
+    ],
+  },
+  {
+    input: 'src/sparse/index.ts',
+    output: {
+      file: 'dist/sparse.cjs',
+      format: 'cjs',
+      sourcemap: true,
+      exports: 'named',
+    },
+    plugins: [
+      resolve(),
+      typescript({
+        tsconfig: './tsconfig.build.json',
+        declaration: false,
+      }),
+    ],
+  },
 ];

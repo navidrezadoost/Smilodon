@@ -1,0 +1,10 @@
+P04-S1 sparse viewport browser smoke — 2026-12-06T05:26:27.781Z
+Browser: Chromium 147.0.7727.15
+Result: 6/6 passed; consoleErrors=0
+
+PASS SB-01 scrollHeight from geometry, 100k rows, 0 rows materialized for sizing
+PASS SB-02 real deep scroll lands correct window; bounded materialization
+PASS SB-03 deep random-access seeks: one bounded read each, no page walk
+PASS SB-04 first/last selectable skips disabled edges without enumerating rows
+PASS SB-05 fixed/fenwick/sparse geometry round-trip deep rows
+PASS SB-06 grouped selected-first: structural headers, in-group promotion

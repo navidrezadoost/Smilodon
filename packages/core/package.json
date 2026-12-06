@@ -18,6 +18,11 @@
     "./data-provider": {
       "types": "./dist/types/src/data-provider.d.ts"
     },
+    "./sparse": {
+      "types": "./dist/types/src/sparse/index.d.ts",
+      "import": "./dist/sparse.js",
+      "require": "./dist/sparse.cjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
