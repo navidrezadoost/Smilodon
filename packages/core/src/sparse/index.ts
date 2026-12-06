@@ -57,6 +57,17 @@ export {
 export type { SparseMeasuredGeometryOptions } from './measured-geometry.js';
 
 export {
+  ScrollAnchorCoordinator,
+} from './scroll-anchor.js';
+export type {
+  AnchorState,
+  AnchorRowResolver,
+  AnchorGeometry,
+  AnchorReconciliation,
+  ScrollAnchorCoordinatorOptions,
+} from './scroll-anchor.js';
+
+export {
   SparseNavigator,
   NavigationUnavailableError,
 } from './sparse-navigation.js';
