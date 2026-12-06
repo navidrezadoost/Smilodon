@@ -52,7 +52,23 @@ export {
 } from './geometry.js';
 
 export {
+  SparseMeasuredGeometry,
+} from './measured-geometry.js';
+export type { SparseMeasuredGeometryOptions } from './measured-geometry.js';
+
+export {
   SparseNavigator,
   NavigationUnavailableError,
 } from './sparse-navigation.js';
 export type { RowTarget } from './sparse-navigation.js';
+
+export {
+  isValidHeight,
+  sanitizeMeasurements,
+} from './measurement.js';
+export type {
+  RowMeasurement,
+  MeasurementBatch,
+  MeasurementApplyResult,
+  GeometryController,
+} from './measurement.js';
