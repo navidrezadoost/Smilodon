@@ -1,0 +1,55 @@
+{
+  "name": "@smilodon/data-hub-vanilla",
+  "version": "0.0.0-v2-alpha.0",
+  "description": "Vanilla binding: back a Smilodon Select element with @smilodon/data-hub (gated, cursor-paged, prefix search). Framework-free.",
+  "type": "module",
+  "private": true,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "vite build && esbuild src/index.ts --bundle --format=cjs --platform=neutral --external:@smilodon/* --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@smilodon/data-hub": "0.0.0-v2-alpha.0",
+    "@smilodon/vanilla": "^1.13.0"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^5.6.2",
+    "vite": "6.4.6"
+  },
+  "keywords": [
+    "smilodon",
+    "select",
+    "data-hub",
+    "vanilla",
+    "indexeddb",
+    "virtualization"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/navidrezadoost/smilodon.git",
+    "directory": "packages/data-hub-vanilla"
+  },
+  "author": "Navid Rezadoost <navidrezadoost07@gmail.com>",
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  }
+}

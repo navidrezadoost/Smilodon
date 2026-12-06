@@ -274,6 +274,48 @@ export class IdbStore {
     });
   }
 
+  /**
+   * Read an ordered page of published records of a pinned revision (P03, additive).
+   *
+   * Serves `loadMore`/cursor pagination for bindings without enumerating the whole dataset:
+   * records are stored keyed by `scope┆dataset┆revision┆optionKey`, so a bounded key range
+   * yields records in option-key order. `afterKey` (the last key of the previous page) is the
+   * exclusive cursor; `prefix` (already-normalized) restricts to keys beginning with it and is
+   * used for prefix search. Returns at most `limit` records and the next cursor (null when done).
+   */
+  async readPage(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    opts: { readonly limit: number; readonly afterKey?: OptionKey; readonly prefix?: string } = { limit: 0 },
+  ): Promise<{ readonly records: ReadonlyArray<{ optionKey: OptionKey; value: unknown }>; readonly nextCursor: OptionKey | null }> {
+    const limit = Math.max(0, Math.floor(opts.limit));
+    if (limit === 0) return { records: [], nextCursor: null };
+    const base = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
+    let lower = base + (opts.afterKey !== undefined ? opts.afterKey + '\u0000' : '');
+    let upper = base + '\uffff';
+    if (opts.prefix) {
+      const prefixLower = base + opts.prefix;
+      if (prefixLower > lower) lower = prefixLower;
+      const prefixUpper = prefixLower + '\uffff';
+      if (prefixUpper < upper) upper = prefixUpper;
+    }
+    const db = await this.open();
+    return withTransaction(db, [STORE_RECORDS], 'readonly', async (s) => {
+      // Read `limit + 1` to know whether a further page exists.
+      const entries = await s.page<PublishedRecord>(
+        STORE_RECORDS,
+        IDBKeyRange.bound(lower, upper),
+        limit + 1,
+      );
+      const hasMore = entries.length > limit;
+      const page = hasMore ? entries.slice(0, limit) : entries;
+      const records = page.map((e) => ({ optionKey: e.value.optionKey, value: e.value.value }));
+      const nextCursor =
+        hasMore && records.length > 0 ? records[records.length - 1].optionKey : null;
+      return { records, nextCursor };
+    });
+  }
+
   // ---- generation counters --------------------------------------------------
 
   /** Peek the last allocated generation without incrementing. */

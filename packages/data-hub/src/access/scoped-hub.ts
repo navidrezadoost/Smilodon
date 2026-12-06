@@ -49,6 +49,19 @@ export class ScopedHub {
     return this.store.countRecords(ref, revision);
   }
 
+  /**
+   * Read an ordered page of records for cursor pagination / prefix search (gated, P03).
+   * `prefix` must already be normalized by the caller (see normalize.ts).
+   */
+  async readPage(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    opts: { readonly limit: number; readonly afterKey?: OptionKey; readonly prefix?: string },
+  ): Promise<{ readonly records: ReadonlyArray<{ optionKey: OptionKey; value: unknown }>; readonly nextCursor: OptionKey | null }> {
+    this.guard(ref);
+    return this.store.readPage(ref, revision, opts);
+  }
+
   /** Install/publish a snapshot (gated at every step boundary via the guard up front). */
   async installSnapshot(
     ref: DatasetRef,

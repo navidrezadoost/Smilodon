@@ -124,6 +124,15 @@ export interface StoreScope {
   getAll<T>(storeName: string): Promise<T[]>;
   /** count synchronously. */
   count(storeName: string, query?: IDBKeyRange | IDBValidKey): Promise<number>;
+  /**
+   * Collect up to `limit` entries from a key range in ascending key order (P03).
+   * Uses a cursor so only `limit` records are read, never the whole range.
+   */
+  page<T>(
+    storeName: string,
+    range: IDBKeyRange,
+    limit: number,
+  ): Promise<Array<{ key: IDBValidKey; value: T }>>;
 }
 
 /**
@@ -148,6 +157,25 @@ function makeScope(tx: IDBTransaction): StoreScope {
     del: (name, key) => issue(store(name).delete(key)) as unknown as Promise<void>,
     getAll: <T,>(name: string) => issue<T[]>(store(name).getAll() as IDBRequest<T[]>),
     count: (name, query) => issue(store(name).count(query)),
+    page: <T,>(name: string, range: IDBKeyRange, limit: number) =>
+      new Promise<Array<{ key: IDBValidKey; value: T }>>((resolve, reject) => {
+        const out: Array<{ key: IDBValidKey; value: T }> = [];
+        if (limit <= 0) {
+          resolve(out);
+          return;
+        }
+        const req = store(name).openCursor(range, 'next');
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor || out.length >= limit) {
+            resolve(out);
+            return;
+          }
+          out.push({ key: cursor.key, value: cursor.value as T });
+          cursor.continue();
+        };
+        req.onerror = () => reject(req.error ?? new Error('IndexedDB cursor failed'));
+      }),
   };
 }
 

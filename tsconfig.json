@@ -28,7 +28,9 @@
       "@smilodon/angular": ["packages/angular/src/index.ts"],
       "@smilodon/vue": ["packages/vue/src/index.ts"],
       "@smilodon/svelte": ["packages/svelte/src/index.ts"],
-      "@smilodon/vanilla": ["packages/vanilla/src/index.ts"]
+      "@smilodon/vanilla": ["packages/vanilla/src/index.ts"],
+      "@smilodon/data-hub": ["packages/data-hub/src/index.ts"],
+      "@smilodon/data-hub-vanilla": ["packages/data-hub-vanilla/src/index.ts"]
     }
   }
 }
