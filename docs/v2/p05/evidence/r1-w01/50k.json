@@ -1,0 +1,423 @@
+{
+  "generatedAt": "2026-12-06T11:42:39.566Z",
+  "browser": "Chromium 147.0.7727.15",
+  "node": "v24.13.1",
+  "isolation": "one fresh browser context (fresh DB) per (size, workload)",
+  "timeoutMs": 300000,
+  "consoleErrors": [],
+  "samples": [
+    {
+      "size": 50000,
+      "workload": "cold",
+      "ok": true,
+      "totalMs": 31970,
+      "stages": {
+        "acquire": 17,
+        "validate": 0,
+        "staging": 8351,
+        "materialize": 0,
+        "delta": 0,
+        "publish": 23544,
+        "nav": 0,
+        "total": 31970
+      },
+      "probe": {
+        "txCount": 104,
+        "requestCount": 150010,
+        "byStore": {
+          "meta": 5,
+          "manifests": 4,
+          "staging": 100001,
+          "records": 50000
+        },
+        "byMode": {
+          "readwrite": 104
+        },
+        "rowsWritten": 100006,
+        "getAllRows": 50000,
+        "cursorSteps": 0,
+        "txDurMs": {
+          "n": 104,
+          "p50": 82,
+          "p95": 154,
+          "max": 23544,
+          "sum": 31893
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 1,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 0,
+            "requests": 3
+          },
+          "staging:readwrite": {
+            "count": 100,
+            "totalMs": 8348,
+            "requests": 50000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 23544,
+            "requests": 100005
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 15223841,
+        "usageDelta": 15223841,
+        "rowsRecords": 50000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 1
+        },
+        "retiredRevisions": 0,
+        "retiredRecordRows": 0
+      },
+      "activeRevision": 1,
+      "recordCount": 50000,
+      "wallMs": 32154
+    },
+    {
+      "size": 50000,
+      "workload": "warm",
+      "ok": true,
+      "totalMs": 78984,
+      "stages": {
+        "acquire": 28,
+        "validate": 0,
+        "staging": 18534,
+        "materialize": 0,
+        "delta": 0,
+        "publish": 26249,
+        "nav": 0,
+        "total": 78984
+      },
+      "probe": {
+        "txCount": 104,
+        "requestCount": 150011,
+        "byStore": {
+          "meta": 5,
+          "manifests": 5,
+          "staging": 100001,
+          "records": 50000
+        },
+        "byMode": {
+          "readwrite": 104
+        },
+        "rowsWritten": 100006,
+        "getAllRows": 50000,
+        "cursorSteps": 0,
+        "txDurMs": {
+          "n": 104,
+          "p50": 180,
+          "p95": 239,
+          "max": 26249,
+          "sum": 44798
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 18,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 2,
+            "requests": 3
+          },
+          "staging:readwrite": {
+            "count": 100,
+            "totalMs": 18528,
+            "requests": 50000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 26249,
+            "requests": 100006
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 27732788,
+        "usageDelta": 27732788,
+        "rowsRecords": 100000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 2
+        },
+        "retiredRevisions": 1,
+        "retiredRecordRows": 50000
+      },
+      "activeRevision": 2,
+      "recordCount": 50000,
+      "wallMs": 79200
+    },
+    {
+      "size": 50000,
+      "workload": "small-delta",
+      "ok": true,
+      "totalMs": 62880,
+      "stages": {
+        "acquire": 0,
+        "validate": 0,
+        "staging": 8957,
+        "materialize": 707,
+        "delta": 63,
+        "publish": 28183,
+        "nav": 0,
+        "total": 62880
+      },
+      "probe": {
+        "txCount": 80,
+        "requestCount": 150038,
+        "byStore": {
+          "meta": 6,
+          "manifests": 6,
+          "records": 50025,
+          "staging": 100001
+        },
+        "byMode": {
+          "readwrite": 54,
+          "readonly": 26
+        },
+        "rowsWritten": 100006,
+        "getAllRows": 50000,
+        "cursorSteps": 50048,
+        "txDurMs": {
+          "n": 80,
+          "p50": 82,
+          "p95": 330,
+          "max": 28182,
+          "sum": 37794
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 0,
+            "requests": 2
+          },
+          "meta,manifests:readonly": {
+            "count": 1,
+            "totalMs": 0,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 1,
+            "requests": 3
+          },
+          "records:readonly": {
+            "count": 25,
+            "totalMs": 658,
+            "requests": 25
+          },
+          "staging:readwrite": {
+            "count": 50,
+            "totalMs": 8953,
+            "requests": 50000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 28182,
+            "requests": 100006
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 24861059,
+        "usageDelta": 24861059,
+        "rowsRecords": 100000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 2
+        },
+        "retiredRevisions": 1,
+        "retiredRecordRows": 50000
+      },
+      "activeRevision": 2,
+      "recordCount": 50000,
+      "wallMs": 63097
+    },
+    {
+      "size": 50000,
+      "workload": "medium-delta",
+      "ok": true,
+      "totalMs": 76764,
+      "stages": {
+        "acquire": 0,
+        "validate": 0,
+        "staging": 15324,
+        "materialize": 474,
+        "delta": 60,
+        "publish": 27859,
+        "nav": 0,
+        "total": 76764
+      },
+      "probe": {
+        "txCount": 80,
+        "requestCount": 150038,
+        "byStore": {
+          "meta": 6,
+          "manifests": 6,
+          "records": 50025,
+          "staging": 100001
+        },
+        "byMode": {
+          "readwrite": 54,
+          "readonly": 26
+        },
+        "rowsWritten": 100006,
+        "getAllRows": 50000,
+        "cursorSteps": 50048,
+        "txDurMs": {
+          "n": 80,
+          "p50": 211,
+          "p95": 454,
+          "max": 27859,
+          "sum": 43618
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 0,
+            "requests": 2
+          },
+          "meta,manifests:readonly": {
+            "count": 1,
+            "totalMs": 0,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 2,
+            "requests": 3
+          },
+          "records:readonly": {
+            "count": 25,
+            "totalMs": 436,
+            "requests": 25
+          },
+          "staging:readwrite": {
+            "count": 50,
+            "totalMs": 15320,
+            "requests": 50000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 27859,
+            "requests": 100006
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 24488696,
+        "usageDelta": 24488696,
+        "rowsRecords": 100000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 2
+        },
+        "retiredRevisions": 1,
+        "retiredRecordRows": 50000
+      },
+      "activeRevision": 2,
+      "recordCount": 50000,
+      "wallMs": 76962
+    },
+    {
+      "size": 50000,
+      "workload": "large-delta",
+      "ok": true,
+      "totalMs": 79469,
+      "stages": {
+        "acquire": 0,
+        "validate": 0,
+        "staging": 8440,
+        "materialize": 478,
+        "delta": 102,
+        "publish": 37031,
+        "nav": 0,
+        "total": 79469
+      },
+      "probe": {
+        "txCount": 80,
+        "requestCount": 150038,
+        "byStore": {
+          "meta": 6,
+          "manifests": 6,
+          "records": 50025,
+          "staging": 100001
+        },
+        "byMode": {
+          "readwrite": 54,
+          "readonly": 26
+        },
+        "rowsWritten": 100006,
+        "getAllRows": 50000,
+        "cursorSteps": 50048,
+        "txDurMs": {
+          "n": 80,
+          "p50": 71,
+          "p95": 305,
+          "max": 37030,
+          "sum": 45936
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 30,
+            "requests": 2
+          },
+          "meta,manifests:readonly": {
+            "count": 1,
+            "totalMs": 0,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 1,
+            "requests": 3
+          },
+          "records:readonly": {
+            "count": 25,
+            "totalMs": 437,
+            "requests": 25
+          },
+          "staging:readwrite": {
+            "count": 50,
+            "totalMs": 8437,
+            "requests": 50000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 37030,
+            "requests": 100006
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 29342484,
+        "usageDelta": 29342484,
+        "rowsRecords": 100000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 2
+        },
+        "retiredRevisions": 1,
+        "retiredRecordRows": 50000
+      },
+      "activeRevision": 2,
+      "recordCount": 50000,
+      "wallMs": 79698
+    }
+  ]
+}
