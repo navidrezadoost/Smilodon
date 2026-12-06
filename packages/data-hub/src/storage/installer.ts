@@ -25,6 +25,7 @@
 
 import {
   PublicationAbortedError,
+  RevisionUnavailableError,
   SnapshotIntegrityError,
   SnapshotInvalidError,
   StaleGenerationError,
@@ -61,7 +62,11 @@ interface StagedManifestRow {
   readonly schemaVersion: number;
   readonly datasetRevision: DatasetRevision;
   readonly snapshotGeneration: SnapshotGeneration;
-  readonly publicationStatus: 'staged' | 'published' | 'abandoned';
+  /**
+   * Lifecycle status (ADR-014): `staged` (invisible), `published` (committed server-side), `retired`
+   * (superseded by a newer active revision), `abandoned` (failed/staged-then-abandoned).
+   */
+  readonly publicationStatus: 'staged' | 'published' | 'abandoned' | 'retired';
   readonly integrityMetadata: IntegrityMetadata;
   readonly stagingId: string;
   readonly createdAt: number;
@@ -69,6 +74,12 @@ interface StagedManifestRow {
   readonly checkpoint?: unknown;
   /** ETag/validator of this representation (P05 conditional-snapshot). */
   readonly etag?: string;
+  /** (ADR-014) When this revision ceased to be active (set at the next publish). Enables GC retention. */
+  readonly retiredAt?: number;
+  /** (ADR-015) Base revision this revision overlays; undefined => this revision is a full base. */
+  readonly origin?: DatasetRevision;
+  /** (ADR-015) Number of deltas since `origin`. Drives the flatten threshold. */
+  readonly deltaCount?: number;
 }
 
 interface StagedRow {
@@ -143,6 +154,73 @@ export interface InstallerOptions {
    * dataset. Not required; the installer computes digests itself.
    */
   readonly onChunk?: (chunk: SnapshotChunk) => void;
+}
+
+// ---- ADR-014 revision lifecycle / GC --------------------------------------
+
+/**
+ * Lifecycle state of a revision (ADR-014 §1), derived from the manifest's `publicationStatus` +
+ * the active pointer. Distinct from the raw `PublicationStatus` because `COMMITTED_ACTIVE` vs
+ * `RETIRED` both have `publicationStatus ∈ {published}` and are separated by active-pointer
+ * identity.
+ */
+export type RevisionState =
+  | 'STAGING'
+  | 'ABANDONED'
+  | 'COMMITTED_ACTIVE'
+  | 'RETIRED';
+
+/** Diagnostic descriptor of one revision (ADR-014 §6 — `listRevisions`). */
+export interface RevisionDescriptor {
+  readonly revision: DatasetRevision;
+  readonly state: RevisionState;
+  readonly generation: SnapshotGeneration;
+  readonly createdAt: number;
+  /** When the revision ceased to be active (absent while active). */
+  readonly retiredAt?: number;
+  /** (ADR-015) Base revision this revision overlays; absent for a full base. */
+  readonly origin?: DatasetRevision;
+  /** (ADR-015) Number of deltas since `origin`. */
+  readonly deltaCount?: number;
+  readonly recordCount: number;
+}
+
+/**
+ * Result of one bounded reclamation pass (ADR-014 §6 — `reclaimRetired`).
+ * `deferred` counts retired revisions that were kept because they are still within the retention
+ * window, have a live/unknown lease, or are otherwise protected.
+ */
+export interface ReclaimResult {
+  readonly reclaimedRevisions: DatasetRevision[];
+  readonly deletedRecordRows: number;
+  readonly deletedNavRows: number;
+  readonly deferred: number;
+}
+
+/**
+ * Lease probe contract consumed by GC (ADR-014 §3). P06-S1 provides the implementation; until it
+ * lands, GC runs time-based retention only (treats lease state as `'unknown'`).
+ */
+export type LeaseProbe = (
+  scopeIdentity: string,
+  datasetKey: string,
+  revision: DatasetRevision,
+) => boolean | 'unknown';
+
+export interface ReclaimOptions {
+  /** Retention window (ms) after retirement before a revision may be reclaimed. Default 30000. */
+  readonly retentionMs?: number;
+  /** Bounded batch size for deletion (rows per transaction). Default 512. */
+  readonly batchSize?: number;
+  /**
+   * Cross-tab lease probe (P06-S1). When it returns `true` the revision is protected; `'unknown'`
+   * ⇒ falls back to the time-based retention floor (fail-safe). When omitted, behaves as `'unknown'`.
+   */
+  readonly isLeaseLive?: LeaseProbe;
+  /** Cooperative cancellation: checked between deletion batches. */
+  readonly signal?: { readonly aborted: boolean };
+  /** Override the clock (tests inject a controllable `now()`). */
+  readonly now?: () => number;
 }
 
 function stagingIdFor(ref: DatasetRef, generation: SnapshotGeneration): string {
@@ -526,6 +604,16 @@ export class SnapshotInstaller {
             publicationStatus: 'published',
           } satisfies StagedManifestRow),
         );
+        // (ADR-014) Retire the base revision in the same transaction that flips the pointer.
+        if (activeManifest && activeManifest.datasetRevision !== revision) {
+          writes.push(
+            s.put(STORE_MANIFESTS, {
+              ...activeManifest,
+              publicationStatus: 'retired',
+              retiredAt: activeManifest.retiredAt ?? Date.now(),
+            } satisfies StagedManifestRow),
+          );
+        }
         writes.push(
           s.put(STORE_META, {
             id: metaActiveKey(ref.datasetKey, ref.scopeIdentity),
@@ -642,6 +730,18 @@ export class SnapshotInstaller {
         };
         writes.push(s.put(STORE_MANIFESTS, published));
 
+        // (ADR-014) Stamp the previously-active revision as retired in the SAME transaction that
+        // flips the pointer, so a crash cannot leave a revision both active and retired.
+        if (activeManifest && activeManifest.datasetRevision !== revision) {
+          writes.push(
+            s.put(STORE_MANIFESTS, {
+              ...activeManifest,
+              publicationStatus: 'retired',
+              retiredAt: activeManifest.retiredAt ?? Date.now(),
+            } satisfies StagedManifestRow),
+          );
+        }
+
         // Advance the active pointer (the atomic visibility flip) + generation counter.
         writes.push(
           s.put(STORE_META, {
@@ -692,10 +792,14 @@ export class SnapshotInstaller {
   /**
    * Recovery: abandon & GC any staged (never-published) manifests for a dataset. Safe to call
    * at bootstrap; idempotent. Returns the number of staged snapshots recovered.
+   *
+   * (ADR-014 §6) After reclaiming abandoned staging rows, also runs ONE conservative reclamation
+   * pass for retired revisions (best-effort; failures are swallowed so recovery never throws for
+   * an unrelated reclaim problem).
    */
   async recover(ref: DatasetRef): Promise<number> {
     const db = await this.store.getDb();
-    return withTransaction(db, [STORE_MANIFESTS, STORE_STAGING], 'readwrite', async (s) => {
+    const recovered = await withTransaction(db, [STORE_MANIFESTS, STORE_STAGING], 'readwrite', async (s) => {
       const all = await s.request<StagedManifestRow[]>(STORE_MANIFESTS, (store) =>
         store.index('byActive').getAll(),
       );
@@ -716,6 +820,180 @@ export class SnapshotInstaller {
       await Promise.all(writes);
       return staged.length;
     });
+    // Kick one bounded reclamation pass (fail-safe: never let GC break recovery).
+    await this.reclaimRetired(ref).catch(() => undefined);
+    return recovered;
+  }
+
+  /**
+   * List every revision of `(scope, dataset)` with its derived lifecycle state (ADR-014 §6).
+   * Diagnostic/observability surface; not used by readers. State is derived from the manifest's
+   * `publicationStatus` plus active-pointer identity (`COMMITTED_ACTIVE` vs `RETIRED`).
+   */
+  async listRevisions(ref: DatasetRef): Promise<RevisionDescriptor[]> {
+    const active = await this.store.getActiveManifest(ref);
+    const activeRev = active ? active.datasetRevision : null;
+    const manifests = await this.store.listManifests(ref);
+    return manifests.map((m) => this.describeRevision(m, activeRev));
+  }
+
+  private describeRevision(m: ManifestRecord, activeRev: DatasetRevision | null): RevisionDescriptor {
+    let state: RevisionState;
+    switch (m.publicationStatus) {
+      case 'staged':
+        state = 'STAGING';
+        break;
+      case 'abandoned':
+        state = 'ABANDONED';
+        break;
+      case 'retired':
+        state = 'RETIRED';
+        break;
+      case 'published':
+      default:
+        // Published manifest: active-pointer identity distinguishes active from retired (ADR-014).
+        // A published-but-not-active manifest (e.g. retired but not yet re-stamped) is treated as
+        // RETIRED — it is never the active revision.
+        state = activeRev === m.datasetRevision ? 'COMMITTED_ACTIVE' : 'RETIRED';
+        break;
+    }
+    return {
+      revision: m.datasetRevision,
+      state,
+      generation: m.snapshotGeneration,
+      createdAt: m.createdAt,
+      ...(m.retiredAt !== undefined ? { retiredAt: m.retiredAt } : {}),
+      ...(m.origin !== undefined ? { origin: m.origin } : {}),
+      ...(m.deltaCount !== undefined ? { deltaCount: m.deltaCount } : {}),
+      recordCount: m.integrityMetadata?.recordCount ?? 0,
+    };
+  }
+
+  /**
+   * Run one bounded reclamation pass for `(scope, dataset)` (ADR-014 §6). Deletes `records` and
+   * `nav` rows of retired revisions whose retention window has elapsed and which no live lease
+   * protects, deleting in bounded key-range batches (short transactions, yielding between batches).
+   *
+   * Safety (ADR-014 §2): the active revision is NEVER a candidate — it is excluded by revision
+   * identity against the active pointer AND re-checked inside each deletion transaction (a racing
+   * publish that makes the target active aborts the remaining deletion). A live lease protects a
+   * revision; `'unknown'` lease state falls back to the time-based retention floor (fail-safe).
+   * Idempotent and resumable: re-running converges; already-deleted keys are no-ops.
+   */
+  async reclaimRetired(ref: DatasetRef, opts: ReclaimOptions = {}): Promise<ReclaimResult> {
+    const retentionMs = Math.max(0, opts.retentionMs ?? 30_000);
+    const now = opts.now ?? (() => Date.now());
+    const batchSize = Math.max(1, Math.floor(opts.batchSize ?? 512));
+
+    const active = await this.store.getActiveManifest(ref);
+    const activeRev = active ? active.datasetRevision : null;
+    const manifests = await this.store.listManifests(ref);
+
+    const reclaimedRevisions: DatasetRevision[] = [];
+    let deletedRecordRows = 0;
+    let deletedNavRows = 0;
+    let deferred = 0;
+
+    for (const m of manifests) {
+      if (opts.signal?.aborted) break;
+      const rev = m.datasetRevision;
+      // Never treat the active revision as a candidate.
+      if (rev === activeRev) continue;
+      // Only published-then-superseded (or already retired) revisions are reclaimable.
+      const isRetiredState = m.publicationStatus === 'retired' || m.publicationStatus === 'published';
+      if (!isRetiredState) continue;
+
+      // Retention floor: measure from `retiredAt` when available, otherwise createdAt (fail-safe:
+      // a manifest without a retirement stamp is only reclaimable after a full window from creation).
+      const retiredAt = m.retiredAt ?? m.createdAt;
+      const withinWindow = now() - retiredAt < retentionMs;
+
+      // Lease check (ADR-014 §3). A live lease ALWAYS protects (a healthy reader holds it).
+      // 'unknown' lease state ⇒ fall back to the time-based retention floor. Reclaim only when the
+      // mandatory retention window has elapsed AND no live lease protects the revision.
+      const lease = opts.isLeaseLive
+        ? opts.isLeaseLive(ref.scopeIdentity, ref.datasetKey, rev)
+        : 'unknown';
+      if (withinWindow || lease === true) {
+        // Keep: still within the mandatory time-based floor, or a live reader holds a lease.
+        deferred += 1;
+        continue;
+      }
+
+      // Guard re-checked inside every batch transaction: abort if this revision became active.
+      const guard = async (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => {
+        const meta = await s.get<MetaRow>(STORE_META, metaActiveKey(ref.datasetKey, ref.scopeIdentity));
+        const nowActive = meta ? (meta.value as DatasetRevision) : 0;
+        if (nowActive === rev) {
+          throw new RevisionBecameActive(rev);
+        }
+      };
+
+      try {
+        deletedRecordRows += await this.store.deleteRevisionRecords(ref, rev, {
+          batchSize,
+          signal: opts.signal,
+          guard,
+        });
+        deletedNavRows += await this.store.deleteRevisionNav(ref, rev, {
+          batchSize,
+          signal: opts.signal,
+          guard,
+        });
+      } catch (e) {
+        if (e instanceof RevisionBecameActive) {
+          // A racing publish made this revision active: it is no longer reclaimable. Stop.
+          deferred += 1;
+          continue;
+        }
+        // Quota or other errors during reclamation: reclamation only frees space; stop this
+        // revision (already-deleted batches remain committed) and continue with the next.
+        deferred += 1;
+        continue;
+      }
+
+      // Only after its rows are gone, remove the manifest — guarded so we never delete an active
+      // manifest that a racing publish just installed.
+      const removed = await this.deleteRetiredManifest(ref, rev);
+      if (removed) {
+        reclaimedRevisions.push(rev);
+      } else {
+        deferred += 1;
+      }
+    }
+
+    return { reclaimedRevisions, deletedRecordRows, deletedNavRows, deferred };
+  }
+
+  /**
+   * Delete a retired manifest, re-checking under the transaction that it is not the active
+   * revision. Returns true if the manifest was deleted, false if the revision is now active (or
+   * already gone → treated as reclaimed elsewhere / no-op).
+   */
+  private async deleteRetiredManifest(ref: DatasetRef, revision: DatasetRevision): Promise<boolean> {
+    const db = await this.store.getDb();
+    return withTransaction(db, [STORE_META, STORE_MANIFESTS], 'readwrite', async (s) => {
+      const meta = await s.get<MetaRow>(STORE_META, metaActiveKey(ref.datasetKey, ref.scopeIdentity));
+      const activeRev = meta ? (meta.value as DatasetRevision) : 0;
+      if (activeRev === revision) return false;
+      const id = manifestKey(ref.datasetKey, ref.scopeIdentity, revision);
+      const existing = await s.get<StagedManifestRow>(STORE_MANIFESTS, id);
+      if (!existing) return true; // already gone — idempotent no-op, count as reclaimed
+      if (existing.publicationStatus === 'published' || existing.publicationStatus === 'staged') {
+        // A concurrent publish flipped it back to active/published; never delete a live revision.
+        return false;
+      }
+      await s.del(STORE_MANIFESTS, id);
+      return true;
+    });
+  }
+}
+
+/** Internal control-flow signal: a revision targeted for reclamation became the active revision. */
+class RevisionBecameActive extends Error {
+  constructor(readonly revision: DatasetRevision) {
+    super(`revision ${revision} became active during reclamation`);
+    this.name = 'RevisionBecameActive';
   }
 }
 

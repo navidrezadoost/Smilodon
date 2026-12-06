@@ -33,7 +33,10 @@ export type DataHubErrorCode =
   | 'SYNC_ACCESS_BLOCKED'
   | 'SYNC_NETWORK'
   | 'SYNC_BACKOFF_EXHAUSTED'
-  | 'SYNC_DISPOSED';
+  | 'SYNC_DISPOSED'
+  // P05-R1 — storage scalability (ADR-014/ADR-015).
+  /** A pinned read targeted a revision that has been reclaimed/deleted (ADR-014). */
+  | 'REVISION_UNAVAILABLE';
 
 export class DataHubError extends Error {
   public readonly code: DataHubErrorCode;
@@ -256,5 +259,23 @@ export class SyncDisposedError extends DataHubError {
   constructor(message = 'sync coordinator disposed') {
     super('SYNC_DISPOSED', message);
     this.name = 'SyncDisposedError';
+  }
+}
+
+// ---- P05-R1 storage scalability errors (ADR-014) ---------------------------
+
+/**
+ * A pinned read targeted a revision that no longer exists because it was reclaimed (deleted) by GC
+ * (ADR-014). This is a normal, expected outcome under explicit invalidation — NOT corruption and NOT
+ * the same as a missing key within a live revision ({@link RecordNotFoundError}). Callers should
+ * reconcile to the active revision.
+ */
+export class RevisionUnavailableError extends DataHubError {
+  constructor(
+    message = 'the requested revision is no longer available (reclaimed)',
+    details?: Readonly<Record<string, unknown>>,
+  ) {
+    super('REVISION_UNAVAILABLE', message, { details });
+    this.name = 'RevisionUnavailableError';
   }
 }

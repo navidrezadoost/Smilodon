@@ -27,7 +27,7 @@ export type SnapshotGeneration = number;
 export type OptionKey = string;
 
 /** Publication lifecycle state of a manifest. Staged is never visible to readers. */
-export type PublicationStatus = 'staged' | 'published' | 'abandoned';
+export type PublicationStatus = 'staged' | 'published' | 'abandoned' | 'retired';
 
 /** Integrity metadata for a snapshot: per-chunk and whole-snapshot content hashes. */
 export interface IntegrityMetadata {
@@ -70,6 +70,12 @@ export interface DatasetManifest {
   readonly etag?: string;
   /** Wall-clock creation time (ms). Informational only. */
   readonly createdAt: number;
+  /** (ADR-014) When this revision ceased to be active; set at the next publish. Enables GC retention. */
+  readonly retiredAt?: number;
+  /** (ADR-015) Base revision this revision overlays; undefined => full base. */
+  readonly origin?: DatasetRevision;
+  /** (ADR-015) Number of deltas since `origin` (drives flatten threshold). */
+  readonly deltaCount?: number;
 }
 
 /** A stored record (opaque payload plus mandatory primary key). */

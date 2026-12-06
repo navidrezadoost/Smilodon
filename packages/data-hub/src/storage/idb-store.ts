@@ -31,6 +31,7 @@ import type {
 import {
   STORE_MANIFESTS,
   STORE_META,
+  STORE_NAV,
   STORE_RECORDS,
   STORE_STAGING,
   activeKey,
@@ -39,6 +40,7 @@ import {
   manifestKey,
   metaActiveKey,
   metaGenerationKey,
+  navKeyPrefix,
   recordKey,
   recordKeyPrefix,
   withTransaction,
@@ -272,6 +274,92 @@ export class IdbStore {
       const range = IDBKeyRange.bound(prefix, prefix + '\uffff');
       return s.count(STORE_RECORDS, range);
     });
+  }
+
+  /**
+   * Batched, resumable, interruptible range delete (ADR-014 GC primitive).
+   *
+   * Deletes all keys of `storeName` in the key range `[lower, upper]` **in batches of at most
+   * `batchSize`**, each batch committed in its own short `readwrite` transaction, yielding to the
+   * event loop between batches. This keeps reclamation:
+   *  - **bounded** — never one giant transaction over an unbounded key set;
+   *  - **interruptible** — an in-flight delta/publish is never starved; callers may abort via
+   *    `signal` between batches;
+   *  - **resumable / idempotent** — a crash between batches leaves earlier batches committed and
+   *    later keys present; a re-run simply deletes the remainder. The operation is safe to repeat.
+   *
+   * An optional `guard` is awaited at the START of each batch's transaction (inside that
+   * transaction) and may `throw` to abort remaining work — used by GC to re-validate, under the
+   * transaction, that the target revision is still reclaimable and not the active one.
+   *
+   * Returns the total number of keys deleted.
+   */
+  async deleteRangeBatched(
+    storeName: string,
+    lower: IDBValidKey,
+    upper: IDBValidKey,
+    opts: {
+      readonly batchSize?: number;
+      readonly signal?: { readonly aborted: boolean };
+      /**
+       * Called inside each batch transaction before deleting. Receives the StoreScope-like access
+       * to `meta` (always available) so it can re-check the active pointer atomically. Throw to
+       * stop deleting further batches (already-committed batches stay deleted).
+       */
+      readonly guard?: (s: {
+        get<T>(name: string, key: IDBValidKey): Promise<T | undefined>;
+      }) => Promise<void>;
+    } = {},
+  ): Promise<number> {
+    const batchSize = Math.max(1, Math.floor(opts.batchSize ?? 512));
+    const db = await this.open();
+    let deleted = 0;
+    for (;;) {
+      if (opts.signal?.aborted) return deleted;
+      // One short transaction per batch: page (read the cursor) then delete those keys.
+      const n = await withTransaction(db, [storeName, STORE_META], 'readwrite', async (s) => {
+        if (opts.signal?.aborted) return 0;
+        if (opts.guard) await opts.guard(s);
+        const entries = await s.page<unknown>(storeName, IDBKeyRange.bound(lower, upper), batchSize);
+        if (entries.length === 0) return 0;
+        const dels = entries.map((e) => s.del(storeName, e.key));
+        await Promise.all(dels);
+        return entries.length;
+      });
+      if (n === 0) return deleted;
+      deleted += n;
+      // Yield to the event loop between batches so long reclamation never blocks a publish/delta.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  /**
+   * Convenience wrapper: delete every record row of a specific pinned revision (ADR-014). Each
+   * `records` row is keyed `scope┆dataset┆revision┆optionKey`, so the revision's rows form a
+   * contiguous key range. Honors the same batching/guard/signal semantics as
+   * {@link deleteRangeBatched}.
+   */
+  async deleteRevisionRecords(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    opts: Parameters<IdbStore['deleteRangeBatched']>[3] = {},
+  ): Promise<number> {
+    const prefix = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
+    return this.deleteRangeBatched(STORE_RECORDS, prefix, prefix + '\uffff', opts);
+  }
+
+  /**
+   * Convenience wrapper: delete every navigation-projection row of a specific pinned revision
+   * (ADR-014). Projections are keyed `scope┆dataset┆revision┆fingerprint`.
+   */
+  async deleteRevisionNav(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    opts: Parameters<IdbStore['deleteRangeBatched']>[3] = {},
+  ): Promise<number> {
+    const prefix =
+      navKeyPrefix(ref.datasetKey, ref.scopeIdentity) + `${String(revision).padStart(16, '0')}\u0000`;
+    return this.deleteRangeBatched(STORE_NAV, prefix, prefix + '\uffff', opts);
   }
 
   /**
