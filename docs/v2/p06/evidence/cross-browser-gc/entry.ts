@@ -100,12 +100,20 @@ async function gcActivePreserved(): Promise<CaseResult> {
       resolved.has('r000123') &&
       resolved.has('r000399');
     const rows = await countRows(store, 'records');
+    // Ancestor rows must STILL be present: the 3-deep chain keeps r1's 400 base rows (+ r2/r3 delta
+    // rows) resident after a retentionMs:0 reclaim. If the fix were absent, reclaiming r1/r2 would
+    // drop the base rows and leave only the active delta rows (a handful), and the view would be
+    // corrupt. We assert the base rows survived directly by resolving an untouched base key, plus a
+    // row-count floor that is only reachable when the whole chain is retained.
+    const baseKeyRow = await store.resolveByKeys(REF, active, ['r000250']);
+    const ancestorsRetained = baseKeyRow.has('r000250') && rows >= 400;
     return {
       id: 'gc-active-preserved',
-      ok: viewIntact && res.reclaimedRevisions.length === 0,
+      ok: viewIntact && ancestorsRetained && res.reclaimedRevisions.length === 0,
       detail: {
         reclaimed: res.reclaimedRevisions.length,
-        protectedAncestors: res.deferred,
+        deferredByPolicy: res.deferred,
+        protectedAncestorsRetained: ancestorsRetained,
         activeRows: rows,
         viewIntact,
       },
