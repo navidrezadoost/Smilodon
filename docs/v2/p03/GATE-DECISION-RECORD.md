@@ -37,9 +37,11 @@ obligation or records a remediation before proceeding.
 - **Scope qualified this gate:** reference (`vanilla`) binding (legacy protocol, replacement-safe
   accumulation, generation-invalidated lifecycle) + Search Runtime (SPI, `indexeddb-range`,
   explicit `worker-scan` inline/worker, lazy `IndexRegistry`, Shared Conformance Suite).
-- **Carried forward (non-blocking, still open in P03):** `@smilodon/data-hub-react` binding; Vue /
-  Solid / Svelte / Angular follow-on bindings; third-party MiniSearch/FlexSearch adapters (SPI +
-  conformance ready); acknowledged-protocol binding variant (note 1).
+- **Carried forward (non-blocking, still open in P03):** Vue / Solid / Svelte / Angular follow-on
+  bindings; third-party MiniSearch/FlexSearch adapters (SPI + conformance ready);
+  acknowledged-protocol binding variant (note 1).
+  - _Update (P03-S3):_ `@smilodon/data-hub-react` was delivered after this gate and now qualifies
+    under **`V2-GATE-006`** (see `P03-S3-REPORT.md`).
 - **Tracked risks (see P03-S2-REPORT §10):** `worker-scan` in-memory O(N) build; label-vs-key
   semantics now declared via `searchField` capability; acknowledged protocol not used by binding.
 

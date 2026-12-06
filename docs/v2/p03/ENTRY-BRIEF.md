@@ -36,7 +36,7 @@ import both the public adapter and Data Hub; Core stays Data-Hub-free.
 | Package | Status | Notes |
 |---|---|---|
 | `@smilodon/data-hub-vanilla` | **DELIVERED — QUALIFIED (V2-GATE-005)** | Reference binding; legacy `setItems` (replacement-safe), generation-invalidated lifecycle; real-browser 10/10 |
-| `@smilodon/data-hub-react` | **IN SCOPE — OPEN** | React adapter is the largest consumer; uses acknowledged data-loading callbacks |
+| `@smilodon/data-hub-react` | **DELIVERED — QUALIFIED (V2-P03-S3)** | `useDataHubSelect` hook + gated source; legacy callbacks, generation-invalidated; 14 unit tests |
 | `@smilodon/data-hub-vue` / `-solid` / `-svelte` | follow-on — OPEN | Same pattern once reference + react are proven |
 | `@smilodon/data-hub-angular` | follow-on — OPEN | Separate build (fesm) |
 | `@smilodon/data-hub-react-native` | **EXCLUDED** | Deferred per ADR-012 / OD-12 |
