@@ -8,6 +8,12 @@
 > authoring directive. It follows the planning guidance in
 > `docs/v2/baseline/PACKAGE-MATRIX.md` ("Package → Data Hub relevance").
 
+> **Status update — `V2-GATE-005` (`REFERENCE_INTEGRATION_ACCEPTED`, 2026-12-06):** the reference
+> binding (`@smilodon/data-hub-vanilla`) and the P03 Search Runtime have been delivered and
+> qualified (`P03-S2-REPORT.md` §1–§9 satisfy the §5 DoD below; see `GATE-DECISION-RECORD.md`).
+> **Still open in P03:** `@smilodon/data-hub-react` and third-party search adapters (MiniSearch /
+> FlexSearch) — the SPI + Shared Conformance Suite are ready. No merged/published/version-bumped.
+
 ---
 
 ## 1. Objective
@@ -29,12 +35,16 @@ import both the public adapter and Data Hub; Core stays Data-Hub-free.
 
 | Package | Status | Notes |
 |---|---|---|
-| `@smilodon/data-hub-vanilla` | **IN SCOPE (reference binding)** | Simplest consumer (custom-element wrapper); establishes the pattern |
-| `@smilodon/data-hub-react` | **IN SCOPE** | React adapter is the largest consumer; uses acknowledged data-loading callbacks |
-| `@smilodon/data-hub-vue` / `-solid` / `-svelte` | follow-on | Same pattern once reference + react are proven |
-| `@smilodon/data-hub-angular` | follow-on | Separate build (fesm) |
+| `@smilodon/data-hub-vanilla` | **DELIVERED — QUALIFIED (V2-GATE-005)** | Reference binding; legacy `setItems` (replacement-safe), generation-invalidated lifecycle; real-browser 10/10 |
+| `@smilodon/data-hub-react` | **IN SCOPE — OPEN** | React adapter is the largest consumer; uses acknowledged data-loading callbacks |
+| `@smilodon/data-hub-vue` / `-solid` / `-svelte` | follow-on — OPEN | Same pattern once reference + react are proven |
+| `@smilodon/data-hub-angular` | follow-on — OPEN | Separate build (fesm) |
 | `@smilodon/data-hub-react-native` | **EXCLUDED** | Deferred per ADR-012 / OD-12 |
-| `@smilodon/data-hub-minisearch` / `-flexsearch` | **OUT OF SCOPE** | Engine SPIs are a later phase |
+| `@smilodon/data-hub-minisearch` / `-flexsearch` | **OUT OF SCOPE (SPI ready)** | Search Runtime SPI + conformance delivered; adapters deferred |
+
+**Search runtime (delivered under V2-GATE-005):** `SearchEngineAdapter` SPI, `indexeddb-range`
+(key-prefix), explicit `worker-scan` (label, inline/worker), lazy `IndexRegistry` (single-flight,
+LRU, generation isolation), and the Shared Conformance Suite — see `SEARCH-RUNTIME.md`.
 
 ## 4. Package rules (all bindings)
 
@@ -51,6 +61,10 @@ import both the public adapter and Data Hub; Core stays Data-Hub-free.
 - Unit tests: gate-before-fetch, search→chunked results, load-more pagination, error/offline policy.
 - Typecheck + build + tests green; zero runtime `@smilodon/*` leak into Core.
 - Evidence recorded in `docs/v2/p03/`.
+
+> **DoD status (V2-GATE-005):** satisfied for the reference (`vanilla`) binding — `P03-S2-REPORT.md`
+> §9 checklist all checked (data-hub 130/130, binding 23/23, real-browser 10/10, typecheck+build exit
+> 0, Core untouched). Remaining bindings (react, vue/solid/svelte/angular) inherit this DoD unchanged.
 
 ## 6. Sandbox decision pending
 

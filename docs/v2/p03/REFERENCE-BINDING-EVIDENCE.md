@@ -58,8 +58,23 @@ gate-before-fetch (revoked), cross-scope rejection, custom `toItem`, attach init
 ## 6. Limitations / follow-on
 
 - Only the **reference** binding is delivered in this slice (per direction). React/Vue/Solid/
-  Svelte/Angular follow-on; react-native excluded.
+  Svelte/Angular follow-on; react-native excluded. **(V2-GATE-005: react + follow-ons remain open.)**
 - Text **relevance search** (engine SPI) is a later phase; the reference binding does **prefix**
   search via normalized keys.
 - Real DOM smoke for the binding (attach to a live `enhanced-select` in a browser) is a follow-on
   item; the binding is unit-tested against a fake host.
+
+## 7. Updates from P03-S2 (V2-GATE-005)
+
+Qualified under `V2-GATE-005` (`REFERENCE_INTEGRATION_ACCEPTED`); see `P03-S2-REPORT.md`.
+
+- **Integration protocol identified:** the binding uses the **legacy** `setItems()` + `search`/
+  `loadMore` protocol (not the acknowledged coordinator). `setItems()` is replacement-only, so
+  `loadMore` now buffers and re-sends the **full accumulated** list (regression-tested).
+- **Lifecycle:** generation-invalidated pending work; `detach()` removes subscriptions and is
+  idempotent; the shared `ScopedHub` graph is app-owned and not torn down (`tests/lifecycle.spec.ts`).
+- **Real DOM smoke delivered:** `evidence/browser-integration/` drives the real `<enhanced-select>`
+  (shadow DOM) + real IndexedDB + real built binding — **10/10 scenarios, 0 console errors**.
+- **Search Runtime delivered:** SPI + `indexeddb-range` + explicit `worker-scan` (inline/worker) +
+  lazy `IndexRegistry` + Shared Conformance Suite (see `SEARCH-RUNTIME.md`).
+- **Test totals:** data-hub **130/130**; binding **23/23**; real-browser **10/10**.

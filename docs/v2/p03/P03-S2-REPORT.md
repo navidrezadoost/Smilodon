@@ -131,3 +131,7 @@ workspaces, data-hub + worker bundles + d.ts).
 
 Approve **`V2-GATE-005` (P03-S2 accepted)** → authorization to proceed to `V2-P04` per the program
 sequencer. **Not requested/not performed:** multi-framework bindings, merge, publish, version bump.
+
+> **Disposition — RATIFIED:** **`V2-GATE-005` `REFERENCE_INTEGRATION_ACCEPTED`** (2026-12-06).
+> Steps 1–6 accepted; reference binding + Search Runtime qualified; `@smilodon/data-hub-react` and
+> third-party search adapters remain open in P03. See `GATE-DECISION-RECORD.md`.

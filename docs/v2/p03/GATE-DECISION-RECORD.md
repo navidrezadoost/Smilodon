@@ -1,0 +1,62 @@
+# SMILODON-V2 / V2-P03-S2 — Gate Decision Record
+
+**Phase:** P03 — reference binding + search runtime (reference integration qualification)
+**Date:** 2026-12-06 · **Baseline:** Core 1.24.1 @ `9c43739`
+**Branch:** `v2/p00-baseline` (worktree `/tmp/smilodon-p00`)
+**Companion to:** `P03-S2-REPORT.md`, `ENTRY-BRIEF.md`, `REFERENCE-BINDING-EVIDENCE.md`, `SEARCH-RUNTIME.md`
+**Purpose:** Record the gate disposition for P03-S2 and record what remains open in P03.
+
+> **Status:** **RATIFIED — `REFERENCE_INTEGRATION_ACCEPTED`** (review `V2-GATE-005`).
+> The reference binding and the P03 Search Runtime are qualified. P03 remains open only for the
+> deferred items named in §C (react binding, third-party engines). Nothing merged/published/bumped.
+
+---
+
+## A. How to use this record
+
+Each P03-S2 step (1–6) and each P03 Definition-of-Done item is dispositioned below against its
+evidence (`P03-S2-REPORT.md` §1–§9). The Technical Lead either accepts the evidence as satisfying the
+obligation or records a remediation before proceeding.
+
+## B. P03-S2 step register
+
+| # | Commit | Obligation | Disposition | Evidence (P03-S2-REPORT §) |
+|---|--------|------------|-------------|----------------------------|
+| 1 | `3e90127` | Deterministic dependency-aware workspace builds | **ACCEPT** | §3 — Kahn topo sort; clean `npm ci`+`npm run build` exit 0; packed-consumer ESM+CJS import |
+| 2 | `a983b86` | `readPage` semantics audited (scope/pagination/prefix) | **ACCEPT** | §5 — key-prefix (not label), gap-free, scope/rev isolation, bounded reads |
+| 3 | `c92e993` | Integration protocol identified; accumulation fixed | **ACCEPT** | §2 — legacy `setItems` replacement-only; accumulated re-send + 2 regressions |
+| 4 | `0182e69` | Real-browser Vanilla integration | **ACCEPT** | §4 — 10/10 over real IDB+DOM, 0 console errors |
+| 5 | `08d6e38` | Lifecycle / resource ownership | **ACCEPT** | §6 — detach removes subscriptions, generation-invalidation, no teardown |
+| 6 | `2207ce8` | P03 Search Runtime (SPI, engines, registry, worker) | **ACCEPT** | §7 — SPI, `indexeddb-range`, `worker-scan`, `IndexRegistry`, conformance 30 |
+
+## C. Disposition summary (ratified)
+
+- **Accepted:** P03-S2 steps 1–6, all evidenced; P03 DoD items in `P03-S2-REPORT.md` §9 satisfied.
+- **Core untouched:** no runtime change; Core `./data-provider` remains types-only (D2). Every read
+  passes through the gated `ScopedHub`; binding imports no Core internals.
+- **Scope qualified this gate:** reference (`vanilla`) binding (legacy protocol, replacement-safe
+  accumulation, generation-invalidated lifecycle) + Search Runtime (SPI, `indexeddb-range`,
+  explicit `worker-scan` inline/worker, lazy `IndexRegistry`, Shared Conformance Suite).
+- **Carried forward (non-blocking, still open in P03):** `@smilodon/data-hub-react` binding; Vue /
+  Solid / Svelte / Angular follow-on bindings; third-party MiniSearch/FlexSearch adapters (SPI +
+  conformance ready); acknowledged-protocol binding variant (note 1).
+- **Tracked risks (see P03-S2-REPORT §10):** `worker-scan` in-memory O(N) build; label-vs-key
+  semantics now declared via `searchField` capability; acknowledged protocol not used by binding.
+
+## D. Entry conditions for the next work
+
+- Reference binding + search runtime are stable enough for additional framework bindings to
+  reuse the pattern (`REFERENCE-BINDING-EVIDENCE.md`, `SEARCH-RUNTIME.md`).
+- Additional bindings consume Data Hub only via the gated `ScopedHub`; Core stays Data-Hub-free
+  (INV-01/11) and no adapter runtime-imports Data Hub.
+
+## E. Sign-off
+
+| Field | Value |
+|---|---|
+| Review | `V2-GATE-005` |
+| Gate decision | **`REFERENCE_INTEGRATION_ACCEPTED`** |
+| P03-S2 disposition | **ACCEPTED** |
+| Scope status | Reference binding + Search Runtime **QUALIFIED**; react + third-party engines **DEFERRED** |
+| Technical Lead sign-off | `V2-GATE-005` · 2026-12-06 |
+| Next | Proceed to remaining P03 scope (react binding / engines) per program sequencer, or to `V2-P04` as directed |
