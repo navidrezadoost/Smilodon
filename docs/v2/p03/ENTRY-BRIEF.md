@@ -8,11 +8,10 @@
 > authoring directive. It follows the planning guidance in
 > `docs/v2/baseline/PACKAGE-MATRIX.md` ("Package → Data Hub relevance").
 
-> **Status update — `V2-GATE-005` (`REFERENCE_INTEGRATION_ACCEPTED`, 2026-12-06):** the reference
-> binding (`@smilodon/data-hub-vanilla`) and the P03 Search Runtime have been delivered and
-> qualified (`P03-S2-REPORT.md` §1–§9 satisfy the §5 DoD below; see `GATE-DECISION-RECORD.md`).
-> **Still open in P03:** `@smilodon/data-hub-react` and third-party search adapters (MiniSearch /
-> FlexSearch) — the SPI + Shared Conformance Suite are ready. No merged/published/version-bumped.
+> **Status update — `V2-GATE-006` ratified (`REACT_BINDING_INTEGRATION_ACCEPTED`, 2026-12-06):** the
+> `@smilodon/data-hub-react` binding is **`INTEGRATION_QUALIFIED`** (Chromium 147.0.7727.15; RB-01..10
+> 10/10, 0 console errors) — see `P03-S4-REPORT.md` and `GATE-DECISION-RECORD.md` §G. Not
+> `RELEASE_QUALIFIED` (WebKit/Firefox unverified). P04 not authorized by that ratification.
 
 ---
 
@@ -42,7 +41,7 @@ import both the public adapter and Data Hub; Core stays Data-Hub-free.
 | Package | Status | Notes |
 |---|---|---|
 | `@smilodon/data-hub-vanilla` | **DELIVERED — QUALIFIED (V2-GATE-005)** | Reference binding; legacy `setItems` (replacement-safe), generation-invalidated lifecycle; real-browser 10/10 |
-| `@smilodon/data-hub-react` | **DELIVERED — QUALIFIED (V2-P03-S3)** | `useDataHubSelect` hook + gated source; legacy callbacks, generation-invalidated; 14 unit tests |
+| `@smilodon/data-hub-react` | **INTEGRATION_QUALIFIED — V2-GATE-006 ratified (Chromium)** | `useDataHubSelect` hook + gated source; legacy callbacks, generation-invalidated; 16 unit tests; RB-01..10 10/10 |
 | `@smilodon/data-hub-vue` / `-solid` / `-svelte` | follow-on — OPEN | Same pattern once reference + react are proven |
 | `@smilodon/data-hub-angular` | follow-on — OPEN | Separate build (fesm) |
 | `@smilodon/data-hub-react-native` | **EXCLUDED** | Deferred per ADR-012 / OD-12 |

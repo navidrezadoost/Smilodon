@@ -76,3 +76,26 @@ obligation or records a remediation before proceeding.
 | P04 | **Not yet authorized** — do not start until P03 exit criteria + deferrals reviewed |
 | Merge / publish / version bump | Not authorized |
 | Technical Lead sign-off | `V2-GATE-006` · 2026-12-06 |
+
+## G. V2-GATE-006 — ratification (browser qualification accepted)
+
+§F recorded the implementation checkpoint. §G records the Technical Lead ratification after
+the P03-S4 browser qualification evidence (`P03-S4-REPORT.md`,
+`docs/v2/p03/evidence/react-browser/`).
+
+| Field | Value |
+|---|---|
+| Review | `V2-GATE-006` |
+| Type | **Ratification of the §F implementation checkpoint** |
+| Disposition | **`REACT_BINDING_INTEGRATION_ACCEPTED`** |
+| `@smilodon/data-hub-react` level | **`INTEGRATION_QUALIFIED`** — Chromium 147.0.7727.15 |
+| Browser scope | Chromium qualified; **WebKit / Firefox unverified → not `RELEASE_QUALIFIED`** |
+| Browser evidence | RB-01..RB-10 = 10/10, 0 console errors; RB-10 SSR probe; `result.txt` |
+| Unit evidence | data-hub-react 16/16 (incl. 6-point legacy-contract regressions) |
+| Regression matrix | data-hub 130 · vanilla 23 · react adapter 62 · data-hub-react 16 · RB 10/10 · typecheck+build clean |
+| Legacy-callback fix | `onSearch`/`onLoadMore` identities stabilized via `onPageRef`/`onErrorRef` (§3 of P03-S4-REPORT) |
+| Reproducibility | clean build + `npm pack` ESM/CJS isolated consumer + SSR-safe import verified |
+| Remaining deferrals | third-party engines (SPI ready); Vue/Solid/Svelte/Angular; acknowledged/viewport variant |
+| Merge / publish / version bump | Not authorized |
+| Technical Lead sign-off | `V2-GATE-006` ratified · 2026-12-06 |
+| Next | Remaining P03 is deferred/out-of-scope. `V2-P04` not authorized by this ratification. |

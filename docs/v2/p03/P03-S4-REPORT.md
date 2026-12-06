@@ -3,8 +3,7 @@
 **Date:** 2026-12-06
 **Phase:** P03 (framework bindings) — Step S4 (browser qualification)
 **Gate reference:** V2-GATE-006 (implementation checkpoint → browser certification request)
-**Binding maturity (proposed):** `IMPLEMENTED — BROWSER_QUALIFICATION_PENDING`
-**Disposition (proposed):** `INTEGRATION_QUALIFIED` for React binding (Technical Lead to ratify). This report **requests** that disposition; it does not self-ratify.
+**Binding maturity:** `INTEGRATION_QUALIFIED` (Chromium 147.0.7727.15) — **ratified by Technical Lead, V2-GATE-006** (`GATE-DECISION-RECORD.md` §G, 2026-12-06). Not `RELEASE_QUALIFIED` (WebKit/Firefox unverified).
 
 > Scope: certify the existing `@smilodon/data-hub-react` binding (built in P03-S3) by a
 > real-browser integration pass and a legacy-callback contract audit. This is a
@@ -158,7 +157,13 @@ identity). The regression encodes the correct usage (stable `ref`, churning call
 | `docs/v2/p03/evidence/react-browser/result.txt` | captured result |
 | `docs/v2/p03/P03-S4-REPORT.md` | this report |
 
-## 8. Requested disposition
+## 8. Disposition
 
-**React binding:** propose `IMPLEMENTED → INTEGRATION_QUALIFIED` (Chromium). Technical Lead
-ratification required. P04 remains **not authorized**.
+**React binding: `INTEGRATION_QUALIFIED` (Chromium 147.0.7727.15).** Technical Lead ratified
+V2-GATE-006 on 2026-12-06 (`GATE-DECISION-RECORD.md` §G, disposition
+`REACT_BINDING_INTEGRATION_ACCEPTED`). This is **not** `RELEASE_QUALIFIED` — WebKit/Firefox
+remain unverified. P04 is **not** authorized by this ratification.
+
+> Changed-file inventory note (§7): this ratification addendum additionally updates
+> `GATE-DECISION-RECORD.md` §G, `ENTRY-BRIEF.md` §3, and `P03-S3-REPORT.md` header to reflect
+> the ratified disposition.

@@ -1,7 +1,8 @@
 # P03-S3 — React Binding — Delivery Report
 
 **Gate:** `V2-P03-S3` (authorized after `V2-GATE-005 — REFERENCE_INTEGRATION_ACCEPTED`).
-**Status:** **COMPLETE — requesting `V2-GATE-006` (P03-S3 acceptance).**
+**Status:** **COMPLETE — `V2-GATE-006` ratified 2026-12-06 (`INTEGRATION_QUALIFIED`, Chromium).**
+See `P03-S4-REPORT.md` for browser qualification and `GATE-DECISION-RECORD.md` §G.
 **Branch:** `v2/p00-baseline` (worktree `/tmp/smilodon-p00`). Baseline `9c43739`. Core runtime
 untouched (no change to `packages/core`). Nothing pushed/merged/published; no version bump.
 
