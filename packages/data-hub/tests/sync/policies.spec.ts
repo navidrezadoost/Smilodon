@@ -42,7 +42,7 @@ const EP = 1;
 class FakeBackend implements SyncBackend {
   snapshot: SnapshotResponse = { kind: 'snapshot', chunks: [] };
   conditional: ConditionalResponse = { kind: 'not-modified' };
-  incremental: IncrementalResponse = { kind: 'not-modified' };
+  incremental: IncrementalResponse = { kind: 'no-change' };
   versioned: VersionedDeltaResponse = { kind: 'no-change' };
 
   calls = { snapshot: 0, conditional: 0, incremental: 0, versioned: 0 };
