@@ -1,7 +1,7 @@
 # ADR-005 — Storage, Search & Normalization SPI
 
-**Status:** PROPOSED (P01) · **Program:** SMILODON-V2 · **Phase:** P01 Workstream 5
-**Gate:** `V2-P01 — ARCHITECTURE_CONTRACT_ACCEPTANCE` · **Baseline:** Core 1.24.1 @ `9c43739`
+**Status:** ACCEPTED-WITH-CHANGES (P01, ratified `V2-GATE-002`) · **Program:** SMILODON-V2 · **Phase:** P01 Workstream 5
+**Gate:** `V2-P01 — ARCHITECTURE_CONTRACT_ACCEPTED_WITH_CHANGES` · **Baseline:** Core 1.24.1 @ `9c43739`
 
 ## Context
 
@@ -57,11 +57,19 @@ interface SearchEngine { capabilities; search(query): Promise<SearchHit[]>; disp
 Pure function `normalizeSearch` applied identically at index and query:
 - **strip** Arabic diacritics (harakat), tatweel, zero-width marks (ZWNJ/ZWJ/BOM);
 - **fold** script letter variants to a single canonical: alef variants→`ا`, yeh variants/
-  alef-maksura→`ي`, kaf variants (`ك`/`ک`)→`ك`, teh-marbuta→`ه`, waw/yeh-with-hamza;
+  alef-maksura→`ي`, kaf variants (`ك`U+0643 / `ک`U+06A9)→**policy-defined canonical kaf**,
+  teh-marbuta→`ه`, waw/yeh-with-hamza;
 - **NFC**, collapse whitespace, trim, optional lowercase.
 - No `Intl`/ICU dependence (deterministic across runtimes; matches the WebKit-ICU fragility
   observed in P00 by avoiding the dependency entirely).
 - Exact = whole-string or whole-token; Prefix = token `startsWith` after normalization.
+
+> **Ratified amendment (D9, Lead `V2-GATE-002`).** Normalization is **versioned and
+> configurable** (named policies such as `fa-v1`, `ar-v1`, `en-v1`; the policy id is recorded on
+> stored index snapshots). The default **`fa` preset canonicalizes kaf to `ک` (U+06A9)**, folding
+> **both** Arabic `ك` (U+0643) and Persian `ک` (U+06A9) to that canonical form. **Golden tests MUST
+> cover both source representations** (U+0643 and U+06A9). This supersedes the earlier "spike picks
+> Arabic `ك`" provisional note.
 
 ### D4 — Single-flight build/dispose
 
@@ -105,12 +113,11 @@ Prevents thundering-herd rebuilds during rapid query changes.
 | `eval`/`new Function` in search adapter | CSP-unsafe (P00 `worker-manager.ts` anti-pattern) |
 | Hard dependency on one search engine | Install weight; conflicts with optional-engine principle (ADR-001 D6) |
 
-## Open questions
+## Open questions (resolved at gate)
 
-- **Q1:** Canonical form for kaf — Arabic `ك` vs Persian `ک` — is arbitrary but must be fixed;
-  spike picks Arabic `ك`. Confirm with Persian-language stakeholders at gate.
-- **Q2:** Should fuzzy be enabled by default when the engine supports it, or opt-in?
-  *(Recommendation: opt-in — fuzzy alters ranking/semantics.)*
+- **Q1 (kaf canonical):** **RESOLVED (D9, amended).** `fa` preset → `ک` (U+06A9), versioned and
+  configurable; both source representations tested.
+- **Q2 (fuzzy default):** **RESOLVED (D10).** Opt-in — fuzzy alters ranking/semantics; default off.
 
 ## P01 status
 

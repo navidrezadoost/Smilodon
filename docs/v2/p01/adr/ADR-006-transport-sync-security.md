@@ -1,7 +1,7 @@
 # ADR-006 / ADR-007 — Transport, Sync & Security
 
-**Status:** PROPOSED (P01) · **Program:** SMILODON-V2 · **Phase:** P01 Workstream 6
-**Gate:** `V2-P01 — ARCHITECTURE_CONTRACT_ACCEPTANCE` · **Baseline:** Core 1.24.1 @ `9c43739`
+**Status:** ACCEPTED-WITH-CHANGES (P01, ratified `V2-GATE-002`) · **Program:** SMILODON-V2 · **Phase:** P01 Workstream 6
+**Gate:** `V2-P01 — ARCHITECTURE_CONTRACT_ACCEPTED_WITH_CHANGES` · **Baseline:** Core 1.24.1 @ `9c43739`
 
 > Covers WS6: host-authenticated transport, Worker Fetch + main-thread streaming, bounded
 > queues/backpressure, snapshot-only/ETag/TTL/versioned-delta sync, scope-aware cache,
@@ -152,15 +152,81 @@ silent staleness).
 | Main-thread fetch of full payloads | T9 UI stall; worker fetch + bounded streaming |
 | `new Function`/Blob worker | T3 CSP bypass (P00 anti-pattern) |
 
-## Open questions
+## Open questions (resolved at gate)
 
-- **Q1:** Delta format (JSON-patch vs custom CRDT-lite) — settle in P02 with real backend;
-  spike defines the *protocol states*, not the wire format.
-- **Q2:** Write-queue durability across reloads — out of scope for P01; note for P08 sync phase.
+- **Q1 (delta wire format):** **SPLIT (D11, amended).** The full Delta transport envelope
+  (JSON-patch vs custom CRDT-lite) is deferred to **P05**. **P02 MUST** establish a durable
+  revision and snapshot metadata model so later sync needs no destructive migration. The persisted
+  **DatasetManifest** carries: `datasetKey`, `scopeIdentity`, `schemaVersion`, `datasetRevision`,
+  `snapshotGeneration`, `integrityMetadata`, `publicationStatus`, and optional opaque
+  sync-checkpoint metadata. See §8.
+- **Q2 (write-queue durability):** **REJECTED deferral (D12, amended) → MANDATORY P02.** Write-queue
+  transactional durability and crash recovery are P02 requirements, not P08. See §8. The in-memory
+  queue may be transient (need not persist every in-flight op) but its **recovery semantics** are
+  mandatory (ack-after-commit, staged-vs-published split, recovery after worker/tab crash, safe
+  abort handling, atomic active-manifest swap, obsolete-generation publish prevention).
+
+## 8. Persisted dataset revision & durability model (P02 requirement — D11 + D12)
+
+This section records what P02 **must** persist and guarantee so that later sync (P05) and
+durability acceptance (`V2-P02 — PERSISTENCE_ACCEPTANCE`) are not blocked by schema surgery.
+
+### 8.1 Durable revision identity (from D11)
+
+Every dataset revision is a first-class, persisted, monotonic identity. The atomic unit of
+publication is a **DatasetManifest record**, which persists at minimum:
+
+| Field | Meaning |
+|---|---|
+| `datasetKey` | Logical dataset name (stable across revisions) |
+| `scopeIdentity` | Tenant/scope that owns the data (isolation boundary, T4) |
+| `schemaVersion` | Integer schema version of the record layout |
+| `datasetRevision` | Monotonic integer revision (ADR-002 D3 pinning unit) |
+| `snapshotGeneration` | Generation counter used to invalidate obsolete publishes (D12) |
+| `integrityMetadata` | Per-chunk + whole-snapshot content hashes, record counts |
+| `publicationStatus` | `staged` → `published` (see 8.2) |
+| `checkpoint?` | Optional **opaque** sync checkpoint (reserved for P05; stored, not interpreted) |
+
+The schema is designed so P05 can attach delta metadata **additively** (no destructive migration).
+
+### 8.2 Staged vs published & atomic transition (from D12)
+
+- Data is ingested into a **staging area** tagged with a `stagingId`/`snapshotGeneration`.
+  Staged rows are NEVER visible to readers.
+- Publication is a **single IndexedDB transaction** that flips the active-manifest pointer from
+  the previous `datasetRevision` to the newly validated `datasetRevision` and marks the manifest
+  `published`. Either the whole transition commits or none of it does — **no partial dataset is
+  ever visible.**
+- **Acknowledgment rule:** a publication/injest write is acknowledged to the caller **only after**
+  the underlying IDB `transaction.oncomplete` fires. Never on `onerror`/`onabort`, never optimistically.
+- **Obsolete-generation guard:** if a newer `snapshotGeneration` for the same `(datasetKey,
+  scopeIdentity)` has begun publishing, an older generation's commit is rejected (compare-and-swap
+  on the active-manifest generation) so a slow/stale writer cannot clobber newer data.
+
+### 8.3 Crash / interruption recovery (from D12)
+
+- On open, any manifest in `staged` whose transaction did not reach `published` is **abandoned**
+  and its staged rows garbage-collected (the previous published revision stays active).
+- Recovery is deterministic after: worker termination mid-stream, tab crash, failed/aborted IDB
+  transactions, and storage-quota errors mid-ingest.
+- A queue need not survive reload; but **after reload the store must be in a consistent state**
+  (last good published revision, no leaked partial data, no orphaned pinned readers).
+
+### 8.4 Failure-mode matrix (durability)
+
+| Failure | Detection | Response |
+|---|---|---|
+| IDB transaction aborted mid-publish | `onabort` | roll back; previous revision stays active; ack never sent |
+| Worker terminated mid-ingest | staged manifest not `published` at next open | abandon staged + GC; keep last good |
+| Tab crash mid-publish | staged manifest remains | same as above |
+| Storage quota exceeded mid-ingest | `QuotaExceededError` | abort staged tx; surface `StorageQuotaError`; published data intact |
+| Obsolete generation tries to publish | manifest generation CAS fails | reject stale publish; newer wins |
+| Malformed record during validation | integrity mismatch | reject snapshot; nothing published |
 
 ## P01 status
 
 **Design + spike complete.** Threat model (T1–T10), transport interface, three protocol state
 diagrams, offline policy, bounded-queue/backpressure and coalesced-validation semantics proven
-by 9/9 tests (strict TS). Wire format and real transport deferred to P02+. No production code
-changed.
+by 9/9 tests (strict TS). Wire format **deferred to P05** (delta envelope); **durable revision &
+snapshot metadata model and transactional durability/crash-recovery are MANDATORY in P02** (§8).
+No production code changed.
