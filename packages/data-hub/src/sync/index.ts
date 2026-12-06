@@ -99,5 +99,31 @@ export {
 } from './revision-consistency';
 export type { RevisionObservation, RevisionTrackerOptions, RevisionChangeListener } from './revision-consistency';
 
+// Server-Sent-Events notifications (P05-W06).
+export {
+  CHANGE_EVENT_NAME,
+  parseChangeNotification,
+  ServerSentNotifications,
+} from './sse-notifications';
+export type {
+  ChangeNotification,
+  EventSourceLike,
+  NotificationReconnect,
+  ServerSentNotificationsOptions,
+} from './sse-notifications';
+
+// Synchronization triggers (P05-W06).
+export {
+  SyncTriggerScheduler,
+  identityToRef,
+  observeRevisionOnCommit,
+} from './triggers';
+export type {
+  TriggerCause,
+  TriggerTarget,
+  TriggerRecord,
+  SyncTriggerSchedulerOptions,
+} from './triggers';
+
 // NOTE: `MockSyncBackend` is intentionally NOT exported here — use `sync/testing.ts`. Tests import
 // it from the testing entrypoint so the mock can never enter a production import graph.

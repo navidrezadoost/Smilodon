@@ -212,3 +212,61 @@ cancellation. Exposed only via `sync/testing.ts`. It satisfies the same `SyncBac
 | WP-12 | Scope revocation prevents publication | `mock-backend.spec.ts` + `policies.spec.ts` |
 | WP-13 | Interrupted response leaves committed data unchanged | `mock-backend.spec.ts` |
 | WP-14 | Mock & transport-backed satisfy equivalent contracts | `mock-backend.spec.ts` |
+
+---
+
+## §J — Change notifications (SSE) and triggers (P05-W06)
+
+A server MAY push a change notification over Server-Sent-Events so the client reconciles sooner
+than its polling interval. **A push is a hint, never the data.** The authoritative revision always
+arrives via the sync protocol (§A–§F) and is only committed through the `SyncCoordinator`.
+
+### §J.1 Event stream
+
+- Event name: `dataset-change`.
+- `data:` is a JSON object:
+
+  ```json
+  { "event": "revision-changed" | "deleted",
+    "scopeIdentity": "tenant-a",
+    "datasetKey": "customers",
+    "revision": 42 }
+  ```
+
+- `parseChangeNotification(raw)` validates fail-closed: any malformed JSON, unknown `event`,
+  missing field, non-integer/negative `revision` throws `SyncProtocolError`. A bad push is dropped
+  (counted as `malformed`), never forwarded to a trigger.
+- `ServerSentNotifications` wraps a host-injected `EventSourceLike` (data-hub is DOM-free; the host
+  supplies the browser `EventSource` or a Node polyfill). It filters each push against the
+  `AccessGate` **before** delivery: a push for a scope that is not currently authorized is dropped
+  (invariant #4). `close()` is idempotent.
+
+### §J.2 Trigger scheduler
+
+`SyncTriggerScheduler` decides *when* to call `coordinator.sync(identity)`:
+
+- **Causes:** `manual`, `interval`, `online`, `sse`, `initial` (`syncOnStart`).
+- **Single-flight:** all causes funnel through the coordinator's single-flight map, so a burst of
+  pushes/interval/manual/online triggers collapses into one in-flight sync (no burst download).
+- **Access pre-filter:** before requesting sync the scheduler checks the `AccessGate`; a trigger
+  for a revoked/locked scope is dropped (`onSkipped('access-blocked')`), never sent (invariant #4).
+- **No eager work:** a trigger never rebuilds search/nav; it only reconciles. Consumers subscribe to
+  `RevisionChangedSignal` (see `observeRevisionOnCommit`) and invalidate lazily when the active
+  revision advances — a `no-change` poll fires nothing.
+- **Deterministic:** the timer is injected (`schedule`/`cancel`, default `setTimeout`); tests drive
+  the clock and await `scheduler.settled()`.
+
+### §J.3 Contract test map (P05-W06)
+
+| ID | Requirement | Test (`triggers.spec.ts`) |
+|---|---|---|
+| TR-01 | Notification payload validated fail-closed | SSE parsing suite |
+| TR-02 | Authorized push delivered; revoked-scope push filtered | SSE delivery suite |
+| TR-03 | Malformed/non-string push dropped | "reports malformed pushes…" |
+| TR-04 | Burst of triggers → one in-flight sync | "collapses a burst…" |
+| TR-05 | Unauthorized trigger starts no sync | "drops triggers…" |
+| TR-06 | Stale-after-revoke push starts no sync | "drops a stale-after-revoke…" |
+| TR-07 | Unknown-dataset push is a recorded no-op | "a push for an unknown dataset…" |
+| TR-08 | Interval polls only `auto` targets on injected clock | "fires on the injected clock…" |
+| TR-09 | Push → real delta commit → `RevisionChangedSignal` fires once; no-change re-poll is inert | "an SSE push drives a real delta sync…" |
+| TR-10 | Revocation mid-flight → no publish (invariant #4) | "a push whose scope is revoked mid-flight…" |
