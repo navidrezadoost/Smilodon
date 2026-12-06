@@ -128,3 +128,34 @@ those ratified decisions and their evidence history are preserved unchanged.
 | Prior history | §A–§G preserved; no retroactive edits |
 | v2 search feature set | **NOT complete** (see outstanding obligations above) |
 | Merge / publish / version bump | Not authorized |
+
+## I. P04-S1 ratification (`V2-GATE-008`)
+
+§I records the Technical Lead's ratification of the P04-S1 deliverable
+`feat(p04): P04-S1 additive sparse viewport foundation` (commit `5702198`), evidenced by
+`P04-S1-REPORT.md` and `docs/v2/p04/evidence/sparse-browser/`. It does **not** revise §A–§H;
+those ratified/recorded decisions and their evidence history are preserved unchanged.
+
+| Field | Value |
+|---|---|
+| Review | `V2-GATE-008` |
+| Type | **Ratification of the P04-S1 implementation + browser qualification** |
+| Disposition | **`SPARSE_VIEWPORT_FOUNDATION_INTEGRATION_ACCEPTED`** |
+| `@smilodon/core/sparse` level | **`INTEGRATION_QUALIFIED`** — Chromium 147.0.7727.15 |
+| Browser scope | Chromium qualified; **Firefox / WebKit unverified → not `RELEASE_QUALIFIED`** |
+| Browser evidence | SB-01..SB-06 = 6/6, 0 console errors; `docs/v2/p04/evidence/sparse-browser/result.txt` |
+| Unit evidence | p04-sparse-contract 17 + p04-sparse-viewport 29 = **46/46** |
+| Regression matrix | Core 1595 pass / 1 expected-fail (`FenwickTree.resize`, ADR-010 untouched) / 1 skip · data-loading 48/48 · SSR 10/10 · typecheck clean |
+| Main bundle | **Unchanged** — `dist/index.js` `0b38d40c…`, `dist/index.cjs` `783c5351…` byte-identical |
+| Default activation | **None** — opt-in `@smilodon/core/sparse` only; no `src/**` outside `src/sparse/` imports it |
+| Dependencies | Sparse bundle runtime-imports nothing external (no `@smilodon/data-hub`, no `EnhancedSelect`, no IndexedDB) |
+| Step-8 finding | `FenwickTree.lowerBound` returns the preceding row at exact boundaries → `FenwickGeometry.rowAtOffset` mirrors `Virtualizer.indexAtOffset` correction |
+| Remaining deferrals (P04-S2 candidates) | Real `@smilodon/data-hub` `NavigationIndex`; `measure()` semantics + render-boundary measurement; Firefox/WebKit qualification; `lowerBound` contract note |
+| Merge / publish / version bump | **Not authorized** |
+| Technical Lead sign-off | `V2-GATE-008` ratified · 2026-12-06 |
+| Next | P04-S2 is **not** authorized by this ratification; pursue only the deferrals above when directed |
+
+> **Scope of acceptance.** P04-S1 ratifies the **additive, opt-in** sparse viewport *foundation*
+> (contract, controller, navigation, geometry, deterministic mock) as INTEGRATION_QUALIFIED on
+> Chromium. It does **not** qualify a real provider, cross-engine behaviour, or the deferred
+> P04-S2 items, and it does **not** alter the legacy `@smilodon/core` contract or default path.

@@ -4,8 +4,9 @@
 **Branch / worktree:** `v2/p00-baseline` in `/tmp/smilodon-p00`
 **Base commit:** `7cbca82` (P03 gate closure + Core rendering dependency audit)
 **Date:** 2026-12-06
-**Status:** `IMPLEMENTED` + focused `INTEGRATION_QUALIFIED` (Chromium). **TL ratification required.**
-Recommendation in §10. Nothing pushed/merged/published/version-bumped.
+**Status:** `IMPLEMENTED` + focused `INTEGRATION_QUALIFIED` (Chromium). **RATIFIED — `V2-GATE-008`**
+(`SPARSE_VIEWPORT_FOUNDATION_INTEGRATION_ACCEPTED`; see `docs/v2/p03/GATE-DECISION-RECORD.md` §I).
+Nothing pushed/merged/published/version-bumped.
 
 > Claim discipline: this report distinguishes **IMPLEMENTED** (code + unit proof), **INTEGRATION_QUALIFIED**
 > (real-browser qualification in a tested scope), and **RELEASE_QUALIFIED** (multi-engine, cross-browser,
@@ -250,9 +251,10 @@ node docs/v2/p04/evidence/sparse-browser/run.mjs
 
 ## 10. Recommendation for P04-S2
 
-Propose the Technical Lead ratify **P04-S1 as IMPLEMENTED + INTEGRATION_QUALIFIED (Chromium,
-`@smilodon/core/sparse`)** with the explicit caveats: single-engine, opt-in module, dependency-free,
-main bundle byte-identical, no default activation. Recommended P04-S2 inputs:
+**Ratified (`V2-GATE-008`):** P04-S1 is **IMPLEMENTED + INTEGRATION_QUALIFIED** (Chromium,
+`@smilodon/core/sparse`) with the explicit caveats: single-engine, opt-in module, dependency-free,
+main bundle byte-identical, no default activation (see `GATE-DECISION-RECORD.md` §I). Recommended
+P04-S2 inputs:
 
 1. Implement `NavigationIndex` for the real `@smilodon/data-hub` provider (IndexedDB-backed counts +
    a bounded eligibility index) and re-run SB-03/SB-04 against the real provider.
