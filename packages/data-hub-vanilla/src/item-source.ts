@@ -78,7 +78,7 @@ export function createDataHubItemSource(opts: DataHubItemSourceOptions): DataHub
       afterKey,
       prefix,
     });
-    const items = page.records.map((r: { optionKey: OptionKey; value: unknown }) =>
+    const items = page.records.map((r) =>
       toItem(r.optionKey, r.value),
     );
     return { items, nextCursor: page.nextCursor, count: items.length };
