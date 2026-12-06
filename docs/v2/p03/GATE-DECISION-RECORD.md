@@ -99,3 +99,32 @@ the P03-S4 browser qualification evidence (`P03-S4-REPORT.md`,
 | Merge / publish / version bump | Not authorized |
 | Technical Lead sign-off | `V2-GATE-006` ratified · 2026-12-06 |
 | Next | Remaining P03 is deferred/out-of-scope. `V2-P04` not authorized by this ratification. |
+
+## H. P03 implementation gate — closure (`V2-GATE-007`, per `P04_S1_GO`)
+
+§H records the Technical Lead's **closure of the P03 implementation gate** issued with the
+P04-S1 directive (`V2-GATE-007`, authorization `P04_S1_GO`). It does **not** revise §A–§G;
+those ratified decisions and their evidence history are preserved unchanged.
+
+| Item | Disposition at P03 closure |
+|---|---|
+| `@smilodon/data-hub-vanilla` | **INTEGRATION_QUALIFIED** within its recorded browser matrix (V2-GATE-005) |
+| `@smilodon/data-hub-react` | **INTEGRATION_QUALIFIED** on Chromium 147.0.7727.15 (V2-GATE-006; S4 evidence) |
+| React on **Firefox / WebKit** | **NOT yet qualified** (unverified) |
+| Existing **legacy** callback protocol | **Supported** within the tested scope (legacy `onSearch`/`onLoadMore`, replacement `setItems`) |
+| **MiniSearch / FlexSearch** adapters | **OUTSTANDING** v2 delivery obligations (SPI + conformance ready; not delivered) |
+| Additional framework adapters (Vue/Solid/Svelte/Angular) | **DEFERRED to P08** |
+| **Acknowledged** binding variant | **Separate** deliverable; **not implied** by the legacy integration |
+
+> **The complete v2 search feature set is NOT finished.** What is qualified is: the reference
+> and React bindings on the **legacy** protocol, and the Search Runtime SPI + built-in engines.
+> Third-party engines, cross-browser React qualification, the acknowledged binding, and the
+> deferred framework adapters remain open v2 obligations and must not be reported as complete.
+
+| Field | Value |
+|---|---|
+| Review | `V2-GATE-007` |
+| Type | P03 implementation-gate closure (issued with `P04_S1_GO`) |
+| Prior history | §A–§G preserved; no retroactive edits |
+| v2 search feature set | **NOT complete** (see outstanding obligations above) |
+| Merge / publish / version bump | Not authorized |
