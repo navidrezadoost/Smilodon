@@ -53,10 +53,28 @@ async function countRows(store: IdbStore, storeName: string): Promise<number> {
   });
 }
 
-/** A clock anchored at real now (so it is ahead of real-clock retire stamps), deterministic. */
+/**
+ * A deterministic clock for reclamation. Retirement is stamped with the REAL `Date.now()` inside
+ * the atomic publish (the installer cannot inject a clock there), so an "early" reading must be
+ * guaranteed to be within the retention window of those real stamps and a "late" reading
+ * guaranteed to be past them — regardless of how many real milliseconds the installs took.
+ *
+ * `within` is anchored to real `Date.now()` (≈ the retire stamps, so the window is NOT elapsed).
+ * `past(ms)` jumps to real `Date.now() + ms` measured at call time, which is definitively `ms`
+ * beyond any retire stamp stamped before this call (so the window has elapsed). We recompute
+ * against a fresh real `Date.now()` at each `past`/`within` call so test-run drift cannot flip the
+ * comparison (this was the source of intermittent failures with a fixed `+1` anchor).
+ */
 function anchoredClock() {
-  let t = Date.now() + 1;
-  return { now: () => t, advance: (ms: number) => (t += ms) };
+  let t = Date.now();
+  return {
+    now: () => t,
+    advance: (ms: number) => {
+      // Redock to real time first, then add `ms`, so we are always `ms` beyond any real retire
+      // stamp taken up to this point.
+      t = Math.max(t, Date.now()) + ms;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

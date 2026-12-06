@@ -76,6 +76,8 @@ export interface DatasetManifest {
   readonly origin?: DatasetRevision;
   /** (ADR-015) Number of deltas since `origin` (drives flatten threshold). */
   readonly deltaCount?: number;
+  /** (ADR-015) The upsert+delete key set of this delta (drives search/nav update or invalidation). */
+  readonly changedKeys?: readonly string[];
 }
 
 /** A stored record (opaque payload plus mandatory primary key). */

@@ -25,7 +25,6 @@
 
 import {
   PublicationAbortedError,
-  RevisionUnavailableError,
   SnapshotIntegrityError,
   SnapshotInvalidError,
   StaleGenerationError,
@@ -80,6 +79,8 @@ interface StagedManifestRow {
   readonly origin?: DatasetRevision;
   /** (ADR-015) Number of deltas since `origin`. Drives the flatten threshold. */
   readonly deltaCount?: number;
+  /** (ADR-015) The upsert+delete key set of this delta (search/nav incremental update or invalidation). */
+  readonly changedKeys?: readonly string[];
 }
 
 interface StagedRow {
@@ -154,6 +155,11 @@ export interface InstallerOptions {
    * dataset. Not required; the installer computes digests itself.
    */
   readonly onChunk?: (chunk: SnapshotChunk) => void;
+  /**
+   * (ADR-015) Maximum number of deltas allowed above a full base before the next delta triggers a
+   * flatten (compaction) into a fresh base. Bounds read depth (INV-DEPTH). Default 8.
+   */
+  readonly maxDeltasPerBase?: number;
 }
 
 // ---- ADR-014 revision lifecycle / GC --------------------------------------
@@ -363,21 +369,25 @@ export class SnapshotInstaller {
   }
 
   /**
-   * Atomically apply a DELTA change set onto the active revision (P05-W04).
+   * Atomically apply a DELTA change set onto the active revision (P05-W04 / ADR-015).
    *
-   * Reuses the SAME staged→published publish transaction as {@link install} — there is no
-   * independent persistence path. The new revision is materialized by reading the base revision's
-   * records, applying upserts/deletes, and staging the result under a fresh generation; the
-   * publish step then copies staged→published and flips the active pointer atomically.
+   * ADR-015 overlay write path: the new revision records **only the changed keys and tombstones**
+   * in its own `records` namespace and declares the current base as its `origin`. Work is
+   * O(change) — there is NO full materialization, NO `streamOrdered` scan, and NO O(N)
+   * getAll/put/delete in the publish transaction. Reads resolve through the overlay chain
+   * (`resolveByKeys`/`readPage`/`streamOrdered`), bounded by ADR-015 depth (INV-DEPTH).
    *
    * Invariants:
    *  - The base revision MUST equal the currently-active revision (otherwise
    *    {@link SyncRevisionConflictError}); the caller must resync from a fresh base.
    *  - If `baseGeneration` is supplied, a newer already-published generation rejects the delta
    *    (stale) instead of applying onto a different base (transactional fencing).
-   *  - On ANY failure the staged rows are abandoned; the previous published revision stays active.
+   *  - Depth is bounded: when the number of deltas since `origin` reaches `maxDeltasPerBase`, the
+   *    delta is applied on top of a **flattened** base (see {@link flattenAfterDelta}), keeping
+   *    every live revision ≤ `maxDeltasPerBase` overlays above a full base (INV-DEPTH).
+   *  - On ANY failure no overlay becomes visible; the previous published revision stays active.
    *  - The returned promise resolves only after the publish transaction commits (D12 ack rule).
-   *  - A delta of zero ops is a no-op that still advances the checkpoint (see `advanceCheckpoint`).
+   *  - A delta of zero ops is a no-op that still advances the revision/checkpoint.
    */
   async applyDelta(
     ref: DatasetRef,
@@ -395,13 +405,7 @@ export class SnapshotInstaller {
       }
     }
 
-    const generation = await this.store.allocateGeneration(ref);
-    const stagingId = stagingIdFor(ref, generation);
-    const revision: DatasetRevision = generation;
-    const created = Date.now();
-
-    // Base CAS at publication time handles the race; but verify base is active up front for
-    // a fast, clear error (the publish transaction re-checks authoritatively).
+    // Base CAS: verify base is active up front for a fast, clear error (publish re-checks).
     const active = await this.store.getActiveManifest(ref);
     const activeRev = active ? active.datasetRevision : null;
     if (activeRev !== opts.baseRevision) {
@@ -417,6 +421,69 @@ export class SnapshotInstaller {
       });
     }
 
+    // Each overlay chains to the IMMEDIATELY PRECEDING active revision (`origin` = previous
+    // revision), forming a linear parent chain that `resolveChain` walks. This is what preserves
+    // tombstones: a delete in revision N is visible to every later revision because they descend
+    // from N. `deltaCount` counts overlays above the base (a full revision with no `origin`); when
+    // it reaches `maxDeltasPerBase`, the next delta flattens the active revision into a fresh full
+    // base first, then overlays onto it (INV-DEPTH).
+    const maxDeltas = Math.max(1, Math.floor(this.opts.maxDeltasPerBase ?? 8));
+    let writeOrigin: DatasetRevision | undefined = active?.datasetRevision;
+    const priorDeltaCount = active?.origin === undefined ? 0 : (active.deltaCount ?? 1);
+
+    // Capacity: if stacking one more delta would exceed `maxDeltasPerBase` above the base, flatten
+    // the active revision into a fresh full base first, then overlay onto it (deltaCount resets).
+    // The flatten advances the active pointer to the new base, which becomes the fencing base for
+    // this delta's publish (semantically identical to `opts.baseRevision`).
+    let deltaCount = priorDeltaCount + 1;
+    let fenceBase = opts.baseRevision;
+    if (active && priorDeltaCount >= maxDeltas) {
+      const flat = await this.flatten(ref, active.datasetRevision);
+      writeOrigin = flat.datasetRevision;
+      fenceBase = flat.datasetRevision;
+      deltaCount = 1;
+    }
+
+    const generation = await this.store.allocateGeneration(ref);
+    const revision: DatasetRevision = generation;
+    const created = Date.now();
+
+    // Collapse ops to a per-key change set (last-write-wins within the change set).
+    const changed = new Map<string, { value: unknown; deleted: boolean }>();
+    let upserts = 0;
+    let deletes = 0;
+    const deletedKeys: string[] = [];
+    for (const op of ops) {
+      if (op.op === 'upsert') {
+        changed.set(op.key, { value: op.value, deleted: false });
+        upserts += 1;
+      } else {
+        // A delete of a key that does not exist anywhere in the resolved state is still a
+        // tombstone at this revision (idempotent, harmless); record it for search invalidation.
+        changed.set(op.key, { value: undefined, deleted: true });
+        deletes += 1;
+        deletedKeys.push(op.key);
+      }
+    }
+    const changedKeys = [...changed.keys()].sort();
+    // Resolved record count after this delta = base count + net live change (for integrity only;
+    // the publish no longer enumerates rows). Compute net only when cheap: from the base count and
+    // the set of changed keys we could resolve each changed key's prior existence; we do that here
+    // in O(change) point lookups rather than an O(N) scan.
+    let recordCount = active?.integrityMetadata.recordCount ?? 0;
+    if (writeOrigin !== undefined) {
+      const priorLive = await this.store.resolveByKeys(ref, writeOrigin, changedKeys);
+      for (const key of changedKeys) {
+        const existed = priorLive.has(key);
+        const nowLive = !changed.get(key)!.deleted;
+        if (!existed && nowLive) recordCount += 1;
+        else if (existed && !nowLive) recordCount -= 1;
+      }
+    } else {
+      // First delta with no prior base is impossible (base CAS above requires an active rev).
+      recordCount = [...changed.values()].filter((c) => !c.deleted).length;
+    }
+
     const stagedManifest: StagedManifestRow = {
       id: manifestKey(ref.datasetKey, ref.scopeIdentity, revision),
       kind: 'manifest',
@@ -428,86 +495,30 @@ export class SnapshotInstaller {
       publicationStatus: 'staged',
       integrityMetadata: {
         algorithm: 'fnv1a32',
-        recordCount: 0,
-        chunkCount: 0,
+        recordCount,
+        chunkCount: changedKeys.length > 0 ? 1 : 0,
         chunkDigests: [],
-        aggregateDigest: '',
+        aggregateDigest: digestChunks([]),
       },
-      stagingId,
+      stagingId: '',
       createdAt: created,
       checkpoint: opts.checkpoint,
       etag: opts.etag,
+      ...(writeOrigin !== undefined ? { origin: writeOrigin } : {}),
+      deltaCount,
+      changedKeys,
     };
 
-    await this.writeStagedManifest(stagedManifest);
-
-    let upserts = 0;
-    let deletes = 0;
-    const deletedKeys: string[] = [];
     try {
-      // Build a key→value map from the base revision, streamed in bounded pages (never the whole
-      // dataset at once beyond the materialized map, which is O(records in this revision) — the
-      // new revision is a full materialization, same order as a snapshot at publish time).
-      const materialized = new Map<string, unknown>();
-      for await (const rec of this.store.streamOrdered(ref, opts.baseRevision)) {
-        materialized.set(rec.optionKey, rec.value);
-      }
-
-      // Apply ops in order; last write for a key wins (deterministic).
-      for (const op of ops) {
-        if (op.op === 'upsert') {
-          materialized.set(op.key, op.value);
-          upserts += 1;
-        } else {
-          if (materialized.delete(op.key)) deletedKeys.push(op.key);
-          deletes += 1;
-        }
-      }
-
-      // Stage the materialized result in deterministic key order (chunked for bounded writes).
-      const keys = [...materialized.keys()].sort();
-      const per = 1000;
-      const chunkDigests: string[] = [];
-      let recordCount = 0;
-      let chunkIndex = 0;
-      for (let i = 0; i < keys.length; i += per) {
-        const slice = keys.slice(i, i + per);
-        const rows: StagedRow[] = slice.map((key, j) => ({
-          id: stageKey(stagingId, chunkIndex, j),
-          stagingId,
-          chunkIndex,
-          recordIndex: j,
-          optionKey: key,
-          value: materialized.get(key),
-        }));
-        await this.stageRows(rows);
-        chunkDigests.push(
-          digestChunk(slice.map((k) => ({ key: k, value: materialized.get(k) }))),
-        );
-        recordCount += rows.length;
-        chunkIndex += 1;
-      }
-      // A fully-emptied dataset is legal: keys.length === 0 yields zero chunks / zero records,
-      // and publishDelta validates by record count (not chunk count), so it publishes fine.
-
-      const integrityMetadata: IntegrityMetadata = {
-        algorithm: 'fnv1a32',
-        recordCount,
-        chunkCount: chunkDigests.length,
-        chunkDigests,
-        aggregateDigest: digestChunks(chunkDigests),
-      };
-      await this.updateStagedIntegrity(stagedManifest, integrityMetadata);
-
-      // Atomic publish (guards: base revision must still be active + generation CAS).
-      await this.publishDelta(ref, revision, generation, stagedManifest, integrityMetadata, opts.baseRevision);
+      // Atomic publish: put only the changed overlay rows + tombstone rows + manifest in ONE txn.
+      await this.publishDeltaOverlay(ref, revision, generation, stagedManifest, fenceBase, changed);
 
       const result: DeltaApplyResult = {
         datasetKey: ref.datasetKey,
         scopeIdentity: ref.scopeIdentity,
         datasetRevision: revision,
         snapshotGeneration: generation,
-        integrityMetadata,
+        integrityMetadata: stagedManifest.integrityMetadata,
         baseRevision: opts.baseRevision,
         upserts,
         deletes,
@@ -516,7 +527,6 @@ export class SnapshotInstaller {
       opts.onPublished?.(result);
       return result;
     } catch (e) {
-      await this.abandon(ref, revision, generation, stagingId).catch(() => undefined);
       if (
         e instanceof SnapshotInvalidError ||
         e instanceof SnapshotIntegrityError ||
@@ -528,26 +538,32 @@ export class SnapshotInstaller {
       if (isQuotaError(e)) {
         throw new StorageQuotaError('storage quota exceeded during delta apply', e);
       }
-      throw new PublicationAbortedError('delta apply failed; staged data abandoned', e);
+      throw new PublicationAbortedError('delta apply failed; overlay abandoned', e);
     }
   }
 
   /**
-   * Atomic publish for a delta: same transaction shape as {@link publish}, but additionally
-   * enforces that the base revision is still the active one (transactional fencing).
+   * Overlay publish transaction (ADR-015): a single `readwrite` transaction over
+   * `meta`+`manifests`+`records` that
+   *  - re-checks the base revision is still active (fencing) and generation CAS;
+   *  - writes ONLY the changed keys (upsert value rows / tombstone rows) into the new revision;
+   *  - writes the new overlay manifest (origin/deltaCount/changedKeys);
+   *  - retires the base revision;
+   *  - flips the active pointer + generation.
+   * Request count is O(change), never O(N).
    */
-  private async publishDelta(
+  private async publishDeltaOverlay(
     ref: DatasetRef,
     revision: DatasetRevision,
     generation: SnapshotGeneration,
     stagedManifest: StagedManifestRow,
-    integrityMetadata: IntegrityMetadata,
     baseRevision: DatasetRevision,
+    changed: ReadonlyMap<string, { value: unknown; deleted: boolean }>,
   ): Promise<void> {
     const db = await this.store.getDb();
     await withTransaction(
       db,
-      [STORE_META, STORE_MANIFESTS, STORE_RECORDS, STORE_STAGING],
+      [STORE_META, STORE_MANIFESTS, STORE_RECORDS],
       'readwrite',
       async (s) => {
         const activeMeta = await s.get<MetaRow>(
@@ -556,7 +572,6 @@ export class SnapshotInstaller {
         );
         const activeRev = activeMeta ? (activeMeta.value as DatasetRevision) : 0;
         if (activeRev !== baseRevision) {
-          // The base changed under us; refuse to apply onto a different base.
           throw new SyncRevisionConflictError('base revision changed during delta publish', {
             baseRevision,
             activeRevision: activeRev,
@@ -575,32 +590,25 @@ export class SnapshotInstaller {
           });
         }
 
-        const stagedRows = await s.getAll<StagedRow>(STORE_STAGING);
-        const mine = stagedRows.filter((r) => r.stagingId === stagedManifest.stagingId);
-        if (mine.length !== integrityMetadata.recordCount) {
-          throw new SnapshotIntegrityError(
-            `staged record count ${mine.length} != expected ${integrityMetadata.recordCount}`,
-            { staged: mine.length, expected: integrityMetadata.recordCount },
-          );
-        }
-
         const writes: Promise<unknown>[] = [];
-        for (const r of mine) {
-          const pub: PublishedRow = {
-            id: recordKey(ref.datasetKey, ref.scopeIdentity, revision, r.optionKey),
-            datasetKey: ref.datasetKey,
-            scopeIdentity: ref.scopeIdentity,
-            datasetRevision: revision,
-            optionKey: r.optionKey,
-            value: r.value,
-          };
-          writes.push(s.put(STORE_RECORDS, pub));
+        // Write only the changed overlay rows (upserts and tombstones) into the new revision.
+        for (const [key, change] of changed) {
+          writes.push(
+            s.put(STORE_RECORDS, {
+              id: recordKey(ref.datasetKey, ref.scopeIdentity, revision, key),
+              datasetKey: ref.datasetKey,
+              scopeIdentity: ref.scopeIdentity,
+              datasetRevision: revision,
+              optionKey: key,
+              value: change.deleted ? undefined : change.value,
+              ...(change.deleted ? { deleted: true } : {}),
+            } satisfies PublishedRow & { deleted?: boolean }),
+          );
         }
 
         writes.push(
           s.put(STORE_MANIFESTS, {
             ...stagedManifest,
-            integrityMetadata,
             publicationStatus: 'published',
           } satisfies StagedManifestRow),
         );
@@ -626,7 +634,209 @@ export class SnapshotInstaller {
             value: generation,
           } satisfies MetaRow),
         );
-        for (const r of mine) writes.push(s.del(STORE_STAGING, r.id));
+        await Promise.all(writes);
+      },
+    );
+  }
+
+  /**
+   * Flatten a revision into a fresh full base (ADR-015 compaction). Resolves the overlay chain of
+   * `revision` into a NEW revision namespace whose `records` rows are the fully-resolved live
+   * state (tombstones dropped), with no `origin`. The new base is written under a NEW revision id
+   * in bounded batches; only on completion is the active pointer advanced to the new base. A crash
+   * mid-flatten leaves the old chain fully readable (the partial base is `ABANDONED`, reclaimed by
+   * ADR-014). Idempotent: flattening an already-full-base revision is a no-op that returns it.
+   *
+   * Returns `{ datasetRevision }` of the (new or unchanged) full base.
+   */
+  async flatten(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    opts: { readonly pageSize?: number } = {},
+  ): Promise<{ readonly datasetRevision: DatasetRevision }> {
+    const manifest = await this.store.getManifest(ref, revision);
+    if (!manifest) {
+      throw new SnapshotInvalidError('flatten target manifest not found', { revision });
+    }
+    // A full base has nothing to flatten.
+    if (manifest.origin === undefined) {
+      return { datasetRevision: revision };
+    }
+
+    const pageSize = Math.max(1, Math.floor(opts.pageSize ?? 2000));
+    const generation = await this.store.allocateGeneration(ref);
+    const newRevision: DatasetRevision = generation;
+    const created = Date.now();
+
+    // The resolved live state is streamed through the overlay-aware reader below (bounded merge,
+    // tombstones already filtered out), so no separate chain resolution is needed here.
+
+    const stagedManifest: StagedManifestRow = {
+      id: manifestKey(ref.datasetKey, ref.scopeIdentity, newRevision),
+      kind: 'manifest',
+      datasetKey: ref.datasetKey,
+      scopeIdentity: ref.scopeIdentity,
+      schemaVersion: this.opts.schemaVersion,
+      datasetRevision: newRevision,
+      snapshotGeneration: generation,
+      publicationStatus: 'staged',
+      integrityMetadata: {
+        algorithm: 'fnv1a32',
+        recordCount: 0,
+        chunkCount: 0,
+        chunkDigests: [],
+        aggregateDigest: '',
+      },
+      stagingId: '',
+      createdAt: created,
+    };
+
+    // Ingest resolved records into a *fresh revision namespace* in bounded batches. We write
+    // directly to `records` keyed by the new revision — no staging store, no full-set transaction.
+    let recordCount = 0;
+    let chunkCount = 0;
+    try {
+      let batch: Array<{ optionKey: string; value: unknown }> = [];
+      const flush = async () => {
+        if (batch.length === 0) return;
+        const rows = batch;
+        batch = [];
+        const db = await this.store.getDb();
+        await withTransaction(db, [STORE_RECORDS], 'readwrite', async (s) => {
+          const writes = rows.map((r) =>
+            s.put(STORE_RECORDS, {
+              id: recordKey(ref.datasetKey, ref.scopeIdentity, newRevision, r.optionKey),
+              datasetKey: ref.datasetKey,
+              scopeIdentity: ref.scopeIdentity,
+              datasetRevision: newRevision,
+              optionKey: r.optionKey,
+              value: r.value,
+            } satisfies PublishedRow),
+          );
+          await Promise.all(writes);
+        });
+        recordCount += rows.length;
+        chunkCount += 1;
+        // Yield between batches so a long flatten never starves a concurrent delta/publish.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      };
+
+      for await (const rec of this.store.streamOrdered(ref, revision, pageSize)) {
+        batch.push({ optionKey: rec.optionKey, value: rec.value });
+        if (batch.length >= pageSize) await flush();
+      }
+      await flush();
+
+      // Finalize the staged manifest, then atomically publish the new base.
+      await this.writeStagedManifest({
+        ...stagedManifest,
+        integrityMetadata: {
+          algorithm: 'fnv1a32',
+          recordCount,
+          chunkCount,
+          chunkDigests: [],
+          aggregateDigest: digestChunks([]),
+        },
+      });
+      await this.publishFlattenedBase(
+        ref,
+        newRevision,
+        generation,
+        {
+          ...stagedManifest,
+          integrityMetadata: {
+            algorithm: 'fnv1a32',
+            recordCount,
+            chunkCount,
+            chunkDigests: [],
+            aggregateDigest: digestChunks([]),
+          },
+        },
+        manifest.datasetRevision,
+      );
+      return { datasetRevision: newRevision };
+    } catch (e) {
+      // Crash/abort mid-flatten: drop the partial base's rows; the old chain stays intact.
+      await this.store.deleteRevisionRecords(ref, newRevision).catch(() => undefined);
+      await this.deleteRetiredManifest(ref, newRevision).catch(() => undefined);
+      if (
+        e instanceof SnapshotInvalidError ||
+        e instanceof SnapshotIntegrityError ||
+        e instanceof SyncRevisionConflictError ||
+        e instanceof StaleGenerationError
+      ) {
+        throw e;
+      }
+      if (isQuotaError(e)) {
+        throw new StorageQuotaError('storage quota exceeded during flatten', e);
+      }
+      throw new PublicationAbortedError('flatten failed; partial base abandoned', e);
+    }
+  }
+
+  /**
+   * Atomically publish a flattened full base: mark it `published`, retire the previous active
+   * revision, and advance the active pointer — but ONLY if the previous active revision is still
+   * the one we flattened. If a concurrent delta already advanced past it, the flattened base is
+   * kept as a non-active published base (it is still a valid full base and may be used as an
+   * origin by a later delta) but the pointer is not moved backwards.
+   */
+  private async publishFlattenedBase(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    generation: SnapshotGeneration,
+    stagedManifest: StagedManifestRow,
+    flattenedFrom: DatasetRevision,
+  ): Promise<void> {
+    const db = await this.store.getDb();
+    await withTransaction(
+      db,
+      [STORE_META, STORE_MANIFESTS],
+      'readwrite',
+      async (s) => {
+        const activeMeta = await s.get<MetaRow>(
+          STORE_META,
+          metaActiveKey(ref.datasetKey, ref.scopeIdentity),
+        );
+        const activeRev = activeMeta ? (activeMeta.value as DatasetRevision) : 0;
+        const writes: Promise<unknown>[] = [];
+        if (activeRev !== flattenedFrom) {
+          // A concurrent delta advanced already; do NOT clobber it. Record the base as a published
+          // (non-active) base then bail — it remains addressable as an origin.
+          writes.push(
+            s.put(STORE_MANIFESTS, { ...stagedManifest, publicationStatus: 'published' } satisfies StagedManifestRow),
+          );
+          await Promise.all(writes);
+          return;
+        }
+        const activeManifest = await s.get<StagedManifestRow>(
+          STORE_MANIFESTS,
+          manifestKey(ref.datasetKey, ref.scopeIdentity, flattenedFrom),
+        );
+        writes.push(
+          s.put(STORE_MANIFESTS, { ...stagedManifest, publicationStatus: 'published' } satisfies StagedManifestRow),
+        );
+        if (activeManifest) {
+          writes.push(
+            s.put(STORE_MANIFESTS, {
+              ...activeManifest,
+              publicationStatus: 'retired',
+              retiredAt: activeManifest.retiredAt ?? Date.now(),
+            } satisfies StagedManifestRow),
+          );
+        }
+        writes.push(
+          s.put(STORE_META, {
+            id: metaActiveKey(ref.datasetKey, ref.scopeIdentity),
+            value: revision,
+          } satisfies MetaRow),
+        );
+        writes.push(
+          s.put(STORE_META, {
+            id: metaGenerationKey(ref.datasetKey, ref.scopeIdentity),
+            value: generation,
+          } satisfies MetaRow),
+        );
         await Promise.all(writes);
       },
     );
