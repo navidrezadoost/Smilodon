@@ -1,0 +1,10 @@
+P04-S3 W06 variable-height browser tests — 2026-12-06T07:35:16.850Z
+Browser: Chromium 147.0.7727.15
+Result: 6/6 passed; consoleErrors=0
+
+PASS GM-01/02 distinct header vs option estimate baselines
+PASS GM-03 measured geometry offsets match real DOM offsets
+PASS GM-05/06 anchor fixed when above-row measured; no-op when below-row measured
+PASS GM-07 deep seek lands on correct real row after measurement
+PASS GM-12 anchor removed -> explicit fallback with no silent jump
+PASS GM-16 reveal target returns the row top offset
