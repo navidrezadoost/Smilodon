@@ -23,7 +23,17 @@ export type DataHubErrorCode =
   | 'SCOPE_MISMATCH'
   | 'REVOCATION'
   | 'WORKER_FAILED'
-  | 'RECORD_NOT_FOUND';
+  | 'RECORD_NOT_FOUND'
+  // P05 — synchronization taxonomy (ADR-013).
+  | 'SYNC_PROTOCOL'
+  | 'SYNC_REVISION_CONFLICT'
+  | 'SYNC_CHECKPOINT_INVALID'
+  | 'SYNC_GAP'
+  | 'SYNC_CANCELLED'
+  | 'SYNC_ACCESS_BLOCKED'
+  | 'SYNC_NETWORK'
+  | 'SYNC_BACKOFF_EXHAUSTED'
+  | 'SYNC_DISPOSED';
 
 export class DataHubError extends Error {
   public readonly code: DataHubErrorCode;
@@ -172,5 +182,79 @@ export class RecordNotFoundError extends DataHubError {
   constructor(message: string, details?: Readonly<Record<string, unknown>>) {
     super('RECORD_NOT_FOUND', message, { details });
     this.name = 'RecordNotFoundError';
+  }
+}
+
+// ---- P05 synchronization errors (ADR-013) ----------------------------------
+
+/** A server response violated the sync wire protocol (P05-SYNC-PROTOCOL). */
+export class SyncProtocolError extends DataHubError {
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super('SYNC_PROTOCOL', message, { details });
+    this.name = 'SyncProtocolError';
+  }
+}
+
+/** The base/target revision of an incoming change set is incompatible with the committed one. */
+export class SyncRevisionConflictError extends DataHubError {
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super('SYNC_REVISION_CONFLICT', message, { details });
+    this.name = 'SyncRevisionConflictError';
+  }
+}
+
+/** A synchronization checkpoint is missing, unparseable, or not associated with this identity. */
+export class SyncCheckpointInvalidError extends DataHubError {
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super('SYNC_CHECKPOINT_INVALID', message, { details });
+    this.name = 'SyncCheckpointInvalidError';
+  }
+}
+
+/** A gap in a versioned delta stream was detected (missing/incompatible batch). Not an empty update. */
+export class SyncGapError extends DataHubError {
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super('SYNC_GAP', message, { details });
+    this.name = 'SyncGapError';
+  }
+}
+
+/** A synchronization operation was cancelled (AbortSignal, supersede, or disposal). */
+export class SyncCancelledError extends DataHubError {
+  constructor(message = 'synchronization cancelled') {
+    super('SYNC_CANCELLED', message);
+    this.name = 'SyncCancelledError';
+  }
+}
+
+/** Authorization is unavailable/locked/revoked for the scope; sync must fail closed. */
+export class SyncAccessBlockedError extends DataHubError {
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super('SYNC_ACCESS_BLOCKED', message, { details });
+    this.name = 'SyncAccessBlockedError';
+  }
+}
+
+/** A network/transport failure during synchronization (retryable class). */
+export class SyncNetworkError extends DataHubError {
+  constructor(message: string, options: { cause?: unknown; details?: Readonly<Record<string, unknown>> } = {}) {
+    super('SYNC_NETWORK', message, options);
+    this.name = 'SyncNetworkError';
+  }
+}
+
+/** Retry/backoff budget was exhausted without a successful synchronization. */
+export class SyncBackoffExhaustedError extends DataHubError {
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super('SYNC_BACKOFF_EXHAUSTED', message, { details });
+    this.name = 'SyncBackoffExhaustedError';
+  }
+}
+
+/** The coordinator was disposed; no further synchronization may run. */
+export class SyncDisposedError extends DataHubError {
+  constructor(message = 'sync coordinator disposed') {
+    super('SYNC_DISPOSED', message);
+    this.name = 'SyncDisposedError';
   }
 }

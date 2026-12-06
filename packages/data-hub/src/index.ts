@@ -92,3 +92,6 @@ export * from './search';
 
 // P04-S2 — sparse viewport provider (opt-in, additive; Core contract mirrored structurally)
 export * from './sparse';
+
+// P05 — synchronization, revision consistency and recovery (ADR-013)
+export * from './sync';
