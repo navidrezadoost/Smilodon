@@ -85,3 +85,6 @@ export type {
   NormalizationPolicy,
   NormalizedText,
 } from './normalize';
+
+// P03 — search runtime (engine SPI, built-in engines, index registry)
+export * from './search';

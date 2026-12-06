@@ -18,6 +18,7 @@ import { SnapshotInstaller } from '../storage/installer';
 import type { DatasetRef, SnapshotChunk } from '../types';
 import { DataHubError } from '../errors';
 import type { WorkerRequest, WorkerResponse } from '../transport/protocol';
+import { runScanQuery, type WorkerScanRequest } from '../search/worker-scan';
 
 interface WorkerInit {
   databaseName: string;
@@ -89,6 +90,15 @@ async function handle(req: WorkerRequest & { init?: WorkerInit }): Promise<void>
       // payload: { ref, chunks: SnapshotChunk[] } — chunks are transferred in batches by the bridge.
       const p = req.payload as { ref: DatasetRef; chunks: SnapshotChunk[] };
       const result = await inst.install(p.ref, p.chunks);
+      reply({ id: req.id, ok: true, result });
+      return;
+    }
+    case 'scanQuery': {
+      // P03 search runtime: the SAME pure scan used inline, executed off the main thread. The
+      // payload is a self-contained `{ id, kind:'query', payload }`-shaped request carrying the
+      // already-materialized normalized records + query params (structured-clone-safe).
+      const scanReq = req.payload as WorkerScanRequest;
+      const result = runScanQuery(scanReq.payload);
       reply({ id: req.id, ok: true, result });
       return;
     }

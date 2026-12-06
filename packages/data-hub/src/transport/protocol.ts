@@ -8,7 +8,8 @@ export type WorkerRequestType =
   | 'resolveByKeys'
   | 'installSnapshot'
   | 'recover'
-  | 'getActiveManifest';
+  | 'getActiveManifest'
+  | 'scanQuery';
 
 export interface WorkerRequest {
   readonly id: number;
