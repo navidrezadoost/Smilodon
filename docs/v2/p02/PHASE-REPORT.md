@@ -47,7 +47,9 @@ P02 executes work packages **W01–W08**:
   standalone emit is a comment-only `export {}` (no runtime values); `data-provider.d.ts` is
   emitted; `ViewportDataSource` does **not** appear in `dist/index.js`; Core unit suite unchanged:
   **1549 pass / 1 expected-fail / 1 skipped** (no regression). This is the **only** Core change in
-  P02 (`git diff 9c43739 -- packages/core` = `data-provider.ts` + the one export line).
+  P02 (`data-provider.ts` + the one export line). Note: the `p00-fenwick-resize.spec.ts`
+  expected-fail spec predates P02 (added in baseline `393f19f`); the `git diff 9c43739 --
+  packages/core` also lists it only because the diff base `9c43739` predates that P00 commit base.
 
 ## 3. Contract corrections: D9, D11, D12 — how each is satisfied
 
