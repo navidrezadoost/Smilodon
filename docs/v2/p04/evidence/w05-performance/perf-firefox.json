@@ -1,0 +1,77 @@
+{
+  "engine": "firefox",
+  "browser": "firefox 148.0.2",
+  "consoleErrors": [],
+  "sizes": [
+    5000,
+    50000,
+    100000
+  ],
+  "results": [
+    {
+      "size": 5000,
+      "initMs": 0,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 178915,
+      "measuredRows": 1175,
+      "deepSeekRowAtBefore": 4999,
+      "deepSeekRowAtAfter": 4999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": "NOT_MEASURABLE"
+    },
+    {
+      "size": 50000,
+      "initMs": 7,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 1619412,
+      "measuredRows": 1202,
+      "deepSeekRowAtBefore": 49999,
+      "deepSeekRowAtAfter": 49999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": "NOT_MEASURABLE"
+    },
+    {
+      "size": 100000,
+      "initMs": 14,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 3219412,
+      "measuredRows": 1202,
+      "deepSeekRowAtBefore": 99999,
+      "deepSeekRowAtAfter": 99999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": "NOT_MEASURABLE"
+    }
+  ],
+  "mountedDomConstant": true,
+  "mountedDom": 14,
+  "longTask": {
+    "longTasks": [],
+    "maxLongTask": 0
+  },
+  "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0",
+  "hasPerfMemory": false
+}

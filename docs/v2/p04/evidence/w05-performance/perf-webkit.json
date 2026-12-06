@@ -1,0 +1,77 @@
+{
+  "engine": "webkit",
+  "browser": "webkit 26.4",
+  "consoleErrors": [],
+  "sizes": [
+    5000,
+    50000,
+    100000
+  ],
+  "results": [
+    {
+      "size": 5000,
+      "initMs": 1,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 178915,
+      "measuredRows": 1175,
+      "deepSeekRowAtBefore": 4999,
+      "deepSeekRowAtAfter": 4999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": "NOT_MEASURABLE"
+    },
+    {
+      "size": 50000,
+      "initMs": 2,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 1619412,
+      "measuredRows": 1202,
+      "deepSeekRowAtBefore": 49999,
+      "deepSeekRowAtAfter": 49999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": "NOT_MEASURABLE"
+    },
+    {
+      "size": 100000,
+      "initMs": 9,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 3219412,
+      "measuredRows": 1202,
+      "deepSeekRowAtBefore": 99999,
+      "deepSeekRowAtAfter": 99999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": "NOT_MEASURABLE"
+    }
+  ],
+  "mountedDomConstant": true,
+  "mountedDom": 14,
+  "longTask": {
+    "longTasks": [],
+    "maxLongTask": 0
+  },
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15",
+  "hasPerfMemory": false
+}

@@ -1,0 +1,77 @@
+{
+  "engine": "chromium",
+  "browser": "chromium 147.0.7727.15",
+  "consoleErrors": [],
+  "sizes": [
+    5000,
+    50000,
+    100000
+  ],
+  "results": [
+    {
+      "size": 5000,
+      "initMs": 0.7,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0.1,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 178915,
+      "measuredRows": 1175,
+      "deepSeekRowAtBefore": 4999,
+      "deepSeekRowAtAfter": 4999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": 2.578
+    },
+    {
+      "size": 50000,
+      "initMs": 5.4,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 1619412,
+      "measuredRows": 1202,
+      "deepSeekRowAtBefore": 49999,
+      "deepSeekRowAtAfter": 49999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": 9.29
+    },
+    {
+      "size": 100000,
+      "initMs": 10.8,
+      "updateP50Ms": 0,
+      "updateP95Ms": 0,
+      "offsetP50Us": 0,
+      "offsetP95Us": 0,
+      "inverseP50Us": 0,
+      "inverseP95Us": 0,
+      "anchorP50Us": 0,
+      "anchorP95Us": 0,
+      "totalHeight": 3219412,
+      "measuredRows": 1202,
+      "deepSeekRowAtBefore": 99999,
+      "deepSeekRowAtAfter": 99999,
+      "deepSeekOk": true,
+      "mountedDom": 14,
+      "heapMB": 19.948
+    }
+  ],
+  "mountedDomConstant": true,
+  "mountedDom": 14,
+  "longTask": {
+    "longTasks": [],
+    "maxLongTask": 0
+  },
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/147.0.7727.15 Safari/537.36",
+  "hasPerfMemory": true
+}
