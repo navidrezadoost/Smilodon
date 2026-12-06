@@ -47,6 +47,35 @@ describe('W02 — IdbStore open/version/manifest', () => {
     await low.close();
   });
 
+  it('auto-closes on versionchange and notifies owner (multi-tab upgrade safety)', async () => {
+    const factory = freshFactory();
+    const name = uniqueDbName();
+    let notified = 0;
+    const tab1 = new IdbStore({
+      databaseName: name,
+      schemaVersion: 1,
+      factory,
+      onVersionChange: () => {
+        notified += 1;
+      },
+    });
+    await tab1.open();
+
+    // Tab 2 opens the SAME db at a higher version; tab 1 must release its connection so the
+    // upgrade is not blocked, then fire onVersionChange.
+    const tab2 = new IdbStore({ databaseName: name, schemaVersion: 2, factory, blockedTimeoutMs: 2000 });
+    await tab2.open();
+    // Give the versionchange event a tick to propagate (fake-indexeddb is async).
+    await new Promise((r) => setTimeout(r, 20));
+    expect(notified).toBe(1);
+
+    // Tab 1's connection was closed; using it again reopens at its version, which is now a
+    // downgrade of the (v2) on-disk schema and must be rejected rather than silently accepted.
+    await expect(tab1.getActiveManifest(REF)).rejects.toBeInstanceOf(StorageVersionError);
+    await tab2.close();
+    await tab1.close();
+  });
+
   it('dispose is idempotent and closes cleanly', async () => {
     const { store } = makeStore();
     await store.open();
