@@ -19,6 +19,7 @@ import type { DatasetRef, SnapshotChunk } from '../types';
 import { DataHubError } from '../errors';
 import type { WorkerRequest, WorkerResponse } from '../transport/protocol';
 import { runScanQuery, type WorkerScanRequest } from '../search/worker-scan';
+import { runBuildNavProjectionRequest, type SerializableNavBuildRequest } from '../sparse/offthread-build';
 
 interface WorkerInit {
   databaseName: string;
@@ -100,6 +101,15 @@ async function handle(req: WorkerRequest & { init?: WorkerInit }): Promise<void>
       const scanReq = req.payload as WorkerScanRequest;
       const result = runScanQuery(scanReq.payload);
       reply({ id: req.id, ok: true, result });
+      return;
+    }
+    case 'buildNavProjection': {
+      // P04-S3 W00: the O(N) navigation projection build, off the main thread. The payload carries
+      // the materialized source records + a serializable predicate config; the SAME phase machine
+      // as the inline build runs here, so output is identical (structured-clone-safe both ways).
+      const buildReq = req.payload as SerializableNavBuildRequest;
+      const projection = runBuildNavProjectionRequest(buildReq);
+      reply({ id: req.id, ok: true, result: projection });
       return;
     }
     default:

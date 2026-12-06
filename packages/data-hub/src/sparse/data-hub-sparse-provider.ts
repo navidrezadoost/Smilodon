@@ -32,7 +32,14 @@ import type {
   NavBuildConfig,
   SourceRecord,
 } from './nav-build';
-import { buildNavProjection, fingerprintOf } from './nav-build';
+import { fingerprintOf } from './nav-build';
+import { buildNavProjectionOffThread } from './offthread-build';
+import type {
+  NavBuildWorkerFactory,
+  OffThreadBuildReport,
+  SerializablePredicateDescriptors,
+} from './offthread-build';
+import { lastBuildReport } from './offthread-build';
 import { DataHubNavigationIndex, toP04S1NavigationIndex } from './data-hub-navigation-index';
 import type {
   NavigationIndex,
@@ -84,6 +91,19 @@ export interface DataHubSparseProviderOptions {
   readonly buildPolicy?: NavBuildPolicy;
   /** Optional default query text used when `openQuery` omits `query`. */
   readonly defaultQuery?: string;
+  /**
+   * P04-S3 W00: optional module-worker factory for running the O(N) projection build OFF the main
+   * thread. When provided AND `serializablePredicates` is supplied, the build runs in the worker.
+   * Otherwise it falls back to a cooperative (yielding) main-thread build — never a single blocking
+   * O(N) Long Task.
+   */
+  readonly navWorkerFactory?: NavBuildWorkerFactory;
+  /**
+   * Serializable mirror of `config`'s predicates (filter/disabled/group) enabling the worker path.
+   * When omitted, the build cannot run in the worker (closures cannot cross postMessage) and uses
+   * the cooperative main-thread path.
+   */
+  readonly serializablePredicates?: SerializablePredicateDescriptors;
 }
 
 interface SnapshotEntry {
@@ -126,6 +146,8 @@ export class DataHubSparseProvider implements ViewportDataSource {
   private readonly config: ProviderQueryConfig;
   private readonly buildPolicy: NavBuildPolicy;
   private readonly defaultQuery: string;
+  private readonly navWorkerFactory?: NavBuildWorkerFactory;
+  private readonly serializablePredicates?: SerializablePredicateDescriptors;
   private readonly snapshots = new Map<QuerySnapshotId, SnapshotEntry>();
 
   constructor(opts: DataHubSparseProviderOptions) {
@@ -134,6 +156,13 @@ export class DataHubSparseProvider implements ViewportDataSource {
     this.config = opts.config ?? {};
     this.buildPolicy = opts.buildPolicy ?? 'auto';
     this.defaultQuery = opts.defaultQuery ?? '';
+    this.navWorkerFactory = opts.navWorkerFactory;
+    this.serializablePredicates = opts.serializablePredicates;
+  }
+
+  /** P04-S3 W00 telemetry: how the most recent projection build executed (worker/cooperative). */
+  lastBuildReport(): OffThreadBuildReport {
+    return lastBuildReport();
   }
 
   // ---- query lifecycle ------------------------------------------------------
@@ -409,7 +438,13 @@ export class DataHubSparseProvider implements ViewportDataSource {
       toDataHubAccess(e);
       throw e;
     }
-    const proj = buildNavProjection(records, cfg);
+    // P04-S3 W00: run the O(N) build OFF the hot path. Worker when a factory + serializable
+    // predicates are available; otherwise a cooperative (yielding) main-thread build. Never a
+    // single blocking O(N) Long Task on the UI thread.
+    const proj = await buildNavProjectionOffThread(records, cfg, {
+      workerFactory: this.navWorkerFactory,
+      predicates: this.serializablePredicates,
+    });
     try {
       await this.hub.writeNavProjection(this.ref, entry.revision, entry.fingerprint, proj);
     } catch (e) {

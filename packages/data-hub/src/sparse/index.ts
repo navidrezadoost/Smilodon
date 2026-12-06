@@ -52,7 +52,25 @@ export {
 } from './nav-projection';
 
 export type { SourceRecord, NavBuildConfig } from './nav-build';
-export { buildNavProjection, fingerprintOf, fnv1a32Hex } from './nav-build';
+export { buildNavProjection, fingerprintOf, fnv1a32Hex, createPhasedBuild } from './nav-build';
+export type { PhasedBuild } from './nav-build';
+
+export type {
+  OffThreadBuildOptions,
+  OffThreadBuildReport,
+  BuildExecution,
+  NavBuildWorker,
+  NavBuildWorkerFactory,
+  SerializableNavBuildRequest,
+  SerializablePredicateDescriptors,
+} from './offthread-build';
+export {
+  buildNavProjectionOffThread,
+  createModuleNavWorkerFactory,
+  lastBuildReport,
+  runBuildNavProjectionRequest,
+  deserializeConfig,
+} from './offthread-build';
 
 export type { NavProjectionRecord } from './nav-store';
 export {

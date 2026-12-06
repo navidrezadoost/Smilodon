@@ -9,7 +9,8 @@ export type WorkerRequestType =
   | 'installSnapshot'
   | 'recover'
   | 'getActiveManifest'
-  | 'scanQuery';
+  | 'scanQuery'
+  | 'buildNavProjection';
 
 export interface WorkerRequest {
   readonly id: number;

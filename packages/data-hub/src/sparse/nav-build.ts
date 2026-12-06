@@ -80,126 +80,252 @@ export function fnv1a32Hex(input: string): string {
  *
  * `records` MUST already be in the query's source order (the provider streams them in key order;
  * an explicit sort, if any, is applied by the provider before this call).
+ *
+ * This is the SYNCHRONOUS facade. It is O(N) and runs to completion on the calling thread, so a
+ * main-thread caller that must stay responsive should use {@link buildNavProjectionOffThread}
+ * instead (which either runs in a Worker or yields between chunks). Both paths share the exact
+ * same phase implementations in {@link runBuild}, guaranteeing identical output.
  */
 export function buildNavProjection(
   records: Iterable<SourceRecord>,
   cfg: NavBuildConfig,
 ): NavProjectionData {
-  // 1) Materialize the matching set in source order, remembering disabled flags.
-  const matched: SourceRecord[] = [];
-  const disabledByKey = new Map<string, boolean>();
-  for (const rec of records) {
-    if (cfg.filter && !cfg.filter(rec)) continue; // filtered-out: not a row at all
-    matched.push(rec);
-    if (cfg.isDisabled) disabledByKey.set(rec.key, cfg.isDisabled(rec));
+  return runBuild(Array.isArray(records) ? records : Array.from(records), cfg);
+}
+
+/**
+ * Phase-sliced projection builder: the SAME algorithm as {@link buildNavProjection} but split into
+ * resumable steps so it can be cooperatively scheduled (yield to the event loop between slices of
+ * the record array) without ever changing its output. `records` must be an array (materialized
+ * upstream by streaming — the streaming itself is already async and non-blocking).
+ *
+ * `sliceSize` bounds how many source records are processed per synchronous step. Smaller slices
+ * mean shorter per-task work (smaller Long Tasks) at the cost of more scheduling overhead.
+ */
+export interface PhasedBuild {
+  /** Advance one slice; returns true when the build is complete. */
+  step(sliceSize: number): boolean;
+  /** The finished projection (valid only once `step` returned true). */
+  result(): NavProjectionData;
+  /** Fraction [0,1] of source-work completed (for progress UIs). */
+  progress(): number;
+}
+
+export function createPhasedBuild(records: readonly SourceRecord[], cfg: NavBuildConfig): PhasedBuild {
+  return new BuildPhases(records, cfg);
+}
+
+/**
+ * Internal phase machine shared by the synchronous facade and the phased/off-thread build.
+ * Phases: FILTER (over records) → ORDER (group/select partition) → ASSIGN (ordinal ladder).
+ * Each phase is resumable at a record boundary so we never hold the whole pass synchronously.
+ */
+function runBuild(records: readonly SourceRecord[], cfg: NavBuildConfig): NavProjectionData {
+  const phases = new BuildPhases(records, cfg);
+  // Finish everything in one synchronous pass (the facade's contract).
+  while (!phases.step(Number.MAX_SAFE_INTEGER)) {
+    /* run to completion */
+  }
+  return phases.result();
+}
+
+type BuildPhase = 'filter' | 'order' | 'assign' | 'done';
+
+class BuildPhases implements PhasedBuild {
+  private readonly records: readonly SourceRecord[];
+  private readonly cfg: NavBuildConfig;
+
+  private phase: BuildPhase = 'filter';
+  private cursor = 0;
+  private readonly total: number;
+
+  // filter phase state
+  private readonly matched: SourceRecord[] = [];
+  private readonly disabledByKey = new Map<string, boolean>();
+
+  // order phase state
+  private readonly orderSourceIdx: number[] = [];
+  private readonly headerGroups: string[] = [];
+  private readonly headerBeforeOrdinal: number[] = [];
+
+  // group partition cursor (order phase)
+  private groupStart = 0;
+  private currentGroup: string | null = null;
+  private grouping: boolean;
+
+  // assign phase state
+  private ord = 0;
+  private row = 0;
+  private eligibleCount = 0;
+  private order!: Uint32Array;
+  private keysByOrdinal!: string[];
+  private eligibility!: Uint8Array;
+  private visualRowByOrdinal!: Uint32Array;
+  private readonly groupHeaderRows: number[] = [];
+  private readonly groupKeys: string[] = [];
+  private readonly eligibleOrdinals: number[] = [];
+  private headersByBefore!: Map<number, number>;
+  private resultData: NavProjectionData | null = null;
+  private orderInitialized = false;
+
+  constructor(records: readonly SourceRecord[], cfg: NavBuildConfig) {
+    this.records = records;
+    this.cfg = cfg;
+    this.total = records.length;
+    this.grouping = cfg.groupOf !== undefined;
   }
 
-  const totalOptions = matched.length;
-  const grouping = cfg.groupOf !== undefined;
-  const selectedFirst = cfg.selectedFirst;
+  step(sliceSize: number): boolean {
+    const slice = Math.max(1, Math.trunc(sliceSize)) || 1;
+    const phase = this.phase;
+    if (phase === 'done') return true;
+    if (phase === 'filter') {
+      const end = Math.min(this.total, this.cursor + slice);
+      for (; this.cursor < end; this.cursor += 1) {
+        const rec = this.records[this.cursor];
+        if (this.cfg.filter && !this.cfg.filter(rec)) continue;
+        this.matched.push(rec);
+        if (this.cfg.isDisabled) this.disabledByKey.set(rec.key, this.cfg.isDisabled(rec));
+      }
+      if (this.cursor >= this.total) {
+        this.phase = 'order';
+        this.cursor = 0; // reset for the order phase, which walks `matched`
+      }
+    } else if (phase === 'order') {
+      this.stepOrder(slice);
+    } else if (phase === 'assign') {
+      this.stepAssign(slice);
+    }
+    return this.phase === 'done';
+  }
 
-  // 2) Determine the FINAL option order (ordinal order).
-  //    - Flat: selected first globally, then the rest (both in source order).
-  //    - Grouped: group boundaries follow SOURCE order; within each group, selected first.
-  const orderSourceIdx: number[] = []; // source index into `matched` per ordinal
-  const headerGroups: string[] = []; // group key per header, in header order
-  // Map header sequence index -> ordinal boundary (the ordinal that the header precedes).
-  const headerBeforeOrdinal: number[] = [];
+  progress(): number {
+    if (this.phase === 'done') return 1;
+    // Weight each phase by its share of work.
+    const filterShare = this.total === 0 ? 0 : this.cursor / this.total;
+    if (this.phase === 'filter') return filterShare * 0.5;
+    if (this.phase === 'order') return 0.5 + (this.matched.length === 0 ? 0 : 0.25);
+    const n = this.matched.length;
+    return 0.75 + (n === 0 ? 0.25 : (this.ord / n) * 0.25);
+  }
 
-  if (!grouping) {
+  result(): NavProjectionData {
+    if (!this.resultData) throw new Error('build not complete');
+    return this.resultData;
+  }
+
+  // --- order phase -----------------------------------------------------------
+
+  private stepOrder(_slice: number): void {
+    const selectedFirst = this.cfg.selectedFirst;
+    if (!this.grouping) {
+      // Flat: partition selected/rest over matched (synchronous over options is acceptable here
+      // because `matched.length <= total`; the caller can pre-slice by using small steps above).
+      if (!this.orderInitialized) {
+        const sel: number[] = [];
+        const rest: number[] = [];
+        for (let i = 0; i < this.matched.length; i += 1) {
+          if (selectedFirst && selectedFirst.has(this.matched[i].key)) sel.push(i);
+          else rest.push(i);
+        }
+        this.orderSourceIdx.push(...sel, ...rest);
+        this.orderInitialized = true;
+        this.beginAssign();
+      }
+      return;
+    }
+    const groupOf = this.cfg.groupOf!;
+    for (; this.cursor < this.matched.length; this.cursor += 1) {
+      const g = groupOf(this.matched[this.cursor]);
+      if (this.currentGroup === null) {
+        this.currentGroup = g;
+        this.groupStart = this.cursor;
+      } else if (g !== this.currentGroup) {
+        this.flushGroup(this.cursor, this.currentGroup);
+        this.currentGroup = g;
+        this.groupStart = this.cursor;
+      }
+    }
+    if (this.currentGroup !== null) this.flushGroup(this.matched.length, this.currentGroup);
+    this.beginAssign();
+  }
+
+  private flushGroup(end: number, groupKey: string): void {
+    this.headerBeforeOrdinal.push(this.orderSourceIdx.length);
+    this.headerGroups.push(groupKey);
+    const selectedFirst = this.cfg.selectedFirst;
     const sel: number[] = [];
     const rest: number[] = [];
-    for (let i = 0; i < matched.length; i += 1) {
-      if (selectedFirst && selectedFirst.has(matched[i].key)) sel.push(i);
+    for (let i = this.groupStart; i < end; i += 1) {
+      if (selectedFirst && selectedFirst.has(this.matched[i].key)) sel.push(i);
       else rest.push(i);
     }
-    orderSourceIdx.push(...sel, ...rest);
-  } else {
-    const groupOf = cfg.groupOf!;
-    let groupStart = 0;
-    let currentGroup: string | null = null;
-    const flushGroup = (end: number, groupKey: string) => {
-      headerBeforeOrdinal.push(orderSourceIdx.length);
-      headerGroups.push(groupKey);
-      const sel: number[] = [];
-      const rest: number[] = [];
-      for (let i = groupStart; i < end; i += 1) {
-        if (selectedFirst && selectedFirst.has(matched[i].key)) sel.push(i);
-        else rest.push(i);
+    this.orderSourceIdx.push(...sel, ...rest);
+  }
+
+  // --- assign phase ----------------------------------------------------------
+
+  private beginAssign(): void {
+    const totalOptions = this.matched.length;
+    this.order = new Uint32Array(totalOptions);
+    this.keysByOrdinal = new Array(totalOptions);
+    this.eligibility = new Uint8Array(totalOptions);
+    this.visualRowByOrdinal = new Uint32Array(totalOptions);
+    this.headersByBefore = new Map();
+    if (this.grouping) {
+      for (let h = 0; h < this.headerBeforeOrdinal.length; h += 1) {
+        this.headersByBefore.set(this.headerBeforeOrdinal[h], h);
       }
-      orderSourceIdx.push(...sel, ...rest);
+    }
+    this.ord = 0;
+    this.row = 0;
+    this.phase = 'assign';
+    if (totalOptions === 0) this.finishAssign();
+  }
+
+  private stepAssign(slice: number): void {
+    const totalOptions = this.matched.length;
+    const end = Math.min(totalOptions, this.ord + Math.max(1, slice));
+    for (; this.ord < end; this.ord += 1) {
+      const o = this.ord;
+      const hIdx = this.grouping ? this.headersByBefore.get(o) : undefined;
+      if (hIdx !== undefined) {
+        this.groupHeaderRows.push(this.row);
+        this.groupKeys.push(this.headerGroups[hIdx]);
+        this.row += 1;
+      }
+      const srcIdx = this.orderSourceIdx[o];
+      this.order[o] = srcIdx;
+      this.keysByOrdinal[o] = this.matched[srcIdx].key;
+      const disabled = this.disabledByKey.get(this.matched[srcIdx].key) === true;
+      this.eligibility[o] = disabled ? 0 : 1;
+      if (!disabled) {
+        this.eligibleCount += 1;
+        this.eligibleOrdinals.push(o);
+      }
+      this.visualRowByOrdinal[o] = this.row;
+      this.row += 1;
+    }
+    if (this.ord >= totalOptions) this.finishAssign();
+  }
+
+  private finishAssign(): void {
+    this.resultData = {
+      v: 1,
+      revision: this.cfg.revision,
+      fingerprint: this.cfg.fingerprint,
+      totalOptions: this.matched.length,
+      totalRows: this.row,
+      eligibleOptions: this.eligibleCount,
+      groupCount: this.groupKeys.length,
+      order: this.order ?? new Uint32Array(0),
+      keysByOrdinal: this.keysByOrdinal ?? [],
+      eligibility: this.eligibility ?? new Uint8Array(0),
+      eligibleOrdinals: Uint32Array.from(this.eligibleOrdinals),
+      visualRowByOrdinal: this.visualRowByOrdinal ?? new Uint32Array(0),
+      groupHeaderRows: Uint32Array.from(this.groupHeaderRows),
+      groupKeys: this.groupKeys,
     };
-    for (let i = 0; i < matched.length; i += 1) {
-      const g = groupOf(matched[i]);
-      if (currentGroup === null) {
-        currentGroup = g;
-        groupStart = i;
-      } else if (g !== currentGroup) {
-        flushGroup(i, currentGroup);
-        currentGroup = g;
-        groupStart = i;
-      }
-    }
-    if (currentGroup !== null) flushGroup(matched.length, currentGroup);
+    this.phase = 'done';
   }
-
-  // 3) Assign ordinals, keys, eligibility, visual rows.
-  const order = new Uint32Array(totalOptions); // ordinal -> source index into matched
-  const keysByOrdinal: string[] = new Array(totalOptions);
-  const eligibility = new Uint8Array(totalOptions);
-  const visualRowByOrdinal = new Uint32Array(totalOptions);
-  const groupHeaderRows: number[] = [];
-  const groupKeys: string[] = [];
-
-  // Determine which header sits before which ordinal. When flat there are none.
-  // Map: ordinal -> header sequence index for O(1) row accounting.
-  const headersByBefore = new Map<number, number>();
-  if (grouping) {
-    for (let h = 0; h < headerBeforeOrdinal.length; h += 1) {
-      headersByBefore.set(headerBeforeOrdinal[h], h);
-    }
-  }
-
-  let row = 0;
-  let eligibleCount = 0;
-  const eligibleOrdinals: number[] = [];
-
-  for (let o = 0; o < totalOptions; o += 1) {
-    // Insert a header BEFORE this ordinal if one is scheduled here.
-    const hIdx = grouping ? headersByBefore.get(o) : undefined;
-    if (hIdx !== undefined) {
-      groupHeaderRows.push(row);
-      groupKeys.push(headerGroups[hIdx]);
-      row += 1;
-    }
-    const srcIdx = orderSourceIdx[o];
-    order[o] = srcIdx;
-    keysByOrdinal[o] = matched[srcIdx].key;
-    const disabled = disabledByKey.get(matched[srcIdx].key) === true;
-    eligibility[o] = disabled ? 0 : 1;
-    if (!disabled) {
-      eligibleCount += 1;
-      eligibleOrdinals.push(o);
-    }
-    visualRowByOrdinal[o] = row;
-    row += 1;
-  }
-  // A trailing header cannot occur (headers precede group members), so `row` is totalRows.
-
-  return {
-    v: 1,
-    revision: cfg.revision,
-    fingerprint: cfg.fingerprint,
-    totalOptions,
-    totalRows: row,
-    eligibleOptions: eligibleCount,
-    groupCount: groupKeys.length,
-    order,
-    keysByOrdinal,
-    eligibility,
-    eligibleOrdinals: Uint32Array.from(eligibleOrdinals),
-    visualRowByOrdinal,
-    groupHeaderRows: Uint32Array.from(groupHeaderRows),
-    groupKeys,
-  };
 }

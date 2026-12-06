@@ -1,0 +1,18 @@
+P04-S3 W00 performance evidence — 2026-12-06T07:27:35.984Z
+Browser: Chromium 147.0.7727.15; perf.memory=true; consoleErrors=0
+
+### size=5000  mountedDom=7  warmSeek p50=0.6ms p95=1.2ms max=1.3ms (n=30, resolveBatches=30)
+  - sync (P04-S2): build=1.8ms longTasks(max=0ms; [none]) ranInWorker=false transferred=0B proj=65000B heapΔ=716432 rows=5000
+  - cooperative (main, yielding): build=66.7ms longTasks(max=0ms; [none]) ranInWorker=false transferred=0B proj=65000B heapΔ=574936 rows=5000
+  - worker (off main thread): build=11.6ms longTasks(max=0ms; [none]) ranInWorker=true transferred=585000B proj=65000B heapΔ=219798 rows=5000
+
+### size=50000  mountedDom=7  warmSeek p50=0.6ms p95=0.8ms max=0.9ms (n=30, resolveBatches=30)
+  - sync (P04-S2): build=11.6ms longTasks(max=0ms; [none]) ranInWorker=false transferred=0B proj=650000B heapΔ=-7139548 rows=50000
+  - cooperative (main, yielding): build=433.5ms longTasks(max=0ms; [none]) ranInWorker=false transferred=0B proj=650000B heapΔ=5162308 rows=50000
+  - worker (off main thread): build=49.7ms longTasks(max=0ms; [none]) ranInWorker=true transferred=5850000B proj=650000B heapΔ=2060270 rows=50000
+
+### size=100000  mountedDom=7  warmSeek p50=0.6ms p95=0.7ms max=0.7ms (n=30, resolveBatches=30)
+  - sync (P04-S2): build=21.3ms longTasks(max=0ms; [none]) ranInWorker=false transferred=0B proj=1300000B heapΔ=-2775016 rows=100000
+  - cooperative (main, yielding): build=833.6ms longTasks(max=0ms; [none]) ranInWorker=false transferred=0B proj=1300000B heapΔ=8820508 rows=100000
+  - worker (off main thread): build=266.1ms longTasks(max=0ms; [none]) ranInWorker=true transferred=11700000B proj=1300000B heapΔ=8834674 rows=100000
+
