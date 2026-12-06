@@ -186,17 +186,14 @@ describe('W07 — manifest-first bootstrap', () => {
     await tab2Store.close();
   });
 
-  it('strict-online with a 304 validator avoids the full download', async () => {
+  it('strict-online with a 304 validator avoids the full download (validator = the ETag)', async () => {
     const { store } = makeStore();
-    const { gate, hub } = hubOn(store);
+    const { gate, installer, hub } = hubOn(store);
     gate.unlock(SCOPE, 1);
-    const chunks = toChunks(makeRecords(150), 50);
-    await bootstrap(REF, {
-      hub,
-      config: CFG(),
-      provider: countingProvider(chunks, { created: 0, chunks: 0 }),
-      now: () => 1_000,
-    });
+    // A real acquisition that carries the server-assigned ETag onto the published base.
+    const ETAG = '"srv-etag-1"';
+    await installer.install(REF, toChunks(makeRecords(150), 50), { etag: ETAG });
+    const baseMeta = (await hub.getActiveManifest(REF))!.integrityMetadata;
 
     const spy = transportSpy({ ok: false, status: 304 });
     let providerCreated = 0;
@@ -216,7 +213,81 @@ describe('W07 — manifest-first bootstrap', () => {
     expect(res.decision.outcome).toBe('revalidated');
     expect(providerCreated).toBe(0); // 304 → no download
     expect(spy.calls.length).toBe(1);
-    expect((spy.calls[0] as { url: string }).url).toBe(manifestProbeUrl(REF));
+    const call = spy.calls[0] as { url: string; headers?: Record<string, string> };
+    expect(call.url).toBe(manifestProbeUrl(REF));
+    // The conditional header MUST be the authoritative ETag — never the integrity aggregate digest.
+    expect(call.headers?.['If-None-Match']).toBe(ETAG);
+    expect(call.headers?.['If-None-Match']).not.toBe(baseMeta.aggregateDigest);
+    await store.close();
+  });
+
+  it('a base with NO server ETag is not trusted via its digest: revalidation falls through to acquire', async () => {
+    const { store } = makeStore();
+    const { gate, installer, hub } = hubOn(store);
+    gate.unlock(SCOPE, 1);
+    // Installed WITHOUT an etag: only an integrity digest exists (must not be used as a validator).
+    await installer.install(REF, toChunks(makeRecords(60), 30));
+    const baseMeta = (await hub.getActiveManifest(REF))!.integrityMetadata;
+    expect(baseMeta.aggregateDigest).toBeTruthy();
+
+    const spy = transportSpy({ ok: false, status: 304 }); // would-be wrong 304 if a digest were sent
+    let providerCreated = 0;
+    const res = await bootstrap(REF, {
+      hub,
+      config: CFG({ offlinePolicy: 'strict-online' }),
+      transport: spy.transport,
+      provider: {
+        createDownloader() {
+          providerCreated += 1;
+          return new StreamDownloader(
+            chunkSource(toChunks(makeRecords(61), 30)),
+            { maxQueuedChunks: 2, maxInFlightBytes: 1 << 20 },
+          );
+        },
+      },
+      now: () => 2_000,
+    });
+
+    // No authoritative validator → no conditional request; we acquire instead of risking a bogus 304.
+    expect(spy.calls.length).toBe(0);
+    expect(providerCreated).toBe(1);
+    expect(res.decision.outcome).toBe('downloaded');
+    await store.close();
+  });
+
+  it('a DELTA revision never sends a conditional request (its digest is a change-set digest)', async () => {
+    const { store } = makeStore();
+    const { gate, installer, hub } = hubOn(store);
+    gate.unlock(SCOPE, 1);
+    const base = await installer.install(REF, toChunks(makeRecords(20), 20));
+    // Apply a delta → active revision is now an overlay (origin set, digest = delta change-set).
+    await installer.applyDelta(REF, [{ op: 'upsert', key: 'r000000', value: { v: 'x' } }], {
+      baseRevision: base.datasetRevision,
+    });
+    const active = (await hub.getActiveManifest(REF))!;
+    expect(active.origin).toBeDefined();
+
+    const spy = transportSpy({ ok: false, status: 304 });
+    let providerCreated = 0;
+    const res = await bootstrap(REF, {
+      hub,
+      config: CFG({ offlinePolicy: 'strict-online' }),
+      transport: spy.transport,
+      provider: {
+        createDownloader() {
+          providerCreated += 1;
+          return new StreamDownloader(
+            chunkSource(toChunks(makeRecords(25), 25)),
+            { maxQueuedChunks: 2, maxInFlightBytes: 1 << 20 },
+          );
+        },
+      },
+      now: () => 2_000,
+    });
+
+    expect(spy.calls.length).toBe(0); // no If-None-Match with a delta digest
+    expect(providerCreated).toBe(1);
+    expect(res.decision.outcome).toBe('downloaded');
     await store.close();
   });
 

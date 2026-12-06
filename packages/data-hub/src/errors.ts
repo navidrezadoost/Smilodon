@@ -36,7 +36,13 @@ export type DataHubErrorCode =
   | 'SYNC_DISPOSED'
   // P05-R1 — storage scalability (ADR-014/ADR-015).
   /** A pinned read targeted a revision that has been reclaimed/deleted (ADR-014). */
-  | 'REVISION_UNAVAILABLE';
+  | 'REVISION_UNAVAILABLE'
+  /**
+   * A paginated overlay read consumed its raw-row scan budget before assembling a full page while
+   * the revision was not genuinely exhausted. Results are never silently truncated; the caller
+   * must resume (with the continuation) or raise the budget (P05-R1).
+   */
+  | 'SCAN_BUDGET_EXCEEDED';
 
 export class DataHubError extends Error {
   public readonly code: DataHubErrorCode;
@@ -277,5 +283,21 @@ export class RevisionUnavailableError extends DataHubError {
   ) {
     super('REVISION_UNAVAILABLE', message, { details });
     this.name = 'RevisionUnavailableError';
+  }
+}
+
+/**
+ * A paginated overlay read hit its raw-row `scanBudget` before it could assemble a full page, while
+ * the revision was still not exhausted. This is a structured resource outcome, NOT end-of-data:
+ * results are never silently truncated. The caller may resume from `nextCursor` (already reflected
+ * in `details.nextCursor` when available) or retry with a larger budget (P05-R1).
+ */
+export class ScanBudgetExceededError extends DataHubError {
+  constructor(
+    message = 'overlay page scan budget exhausted before a full page could be assembled',
+    details?: Readonly<Record<string, unknown>>,
+  ) {
+    super('SCAN_BUDGET_EXCEEDED', message, { details });
+    this.name = 'ScanBudgetExceededError';
   }
 }

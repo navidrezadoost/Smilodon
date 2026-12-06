@@ -39,7 +39,7 @@ import type {
   SnapshotGeneration,
 } from '../types';
 import type { IdbStore, ManifestRecord } from './idb-store';
-import { digestChunk, digestChunks } from './integrity';
+import { digestChunk, digestChunks, digestDelta } from './integrity';
 import {
   STORE_MANIFESTS,
   STORE_META,
@@ -487,6 +487,18 @@ export class SnapshotInstaller {
       recordCount = [...changed.values()].filter((c) => !c.deleted).length;
     }
 
+    // (P05-R1 Task 4) Delta integrity: a delta has no full-content chunk list, so we define its
+    // own integrity contract — a single logical "chunk" whose digest covers the delta's base
+    // identity + canonical ordered change set. This is internally consistent
+    // (`chunkCount === chunkDigests.length === 1`, `aggregateDigest === digestChunks([deltaDigest])`)
+    // and content-distinguishing: two different deltas (or the same ops on different bases) never
+    // share an aggregate digest. It is NOT the digest of the resulting full logical dataset; that
+    // distinction is documented on `digestDelta` and relied on by bootstrap (which must not treat a
+    // delta digest as an HTTP ETag).
+    const deltaDigest = digestDelta(writeOrigin ?? opts.baseRevision, [...changed.entries()].map(
+      ([key, c]) => ({ key, deleted: c.deleted, value: c.value }),
+    ));
+
     const stagedManifest: StagedManifestRow = {
       id: manifestKey(ref.datasetKey, ref.scopeIdentity, revision),
       kind: 'manifest',
@@ -499,9 +511,9 @@ export class SnapshotInstaller {
       integrityMetadata: {
         algorithm: 'fnv1a32',
         recordCount,
-        chunkCount: changedKeys.length > 0 ? 1 : 0,
-        chunkDigests: [],
-        aggregateDigest: digestChunks([]),
+        chunkCount: 1,
+        chunkDigests: [deltaDigest],
+        aggregateDigest: digestChunks([deltaDigest]),
       },
       stagingId: '',
       createdAt: created,
@@ -697,7 +709,10 @@ export class SnapshotInstaller {
     // Ingest resolved records into a *fresh revision namespace* in bounded batches. We write
     // directly to `records` keyed by the new revision — no staging store, no full-set transaction.
     let recordCount = 0;
-    let chunkCount = 0;
+    // Per-batch digests accumulated in write (== key) order, so the flattened base carries a
+    // real full-content integrity manifest: `chunkCount === chunkDigests.length` and
+    // `aggregateDigest === digestChunks(chunkDigests)`, matching the snapshot-install contract.
+    const chunkDigests: string[] = [];
     try {
       let batch: Array<{ optionKey: string; value: unknown }> = [];
       const flush = async () => {
@@ -719,7 +734,8 @@ export class SnapshotInstaller {
           await Promise.all(writes);
         });
         recordCount += rows.length;
-        chunkCount += 1;
+        // Digest the actual stored rows (key + value) exactly as a snapshot chunk would be hashed.
+        chunkDigests.push(digestChunk(rows.map((r) => ({ key: r.optionKey, value: r.value }))));
         // Yield between batches so a long flatten never starves a concurrent delta/publish.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       };
@@ -730,16 +746,18 @@ export class SnapshotInstaller {
       }
       await flush();
 
-      // Finalize the staged manifest, then atomically publish the new base.
+      // Finalize the staged manifest, then atomically publish the new base. The integrity manifest
+      // is the real full-content one accumulated during flush (chunkDigests covers every batch).
+      const finalizedIntegrity = {
+        algorithm: 'fnv1a32' as const,
+        recordCount,
+        chunkCount: chunkDigests.length,
+        chunkDigests,
+        aggregateDigest: digestChunks(chunkDigests),
+      };
       await this.writeStagedManifest({
         ...stagedManifest,
-        integrityMetadata: {
-          algorithm: 'fnv1a32',
-          recordCount,
-          chunkCount,
-          chunkDigests: [],
-          aggregateDigest: digestChunks([]),
-        },
+        integrityMetadata: finalizedIntegrity,
       });
       await this.publishFlattenedBase(
         ref,
@@ -747,13 +765,7 @@ export class SnapshotInstaller {
         generation,
         {
           ...stagedManifest,
-          integrityMetadata: {
-            algorithm: 'fnv1a32',
-            recordCount,
-            chunkCount,
-            chunkDigests: [],
-            aggregateDigest: digestChunks([]),
-          },
+          integrityMetadata: finalizedIntegrity,
         },
         manifest.datasetRevision,
       );

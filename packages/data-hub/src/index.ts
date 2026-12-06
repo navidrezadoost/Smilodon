@@ -13,7 +13,13 @@ export * from './environment';
 
 // W02/W03 — persistence
 export { IdbStore } from './storage/idb-store';
-export type { IdbStoreOptions, ManifestRecord } from './storage/idb-store';
+export type {
+  IdbStoreOptions,
+  ManifestRecord,
+  PageReadOptions,
+  PageReadResult,
+  PageScanStats,
+} from './storage/idb-store';
 export { SnapshotInstaller } from './storage/installer';
 export type { InstallResult, InstallerOptions } from './storage/installer';
 export { CURRENT_SCHEMA_VERSION } from './storage/schema';

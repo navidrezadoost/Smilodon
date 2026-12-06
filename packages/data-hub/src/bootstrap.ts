@@ -174,6 +174,25 @@ export async function getCachedManifest(
   return { manifest, ageMs: deps.now() - manifest.createdAt };
 }
 
+/**
+ * The authoritative HTTP validator for a cached revision, or `null` when none can be trusted for a
+ * conditional request (P05-R1 delta validator semantics).
+ *
+ * Only the transport-assigned `etag` is a valid HTTP entity tag. The `integrityMetadata`
+ * aggregate digest is NEVER a server validator: for a full base it is a content digest of *our*
+ * local row layout (not the server's byte representation), and for a DELTA revision it is the
+ * delta's change-set digest (`digestDelta`) — neither of which the server would ever echo back as
+ * its own ETag. Sending one as `If-None-Match` could let a 304 wrongly confirm identity, so we
+ * require `etag` and additionally refuse to treat a delta revision (one with an `origin`) as
+ * revalidatable at all: there is no server-side byte representation of "base + local deltas".
+ */
+export function authoritativeValidator(manifest: ManifestRecord | null): string | null {
+  if (!manifest) return null;
+  if (manifest.origin !== undefined) return null; // delta revision: no server ETag exists
+  const etag = manifest.etag;
+  return typeof etag === 'string' && etag.length > 0 ? etag : null;
+}
+
 interface ManifestResponse {
   readonly ok: boolean;
   readonly status: number;
@@ -213,9 +232,14 @@ export async function bootstrap(
   // Resolved through the hub by reading the cached manifest.
   const cached = await getCachedManifest(deps, ref);
 
+  // A conditional request is only possible when a transport exists AND the cached revision carries
+  // a server-authoritative validator (a full base `etag`, never a digest and never a delta rev).
+  const validator = cached ? authoritativeValidator(cached.manifest) : null;
+  const canValidate = Boolean(deps.transport) && validator !== null;
+
   const decision = decideReuse(cached ? cached.ageMs : Number.POSITIVE_INFINITY, deps.config, {
     refresh: opts.refresh,
-    hasValidator: Boolean(deps.transport),
+    hasValidator: canValidate,
   });
 
   // 1) Pure cache hit: reuse, do no network work, do not (re)build anything.
@@ -228,14 +252,16 @@ export async function bootstrap(
     return { decision, manifest: null, revision: null };
   }
 
-  // 3) Revalidate: conditional GET; a 304 keeps the (validated) cache.
-  if (decision.outcome === 'revalidate' && deps.transport) {
+  // 3) Revalidate: conditional GET with the server-authoritative ETag; a 304 keeps the cache.
+  //    We only send `If-None-Match` with a real ETag — never an integrity digest — so a 304 can
+  //    only ever confirm identity the server actually recognizes. This branch is unreachable for a
+  //    delta revision (authoritativeValidator() returns null for those), which correctly falls
+  //    through to acquisition: a delta chain has no server-side entity to validate against.
+  if (decision.outcome === 'revalidate' && deps.transport && canValidate && validator !== null) {
     const resp = await deps.transport.request({
       url: manifestProbeUrl(ref),
       method: 'GET',
-      headers: cached?.manifest.integrityMetadata.aggregateDigest
-        ? { 'If-None-Match': cached.manifest.integrityMetadata.aggregateDigest }
-        : {},
+      headers: { 'If-None-Match': validator },
       signal: opts.signal,
     });
     if (resp.status === 304 && cached) {

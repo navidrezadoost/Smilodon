@@ -68,6 +68,43 @@ export function digestChunks(chunkDigests: readonly string[]): string {
   return fnv1a32(chunkDigests.join('\u0003'));
 }
 
+/**
+ * One logical operation in a delta change set (P05-R1 delta integrity).
+ * `delete` carries no value; `upsert` carries the value to store.
+ */
+export interface DeltaIntegrityOp {
+  readonly key: string;
+  readonly deleted: boolean;
+  readonly value?: unknown;
+}
+
+/**
+ * Content-distinguishing digest for a DELTA revision's change set (P05-R1).
+ *
+ * This is intentionally NOT the digest of the resulting full logical dataset (that requires the
+ * whole resolved state). It covers the base identity the delta was applied onto plus the canonical,
+ * key-sorted set of operations, so:
+ *  - two distinct deltas cannot collide merely because both have "empty" metadata;
+ *  - replaying the same change set onto the same base yields the same digest (idempotent);
+ *  - an empty change set still digests its base identity, so a no-op delta at base R differs from a
+ *    no-op delta at base R+1.
+ *
+ * `baseRevision` is the revision the delta was applied on top of (the overlay's `origin`).
+ */
+export function digestDelta(
+  baseRevision: number | string,
+  ops: readonly DeltaIntegrityOp[],
+): string {
+  const sorted = [...ops].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  let acc = `base\u0001${String(baseRevision)}\u0004`;
+  for (const op of sorted) {
+    acc += `${op.deleted ? 'D' : 'U'}\u0001${op.key}\u0001${
+      op.deleted ? '' : stableStringify(op.value)
+    }\u0002`;
+  }
+  return fnv1a32(acc);
+}
+
 /** Deterministic JSON stringify with sorted object keys (so equality is stable). */
 export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') {

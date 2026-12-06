@@ -15,6 +15,7 @@
 
 import {
   RevisionUnavailableError,
+  ScanBudgetExceededError,
   StorageBlockedError,
   StorageCorruptError,
   StorageVersionError,
@@ -68,6 +69,75 @@ interface PublishedRecord {
 interface MetaRecord {
   readonly id: string;
   readonly value: unknown;
+}
+
+/** One raw overlay/projection row (value or tombstone) as read for a single revision layer. */
+interface LayerRow {
+  readonly optionKey: OptionKey;
+  readonly value: unknown;
+  readonly deleted: boolean;
+}
+
+/**
+ * Per-call work metrics reported by {@link IdbStore.readPage} via `onStats` (P05-R1). Lets callers
+ * observe the real cost of an overlay page (raw rows examined, reads issued, live records emitted,
+ * and the peak per-layer buffer) instead of assuming a fixed cost from `limit` alone.
+ */
+export interface PageScanStats {
+  /** Number of revision layers merged (chain depth). */
+  readonly layers: number;
+  /** Raw rows examined from the record store across all layers in this call. */
+  readonly rawRowsExamined: number;
+  /** Number of bounded `readonly` read operations issued (one per layer refill). */
+  readonly readOps: number;
+  /** Live records emitted in the returned page (≤ `limit`). */
+  readonly liveEmitted: number;
+  /** Peak number of buffered raw rows held for any single layer. */
+  readonly bufferedMax: number;
+}
+
+/** Mutable accumulator for {@link PageScanStats} (frozen before reporting). */
+class MutableScanStats {
+  layers = 0;
+  rawRowsExamined = 0;
+  readOps = 0;
+  liveEmitted = 0;
+  bufferedMax = 0;
+  freeze(): PageScanStats {
+    return Object.freeze({
+      layers: this.layers,
+      rawRowsExamined: this.rawRowsExamined,
+      readOps: this.readOps,
+      liveEmitted: this.liveEmitted,
+      bufferedMax: this.bufferedMax,
+    });
+  }
+}
+
+/** Options for {@link IdbStore.readPage}. */
+export interface PageReadOptions {
+  /** Maximum records to return. */
+  readonly limit: number;
+  /** Exclusive cursor: last emitted `optionKey` of the previous page. */
+  readonly afterKey?: OptionKey;
+  /** Already-normalized key prefix (for prefix search). */
+  readonly prefix?: string;
+  /**
+   * Optional cap on raw record rows examined in this call. If reached before a full page (with the
+   * `limit + 1` lookahead) is assembled while data remains, {@link ScanBudgetExceededError} is
+   * thrown rather than returning a truncated page or a false end-of-data. Resume from `afterKey`
+   * (the last emitted key) or retry with a larger budget.
+   */
+  readonly scanBudget?: number;
+  /** Optional observer for per-call work metrics. */
+  readonly onStats?: (stats: PageScanStats) => void;
+}
+
+/** Result of {@link IdbStore.readPage}. */
+export interface PageReadResult {
+  readonly records: ReadonlyArray<{ optionKey: OptionKey; value: unknown }>;
+  /** Next `afterKey` to request, or null when the revision is exhausted. */
+  readonly nextCursor: OptionKey | null;
 }
 
 export interface IdbStoreOptions {
@@ -353,10 +423,22 @@ export class IdbStore {
         return s.count(STORE_RECORDS, range);
       });
     }
-    // Bounded merge: count resolved (live) records by streaming the merged page sequence.
+    // Count resolved (live) records by streaming the merged page sequence. Every yielded item MUST
+    // be a `{ optionKey, value }` record; a malformed yield is a stream-contract violation and must
+    // fail loudly rather than be silently skipped (P05-R1).
     let n = 0;
-    for await (const _rec of this.streamOrdered(ref, revision)) {
-      n += _rec === undefined ? 0 : 1; // count each yielded live record
+    for await (const rec of this.streamOrdered(ref, revision)) {
+      if (
+        rec === null ||
+        typeof rec !== 'object' ||
+        typeof (rec as { optionKey?: unknown }).optionKey !== 'string'
+      ) {
+        throw new StorageCorruptError(
+          'streamOrdered yielded a malformed record (expected { optionKey, value })',
+          { datasetKey: ref.datasetKey, scopeIdentity: ref.scopeIdentity, revision },
+        );
+      }
+      n += 1;
     }
     return n;
   }
@@ -448,87 +530,192 @@ export class IdbStore {
   }
 
   /**
-   * Read an ordered page of published records of a pinned revision (P03, additive).
+   * Read an ordered page of published records of a pinned revision (P03, additive; P05-R1
+   * incremental merge).
    *
    * Serves `loadMore`/cursor pagination for bindings without enumerating the whole dataset:
    * records are stored keyed by `scope┆dataset┆revision┆optionKey`, so a bounded key range
-   * yields records in option-key order. `afterKey` (the last key of the previous page) is the
-   * exclusive cursor; `prefix` (already-normalized) restricts to keys beginning with it and is
-   * used for prefix search. Returns at most `limit` records and the next cursor (null when done).
+   * yields records in option-key order. `afterKey` (the last **emitted** key of the previous page)
+   * is the exclusive cursor; `prefix` (already-normalized) restricts to keys beginning with it.
+   * Returns at most `limit` records and the next cursor (null when the revision is exhausted).
    *
-   * ADR-015: the page is a **bounded k-way merge** of the overlay chain (`[R, origin, …, base]`,
-   * depth ≤ `maxDeltasPerBase+1`). Each revision contributes a bounded cursor page; results are
-   * merged in key order with the newest revision winning per key and tombstones suppressing the
-   * key. This is O(depth · pageSize), never a full scan, and never an unbounded chain traversal
-   * (the depth is hard-capped at publish/flatten time by ADR-015 INV-DEPTH).
+   * ADR-015 / P05-R1: the page is an **incremental k-way merge** of the overlay chain
+   * (`[R, origin, …, base]`, newest→oldest, depth ≤ `maxDeltasPerBase+1`). Each revision layer
+   * keeps an independent forward cursor. The loop repeatedly:
+   *   1. picks the globally smallest unconsumed `optionKey` across layer heads;
+   *   2. resolves every version of that key (newest layer wins; a tombstone suppresses it);
+   *   3. advances **every** layer past that key, and refills any layer buffer that ran dry with a
+   *      bounded forward read;
+   *   4. emits the key only if it resolved to a live value.
+   * Raw rows are read **exactly once per call** — there is no restart-and-double rescan, so the
+   * old 100×+ read amplification is gone. Stopping condition: `limit + 1` live records have been
+   * resolved (so `nextCursor` can report further data) or every layer is genuinely exhausted.
+   *
+   * Work is NOT `O(depth · pageSize)`: a tombstone/shadow-dense head forces the merge to *examine*
+   * many raw rows to find `limit` live ones. The unavoidable cost is
+   *   O(rawRowsExamined + depth · liveEmitted),
+   * where `rawRowsExamined` ≥ live records and grows with tombstone density. This is inherent to
+   * an unsorted-overlay model without a live-key index; the guarantee this method makes is *no
+   * re-scan of consumed rows*, bounded buffering, and explicit forward progress.
+   *
+   * Resource control: pass `scanBudget` to cap raw rows examined in this call. If the budget is
+   * consumed before `limit + 1` live records are found while data remains, a structured
+   * {@link ScanBudgetExceededError} is thrown (never a silent truncation / false end-of-data); the
+   * caller resumes from `afterKey` (the last emitted key) or retries with a larger budget. When
+   * `onStats` is provided, per-call work metrics are reported (see {@link PageScanStats}).
+   *
+   * Transaction strategy: each layer refill is a short-lived `readonly` transaction over a bounded
+   * key range. The merge loop never holds a transaction open across an `await` boundary that could
+   * be scheduled arbitrarily — the cursor state lives in JS between bounded reads.
    */
   async readPage(
     ref: DatasetRef,
     revision: DatasetRevision,
-    opts: { readonly limit: number; readonly afterKey?: OptionKey; readonly prefix?: string } = { limit: 0 },
-  ): Promise<{ readonly records: ReadonlyArray<{ optionKey: OptionKey; value: unknown }>; readonly nextCursor: OptionKey | null }> {
+    opts: PageReadOptions = { limit: 0 },
+  ): Promise<PageReadResult> {
     const limit = Math.max(0, Math.floor(opts.limit));
     if (limit === 0) return { records: [], nextCursor: null };
+    const budget = opts.scanBudget !== undefined && opts.scanBudget >= 0 ? opts.scanBudget : undefined;
+    // Always accumulate stats when a budget is set (the budget is enforced against it), or when the
+    // caller asked for metrics.
+    const stats = opts.onStats || budget !== undefined ? new MutableScanStats() : undefined;
     await this.assertRevisionResolvable(ref, revision);
     const chain = await this.resolveChain(ref, revision);
+
+    // Refill granularity for a single layer read. Each refill advances only its own layer.
+    const refill = Math.max(1, limit + 1);
+    // Per-layer forward cursor: the last optionKey consumed from that revision (undefined = start).
+    const cursors: Array<OptionKey | undefined> = chain.map(() => opts.afterKey);
+    // Per-layer buffer of not-yet-merged raw rows (ascending optionKey) with a head index (avoids
+    // O(n²) slicing), and a "done" flag once the layer has no more rows to fetch.
+    const buffers: Array<LayerRow[]> = chain.map(() => []);
+    const headIdx: number[] = chain.map(() => 0);
+    const done: boolean[] = chain.map(() => false);
+    const hasHead = (i: number) => headIdx[i] < buffers[i].length;
+    const headKey = (i: number): OptionKey | undefined =>
+      hasHead(i) ? buffers[i][headIdx[i]].optionKey : undefined;
+
+    // Fast path: a full base has no overlay to merge; the single layer is already ordered.
     if (chain.length === 1) {
-      // Fast path: a full base has no overlay to merge. Read `limit + 1` to detect a further page
-      // (matching the single-revision contract: nextCursor is null when the page is final).
-      const raw = await this.readPageRaw(ref, chain[0], opts.afterKey, opts.prefix, limit + 1);
-      const hasMore = raw.length > limit;
-      const page = hasMore ? raw.slice(0, limit) : raw;
+      const rows = await this.readRawLayer(ref, chain[0], opts.afterKey, opts.prefix, limit + 1, stats);
+      const hasMore = rows.length > limit;
+      const page = hasMore ? rows.slice(0, limit) : rows;
+      const out = page.map((r) => ({ optionKey: r.optionKey, value: r.value }));
+      if (stats) {
+        // `readRawLayer` already accounted `rawRowsExamined` + `readOps`.
+        stats.liveEmitted = out.length;
+        stats.layers = 1;
+      }
+      if (opts.onStats) opts.onStats(stats!.freeze());
       return {
-        records: page.map((r) => ({ optionKey: r.optionKey, value: r.value })),
+        records: out,
         nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
       };
     }
-    // Bounded k-way merge across the chain (newest→oldest). The base (chain tail) supplies the
-    // bulk; overlays only contribute their own changed keys. Correctness requires that we keep
-    // pulling base rows until we have `limit` *live* results, because an overlay can tombstone a
-    // base row (shrinking the live set) or add keys beyond the current base window. We therefore
-    // over-read each revision by `limit` and, if the merged live set is still short, double the
-    // per-revision window and retry — bounded by the chain depth (never unbounded).
-    for (let window = limit + (2 * chain.length); ; window *= 2) {
-      const perRev = await Promise.all(
-        chain.map((rev) => this.readPageRaw(ref, rev, opts.afterKey, opts.prefix, window)),
-      );
-      const merged = new Map<OptionKey, { value: unknown; deleted: boolean }>();
+
+    const live: Array<{ optionKey: OptionKey; value: unknown }> = [];
+
+    // Refill layer `i` with a bounded forward read if its buffer is drained and it is not done.
+    const ensureBuffer = async (i: number): Promise<void> => {
+      while (!done[i] && !hasHead(i)) {
+        const rows = await this.readRawLayer(
+          ref,
+          chain[i],
+          cursors[i],
+          opts.prefix,
+          refill,
+          stats,
+        );
+        if (rows.length === 0) {
+          done[i] = true;
+          return;
+        }
+        buffers[i] = rows;
+        headIdx[i] = 0;
+        cursors[i] = rows[rows.length - 1].optionKey; // last fetched == last consumed (buffer was empty)
+        if (rows.length < refill) done[i] = true; // reached the layer's end with this read
+      }
+    };
+
+    while (live.length < limit + 1) {
+      // Determine the smallest optionKey available across all layer heads.
+      let minKey: OptionKey | undefined;
       for (let i = 0; i < chain.length; i++) {
-        for (const row of perRev[i]) {
-          if (!merged.has(row.optionKey)) {
-            // `chain` is newest→oldest, so the first mention of a key wins.
-            merged.set(row.optionKey, { value: row.value, deleted: row.deleted });
-          }
+        await ensureBuffer(i);
+        const hk = headKey(i);
+        if (hk !== undefined && (minKey === undefined || hk < minKey)) minKey = hk;
+      }
+      if (minKey === undefined) {
+        break; // every layer exhausted
+      }
+
+      // Enforce the scan budget against rows actually examined (buffer fronts + consumed rows).
+      if (
+        budget !== undefined &&
+        stats !== undefined &&
+        stats.rawRowsExamined >= budget &&
+        live.length < limit + 1
+      ) {
+        // We have more raw data to consume but are over budget: fail explicitly, never silently
+        // truncate. Resume is possible from the last emitted key.
+        throw new ScanBudgetExceededError(
+          'overlay page scan budget exhausted before a full page could be assembled',
+          {
+            datasetKey: ref.datasetKey,
+            scopeIdentity: ref.scopeIdentity,
+            revision,
+            scanBudget: budget,
+            rawRowsExamined: stats.rawRowsExamined,
+            liveEmitted: live.length,
+            nextCursor: live.length > 0 ? live[live.length - 1].optionKey : opts.afterKey ?? null,
+          },
+        );
+      }
+
+      // Resolve every version of `minKey`: newest layer (lowest index) that mentions it wins.
+      // Advance EVERY layer past `minKey` (a layer can hold at most one row per key, but this
+      // handles duplicates defensively and enforces the required "advance all layers" semantics).
+      let resolved: { value: unknown; deleted: boolean } | undefined;
+      for (let i = 0; i < chain.length; i++) {
+        while (hasHead(i) && buffers[i][headIdx[i]].optionKey === minKey) {
+          const row = buffers[i][headIdx[i]];
+          headIdx[i] += 1;
+          if (resolved === undefined) resolved = { value: row.value, deleted: row.deleted };
         }
       }
-      const live = [...merged.entries()]
-        .filter(([, v]) => !v.deleted)
-        .map(([optionKey, v]) => ({ optionKey, value: v.value }))
-        .sort((a, b) => (a.optionKey < b.optionKey ? -1 : a.optionKey > b.optionKey ? 1 : 0));
-      const exhausted = perRev.every((p) => p.length < window);
-      // `exhausted` ⇒ no revision has more rows beyond what we read: the merged live set is final.
-      if (live.length > limit || exhausted) {
-        const page = live.slice(0, limit);
-        const hasMore = live.length > limit; // exhausted but longer than a page still has a next
-        return {
-          records: page,
-          nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
-        };
+
+      if (resolved !== undefined && !resolved.deleted) {
+        live.push({ optionKey: minKey, value: resolved.value });
       }
     }
+
+    const page = live.slice(0, limit);
+    const hasMore = live.length > limit; // we resolved at least one extra live record
+    if (stats) {
+      stats.liveEmitted = page.length;
+      stats.layers = chain.length;
+      stats.bufferedMax = buffers.reduce((m, b, i) => Math.max(m, b.length - headIdx[i]), 0);
+    }
+    if (opts.onStats) opts.onStats(stats!.freeze());
+    return {
+      records: page,
+      nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
+    };
   }
 
   /**
    * Read up to `limit` raw overlay/projection rows for a SINGLE revision in key order (including
-   * tombstones). Internal primitive shared by {@link readPage} and {@link streamOrdered}.
+   * tombstones), starting strictly after `afterKey`. Internal primitive used by {@link readPage};
+   * one short `readonly` transaction per call, bounded by `limit`.
    */
-  private async readPageRaw(
+  private async readRawLayer(
     ref: DatasetRef,
     revision: DatasetRevision,
     afterKey: OptionKey | undefined,
     prefix: string | undefined,
     limit: number,
-  ): Promise<ReadonlyArray<{ optionKey: OptionKey; value: unknown; deleted: boolean }>> {
+    stats?: MutableScanStats,
+  ): Promise<LayerRow[]> {
     const base = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
     let lower = base + (afterKey !== undefined ? afterKey + '\u0000' : '');
     let upper = base + '\uffff';
@@ -540,7 +727,7 @@ export class IdbStore {
     }
     if (limit <= 0) return [];
     const db = await this.open();
-    return withTransaction(db, [STORE_RECORDS], 'readonly', async (s) => {
+    const rows = await withTransaction(db, [STORE_RECORDS], 'readonly', async (s) => {
       const entries = await s.page<PublishedRecord>(STORE_RECORDS, IDBKeyRange.bound(lower, upper), limit);
       return entries.map((e) => ({
         optionKey: e.value.optionKey,
@@ -548,6 +735,11 @@ export class IdbStore {
         deleted: e.value.deleted === true,
       }));
     });
+    if (stats) {
+      stats.rawRowsExamined += rows.length;
+      stats.readOps += 1;
+    }
+    return rows;
   }
 
   /**
@@ -556,6 +748,10 @@ export class IdbStore {
    * Yields `{ optionKey, value }` one at a time across bounded cursor pages (never loads the
    * whole revision into memory at once). Used by the navigation projection builder — a one-time
    * O(N) pass per snapshot; NOT used on the per-navigation hot path.
+   *
+   * P05-R1: drives {@link readPage}'s incremental merge. Each page always emits at least one live
+   * record or reports exhaustion, so `afterKey` strictly advances and the stream cannot loop on a
+   * tombstone-only (zero-record, non-terminal) page.
    */
   async *streamOrdered(
     ref: DatasetRef,
@@ -571,6 +767,9 @@ export class IdbStore {
       });
       for (const r of page.records) yield r;
       if (page.nextCursor === null) return;
+      // Defensive: the incremental merge never returns a non-null cursor without progress, but a
+      // guard here prevents a runaway loop if a future change violates that invariant.
+      if (afterKey !== undefined && page.nextCursor <= afterKey) return;
       afterKey = page.nextCursor;
     }
   }
