@@ -69,6 +69,14 @@ export function attachDataHubSelect(options: AttachDataHubSelectOptions): DataHu
   // re-send the full list (including prior pages) on every update.
   let accumulated: DataHubSelectItem[] = [];
 
+  // Monotonic operation generation. Every state-mutating operation (search, loadMore,
+  // refresh) bumps or captures it. A read that started under an older generation must not
+  // publish its (now-stale) result: a newer `search()` supersedes in-flight reads, and
+  // `detach()` invalidates everything. This prevents out-of-order resolution from letting a
+  // stale page overwrite a newer query or a detached binding mutate the host.
+  let generation = 0;
+  const isStale = (gen: number): boolean => detached || gen !== generation;
+
   const pushAccumulated = (page: DataHubPage): DataHubPage => {
     host.setItems(accumulated);
     onPage?.(page);
@@ -78,7 +86,11 @@ export function attachDataHubSelect(options: AttachDataHubSelectOptions): DataHu
   const search = async (query = ''): Promise<DataHubPage> => {
     if (detached) throw new Error('binding detached');
     lastQuery = query;
+    const gen = ++generation; // supersede any in-flight search/loadMore
     const page = await source.first(query);
+    // A newer search (or detach) happened while we awaited: drop this stale result entirely
+    // so it never mutates the host or the accumulated buffer.
+    if (isStale(gen)) return page;
     // A new query resets the accumulated set to just this first page.
     accumulated = [...page.items];
     cursor = page.nextCursor;
@@ -87,7 +99,14 @@ export function attachDataHubSelect(options: AttachDataHubSelectOptions): DataHu
 
   const loadMore = async (): Promise<DataHubPage | null> => {
     if (detached || cursor === null) return null;
+    // Bump so a second concurrent loadMore (e.g. a duplicate scroll event) supersedes this one
+    // rather than both reading the same cursor and appending the same page twice. Only the
+    // latest initiated loadMore is allowed to publish.
+    const gen = ++generation;
     const page = await source.more(cursor);
+    // Superseded by a newer search/refresh/loadMore (which reset cursor+accumulated or took
+    // over paging) or by detach: discard so a late page does not corrupt the live results.
+    if (isStale(gen)) return null;
     // Append the new page to the accumulated set. Cursor pagination guarantees no overlap
     // between pages (each page resumes strictly after the previous cursor), so the pages
     // concatenate without duplicates and Core does not need to deduplicate.
@@ -123,6 +142,10 @@ export function attachDataHubSelect(options: AttachDataHubSelectOptions): DataHu
     detach(): void {
       if (detached) return;
       detached = true;
+      // Invalidate every in-flight read so nothing can publish after detach. We do NOT touch
+      // the source/hub/store here: detaching one binding must never destroy shared hub state
+      // that other select instances (or the host app) still rely on.
+      generation += 1;
       host.removeEventListener?.('search', onSearch);
       host.removeEventListener?.('loadMore', onLoadMore);
     },

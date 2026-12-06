@@ -30,6 +30,23 @@ makes **no** acknowledged-protocol guarantees (no `requestId`/`queryGeneration` 
 stale-completion rejection). It does not silently fall back — this is the intended model for the
 reference binding. Acknowledged-mode bindings, if needed, are a separate future effort.
 
+## Lifecycle & resource ownership (P03-S2)
+
+- **Subscriptions are owned by the binding.** `attachDataHubSelect` subscribes once each to the
+  element's `search` and `loadMore` events; `detach()` removes exactly those subscriptions and is
+  idempotent. Each call returns its own independent binding object, so attaching twice yields two
+  bindings that each manage their own subscriptions (no self-duplication).
+- **Pending work is generation-invalidated.** A monotonic operation generation guards every read:
+  a newer `search()` (or `refresh()`) supersedes in-flight reads, a second concurrent `loadMore`
+  supersedes the first (no double-append), and any read that resolves **after** `detach()` is
+  discarded without touching the host. Only the most recently initiated operation may publish.
+- **The binding never mutates shared state on detach.** `detach()` does **not** close the store,
+  revoke access, or otherwise tear down the `ScopedHub`/`ScopedHub` graph — those are app-owned.
+  Multiple Selects can share one dataset with independent paging buffers and independent selection
+  (selection lives in the element, not the binding).
+- **Errors are errors.** A gated failure rejects the `search()`/`refresh()` promise and fires
+  `onError`; it is never presented to the host as an empty result the UI could render as "no items".
+
 ## Usage
 
 ```ts
