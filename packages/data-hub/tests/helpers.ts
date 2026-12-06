@@ -3,7 +3,7 @@
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { IdbStore } from '../src/storage/idb-store';
-import { STORE_RECORDS, withTransaction } from '../src/storage/schema';
+import { CURRENT_SCHEMA_VERSION, STORE_RECORDS, withTransaction } from '../src/storage/schema';
 import type { DatasetRef, SnapshotChunk, StoredRecord } from '../src/types';
 
 let dbCounter = 0;
@@ -25,7 +25,7 @@ export function makeStore(factory: IDBFactory = freshFactory()): {
   name: string;
 } {
   const name = uniqueDbName();
-  const store = new IdbStore({ databaseName: name, schemaVersion: 1, factory });
+  const store = new IdbStore({ databaseName: name, schemaVersion: CURRENT_SCHEMA_VERSION, factory });
   return { store, factory, name };
 }
 

@@ -14,6 +14,15 @@ import type { DatasetRef, DatasetRevision, OptionKey, SnapshotChunk } from '../t
 import type { AccessGate } from './access-gate';
 import type { IdbStore, ManifestRecord } from '../storage/idb-store';
 import type { SnapshotInstaller, InstallResult } from '../storage/installer';
+import type { NavProjectionData } from '../sparse/nav-projection';
+import type { NavProjectionRecord } from '../sparse/nav-store';
+import {
+  readNavProjection,
+  writeNavProjection as writeNavProjectionStore,
+  gcNavProjections,
+  projectionId,
+  toRecord,
+} from '../sparse/nav-store';
 
 export class ScopedHub {
   constructor(
@@ -75,5 +84,48 @@ export class ScopedHub {
   async recover(ref: DatasetRef): Promise<number> {
     this.guard(ref);
     return this.installer.recover(ref);
+  }
+
+  // ---- navigation projection (P04-S2, additive, gated) ----------------------
+
+  /** Stream all records of a pinned revision in key order (gated). */
+  async *streamOrdered(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    pageSize?: number,
+  ): AsyncGenerator<{ optionKey: OptionKey; value: unknown }, void, void> {
+    // Guard on entry; every underlying page read re-guards via readPage through the store.
+    this.guard(ref);
+    yield* this.store.streamOrdered(ref, revision, pageSize);
+  }
+
+  /** Read a persisted navigation projection (gated). */
+  async readNavProjection(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    fingerprint: string,
+  ): Promise<NavProjectionRecord | null> {
+    this.guard(ref);
+    const db = await this.store.getDb();
+    return readNavProjection(db, ref, revision, fingerprint);
+  }
+
+  /** Persist a navigation projection (gated). */
+  async writeNavProjection(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    fingerprint: string,
+    data: NavProjectionData,
+  ): Promise<void> {
+    this.guard(ref);
+    const db = await this.store.getDb();
+    await writeNavProjectionStore(db, toRecord(projectionId(ref, revision, fingerprint), data));
+  }
+
+  /** GC stale-revision projections for (dataset, scope) (gated). Returns count deleted. */
+  async gcNavProjections(ref: DatasetRef, keepRevision: DatasetRevision): Promise<number> {
+    this.guard(ref);
+    const db = await this.store.getDb();
+    return gcNavProjections(db, ref, keepRevision);
   }
 }

@@ -316,6 +316,31 @@ export class IdbStore {
     });
   }
 
+  /**
+   * Stream every published record of a pinned revision in key order (P04-S2).
+   *
+   * Yields `{ optionKey, value }` one at a time across bounded cursor pages (never loads the
+   * whole revision into memory at once). Used by the navigation projection builder — a one-time
+   * O(N) pass per snapshot; NOT used on the per-navigation hot path.
+   */
+  async *streamOrdered(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    pageSize = 2000,
+  ): AsyncGenerator<{ optionKey: OptionKey; value: unknown }, void, void> {
+    const limit = Math.max(1, Math.floor(pageSize));
+    let afterKey: OptionKey | undefined = undefined;
+    for (;;) {
+      const page = await this.readPage(ref, revision, {
+        limit,
+        afterKey,
+      });
+      for (const r of page.records) yield r;
+      if (page.nextCursor === null) return;
+      afterKey = page.nextCursor;
+    }
+  }
+
   // ---- generation counters --------------------------------------------------
 
   /** Peek the last allocated generation without incrementing. */

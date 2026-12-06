@@ -31,9 +31,18 @@ export const STORE_MANIFESTS = 'manifests';
 export const STORE_RECORDS = 'records';
 export const STORE_STAGING = 'staging';
 export const STORE_META = 'meta';
+/**
+ * ADDITIVE (P04-S2): compact, revision-scoped navigation/ordinal projection store.
+ *
+ * Never read by legacy readers; built lazily by the sparse provider through {@link ScopedHub}.
+ * Keyed `scope┆dataset┆revision┆queryFingerprint`; values are compact ordinal/eligibility/group
+ * blobs (see `sparse/nav-store.ts`). Purely additive — no existing store is altered.
+ */
+export const STORE_NAV = 'nav';
 
 export const MANIFEST_INDEX_BY_ACTIVE = 'byActive';
-export const CURRENT_SCHEMA_VERSION = 1;
+/** Schema v2 adds the additive `nav` store (P04-S2). Opening an older DB upgrades in place. */
+export const CURRENT_SCHEMA_VERSION = 2;
 
 const SEP = '\u0000';
 
@@ -78,6 +87,25 @@ export function metaGenerationKey(datasetKey: DatasetKey, scopeIdentity: ScopeId
   return `gen:${activeKey(datasetKey, scopeIdentity)}`;
 }
 
+/**
+ * Primary key for a navigation projection (P04-S2, additive). Bound to a revision AND a query
+ * fingerprint (filter/sort/group/selected-first/open-time presentation), so a projection can only
+ * ever be read back for the exact query configuration that produced it.
+ */
+export function navKey(
+  datasetKey: DatasetKey,
+  scopeIdentity: ScopeIdentity,
+  revision: DatasetRevision,
+  queryFingerprint: string,
+): string {
+  return `${scopeIdentity}${SEP}${datasetKey}${SEP}${String(revision).padStart(16, '0')}${SEP}${queryFingerprint}`;
+}
+
+/** Prefix of all navigation projections for a (dataset, scope) across revisions (for GC). */
+export function navKeyPrefix(datasetKey: DatasetKey, scopeIdentity: ScopeIdentity): string {
+  return `${scopeIdentity}${SEP}${datasetKey}${SEP}`;
+}
+
 /** Create object stores on `upgradeneeded`. */
 export function installSchema(db: IDBDatabase): void {
   if (!db.objectStoreNames.contains(STORE_MANIFESTS)) {
@@ -94,6 +122,11 @@ export function installSchema(db: IDBDatabase): void {
   }
   if (!db.objectStoreNames.contains(STORE_META)) {
     db.createObjectStore(STORE_META, { keyPath: 'id' });
+  }
+  // ADDITIVE (P04-S2): navigation projection store. Created only when missing (v1→v2 upgrade),
+  // never touches existing stores or data.
+  if (!db.objectStoreNames.contains(STORE_NAV)) {
+    db.createObjectStore(STORE_NAV, { keyPath: 'id' });
   }
 }
 

@@ -16,6 +16,7 @@ export { IdbStore } from './storage/idb-store';
 export type { IdbStoreOptions, ManifestRecord } from './storage/idb-store';
 export { SnapshotInstaller } from './storage/installer';
 export type { InstallResult, InstallerOptions } from './storage/installer';
+export { CURRENT_SCHEMA_VERSION } from './storage/schema';
 export {
   fnv1a32,
   digestChunk,
@@ -88,3 +89,6 @@ export type {
 
 // P03 — search runtime (engine SPI, built-in engines, index registry)
 export * from './search';
+
+// P04-S2 — sparse viewport provider (opt-in, additive; Core contract mirrored structurally)
+export * from './sparse';
