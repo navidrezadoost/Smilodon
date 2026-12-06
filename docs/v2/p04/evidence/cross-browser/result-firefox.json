@@ -1,0 +1,364 @@
+{
+  "engine": "firefox",
+  "browser": "firefox 148.0.2",
+  "total": 20,
+  "passed": 20,
+  "consoleErrors": [],
+  "results": [
+    {
+      "id": "CB-01",
+      "name": "initial sparse mount and first window",
+      "ok": true,
+      "detail": {
+        "result": {
+          "rows": 66,
+          "total": 2160,
+          "firstRowTop": 0,
+          "domHeight": 2160,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-02",
+      "name": "direct deep seek near logical row 50,000",
+      "ok": true,
+      "detail": {
+        "result": {
+          "total": 50050,
+          "targetOffset": 1503791,
+          "rowAtTarget": 49995,
+          "rowAtMid": 25000,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-03",
+      "name": "Home and End with disabled options",
+      "ok": true,
+      "detail": {
+        "result": {
+          "homeKey": "opt-1",
+          "endKey": "opt-58",
+          "homeTop": 64,
+          "endTop": 1940,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-04",
+      "name": "arrow navigation across group boundaries",
+      "ok": true,
+      "detail": {
+        "result": {
+          "prev": "opt-4",
+          "next": "opt-5",
+          "prevGroup": "grp-0",
+          "nextGroup": "grp-1",
+          "crossed": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-05",
+      "name": "group headers remain nonselectable",
+      "ok": true,
+      "detail": {
+        "result": {
+          "headerCount": 4,
+          "allDisabled": true,
+          "noOptionIndex": true,
+          "revealHeader": 0,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-06",
+      "name": "selected-first ordering stable within groups",
+      "ok": true,
+      "detail": {
+        "result": {
+          "grp0": [
+            "opt-3",
+            "opt-0",
+            "opt-1",
+            "opt-2",
+            "opt-4",
+            "opt-5",
+            "opt-6",
+            "opt-7",
+            "opt-8",
+            "opt-9"
+          ],
+          "grp1": [
+            "opt-15",
+            "opt-10",
+            "opt-11",
+            "opt-12",
+            "opt-13",
+            "opt-14",
+            "opt-16",
+            "opt-17",
+            "opt-18",
+            "opt-19"
+          ],
+          "grp2Leading": "opt-25",
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-07",
+      "name": "two selects share dataset, independent projections",
+      "ok": true,
+      "detail": {
+        "result": {
+          "aHeight": 100,
+          "bHeight": 32,
+          "independent": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-08",
+      "name": "dataset revision invalidates stale requests",
+      "ok": true,
+      "detail": {
+        "result": {
+          "before": 12,
+          "stale": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-09",
+      "name": "access revocation prevents protected delivery",
+      "ok": true,
+      "detail": {
+        "result": {
+          "okBefore": true,
+          "denied": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-10",
+      "name": "variable-height rows measured correctly",
+      "ok": true,
+      "detail": {
+        "result": {
+          "measured": 126,
+          "maxErr": 0,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-11",
+      "name": "height change above viewport preserves anchor",
+      "ok": true,
+      "detail": {
+        "result": {
+          "apply": 32,
+          "displacement": 5,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-12",
+      "name": "height change below viewport does not scroll",
+      "ok": true,
+      "detail": {
+        "result": {
+          "apply": 0,
+          "reason": "at-or-below",
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-13",
+      "name": "font/container resize updates geometry",
+      "ok": true,
+      "detail": {
+        "result": {
+          "h0": 25,
+          "h1": 48.600006103515625,
+          "h2": 41,
+          "total0": 1990,
+          "total2": 3205.199996948242,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-14",
+      "name": "DOM recycling does not reuse stale measurement",
+      "ok": true,
+      "detail": {
+        "result": {
+          "staleH": 41,
+          "newH": 88,
+          "changed": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-15",
+      "name": "repeated mount/unmount releases resources",
+      "ok": true,
+      "detail": {
+        "result": {
+          "observersCreated": 5,
+          "mounts": 5,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-16",
+      "name": "RTL positioning and keyboard navigation",
+      "ok": true,
+      "detail": {
+        "result": {
+          "offsetsMonotonic": true,
+          "revealFirst": 39,
+          "total": 736,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-17",
+      "name": "fractional pixel heights / scaling",
+      "ok": true,
+      "detail": {
+        "result": {
+          "fractionalSeen": true,
+          "maxErr": 0.4999847412109375,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-18",
+      "name": "scroll position valid after filtering/regrouping",
+      "ok": true,
+      "detail": {
+        "result": {
+          "rowAtBefore": 20,
+          "stillPresent": true,
+          "rowAtAfterValid": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-19",
+      "name": "scrollToSelected reveal/preserve/align",
+      "ok": true,
+      "detail": {
+        "result": {
+          "revealTop": 1437,
+          "expectedTop": 1437,
+          "fullyVisible": true,
+          "alignTop": 1437,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "CB-20",
+      "name": "no unexpected console errors/rejections",
+      "ok": true,
+      "detail": {
+        "result": {
+          "reconcileReason": "no-anchor",
+          "reveal": 39,
+          "expected": 39,
+          "ok": true
+        }
+      }
+    }
+  ],
+  "geometry": {
+    "total": 210,
+    "headers": 10,
+    "totalHeight": 6286,
+    "totalHeightOfDom": 6286,
+    "sample": [
+      {
+        "i": 0,
+        "key": "header:grp-0",
+        "kind": "group-header",
+        "offset": 0,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 39
+      },
+      {
+        "i": 1,
+        "key": "opt-0",
+        "kind": "option",
+        "offset": 39,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 25
+      },
+      {
+        "i": 21,
+        "key": "header:grp-1",
+        "kind": "group-header",
+        "offset": 619,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 39
+      },
+      {
+        "i": 22,
+        "key": "opt-20",
+        "kind": "option",
+        "offset": 658,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 41
+      },
+      {
+        "i": 100,
+        "key": "opt-95",
+        "kind": "option",
+        "offset": 2986,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 25
+      },
+      {
+        "i": 101,
+        "key": "opt-96",
+        "kind": "option",
+        "offset": 3011,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 41
+      },
+      {
+        "i": 199,
+        "key": "opt-189",
+        "kind": "option",
+        "offset": 5979,
+        "kindAtOffset": true,
+        "measured": true,
+        "height": 25
+      }
+    ]
+  }
+}
