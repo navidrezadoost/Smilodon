@@ -59,3 +59,34 @@ export type {
   IncrementalSinceOptions,
   VersionedDeltaOptions,
 } from './policies';
+
+// Wire protocol + host transport backend (P05-W03).
+export {
+  PROTOCOL_VERSION,
+  HEADERS,
+  snapshotPath,
+  incrementalPath,
+  deltaPath,
+  validateEnvelope,
+  validateSnapshotBody,
+  validateChangesBody,
+  validateDeltaBody,
+  validateNoChangeBody,
+  validateResyncBody,
+  chunksFromWire,
+} from './protocol';
+export type {
+  WireRecord,
+  WireChangeOp,
+  WireSnapshotBody,
+  WireChangesBody,
+  WireDeltaBody,
+  WireNoChangeBody,
+  WireResyncBody,
+  WireBody,
+} from './protocol';
+export { HostTransportBackend } from './host-transport-backend';
+export type { HostTransportBackendOptions } from './host-transport-backend';
+
+// NOTE: `MockSyncBackend` is intentionally NOT exported here — use `sync/testing.ts`. Tests import
+// it from the testing entrypoint so the mock can never enter a production import graph.
