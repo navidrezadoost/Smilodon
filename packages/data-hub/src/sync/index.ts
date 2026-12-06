@@ -25,3 +25,35 @@ export type {
   SyncRequestContext,
   DatasetDefinitionVersion,
 } from './types';
+
+// Backend abstraction (P05-W02/W03).
+export type {
+  SyncBackend,
+  SyncCheckpoint,
+  SnapshotResponse,
+  ConditionalResponse,
+  IncrementalResponse,
+  VersionedDeltaResponse,
+  VersionedDeltaOp,
+} from './backend';
+
+// The five policies (P05-W02).
+export {
+  SnapshotOncePolicy,
+  SnapshotTtlPolicy,
+  ConditionalSnapshotPolicy,
+  IncrementalSincePolicy,
+  VersionedDeltaPolicy,
+  makePolicy,
+  makeStrategyResolver,
+} from './policies';
+export type {
+  PolicyDeps,
+  PolicyConfig,
+  PolicyResolver,
+  SnapshotOnceOptions,
+  SnapshotTtlOptions,
+  ConditionalSnapshotOptions,
+  IncrementalSinceOptions,
+  VersionedDeltaOptions,
+} from './policies';
