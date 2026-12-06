@@ -13,7 +13,13 @@
 import type { DatasetRef, DatasetRevision, OptionKey, SnapshotChunk } from '../types';
 import type { AccessGate } from './access-gate';
 import type { IdbStore, ManifestRecord } from '../storage/idb-store';
-import type { SnapshotInstaller, InstallResult } from '../storage/installer';
+import type {
+  SnapshotInstaller,
+  InstallResult,
+  ReclaimOptions,
+  ReclaimResult,
+  RevisionDescriptor,
+} from '../storage/installer';
 import type { NavProjectionData } from '../sparse/nav-projection';
 import type { NavProjectionRecord } from '../sparse/nav-store';
 import {
@@ -71,6 +77,29 @@ export class ScopedHub {
     return this.store.readPage(ref, revision, opts);
   }
 
+  /**
+   * Ordered page read that also surfaces per-call work telemetry (gated). `onStats` receives the
+   * `PageScanStats` for each underlying read; `scanBudget` caps raw rows examined. Returns the same
+   * `{ records, nextCursor }` as {@link readPage}.
+   */
+  async readPageWithStats(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    opts: {
+      readonly limit: number;
+      readonly afterKey?: OptionKey;
+      readonly prefix?: string;
+      readonly scanBudget?: number;
+      readonly onStats?: (stats: import('../storage/idb-store').PageScanStats) => void;
+    },
+  ): Promise<{
+    readonly records: ReadonlyArray<{ optionKey: OptionKey; value: unknown }>;
+    readonly nextCursor: OptionKey | null;
+  }> {
+    this.guard(ref);
+    return this.store.readPage(ref, revision, opts);
+  }
+
   /** Install/publish a snapshot (gated at every step boundary via the guard up front). */
   async installSnapshot(
     ref: DatasetRef,
@@ -84,6 +113,24 @@ export class ScopedHub {
   async recover(ref: DatasetRef): Promise<number> {
     this.guard(ref);
     return this.installer.recover(ref);
+  }
+
+  // ---- revision lifecycle / GC (ADR-014 §6, additive, gated) ----------------
+
+  /**
+   * Run one bounded reclamation pass for `(scope, dataset)` (gated). Idempotent; safe to call at
+   * bootstrap and after each publish. Never deletes the active revision; honors the time-based
+   * retention floor and an optional cross-tab lease probe (P06-S1).
+   */
+  async reclaimRetired(ref: DatasetRef, opts: ReclaimOptions = {}): Promise<ReclaimResult> {
+    this.guard(ref);
+    return this.installer.reclaimRetired(ref, opts);
+  }
+
+  /** List every revision of `(scope, dataset)` with its derived lifecycle state (gated, diagnostic). */
+  async listRevisions(ref: DatasetRef): Promise<RevisionDescriptor[]> {
+    this.guard(ref);
+    return this.installer.listRevisions(ref);
   }
 
   // ---- navigation projection (P04-S2, additive, gated) ----------------------

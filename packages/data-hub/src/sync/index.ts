@@ -141,3 +141,21 @@ export type {
 
 // NOTE: `MockSyncBackend` is intentionally NOT exported here — use `sync/testing.ts`. Tests import
 // it from the testing entrypoint so the mock can never enter a production import graph.
+
+// Cross-tab coordination foundation (P06-S1) — Web Locks, advisory channel, lease registry.
+export {
+  TabLocks,
+  RevisionChannel,
+  LeaseRegistry,
+  CrossTabCoordinator,
+  createCrossTab,
+} from './cross-tab';
+export type {
+  CoordinationMessage,
+  CoordinationMode,
+  LockManagerLike,
+  BroadcastChannelLike,
+  ChannelFactory,
+  LeaseEntry,
+  CrossTabOptions,
+} from './cross-tab';
