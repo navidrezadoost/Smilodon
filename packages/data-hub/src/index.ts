@@ -66,3 +66,22 @@ export type {
   CachedManifest,
   SnapshotProvider,
 } from './bootstrap';
+
+// Normalization (ADR-005 SPI, D9 amended)
+export {
+  normalize,
+  normalizeString,
+  policyFor,
+  isPrefixMatch,
+  isExactMatch,
+  isIndexStale,
+  FA_POLICY,
+  AR_POLICY,
+  EN_POLICY,
+} from './normalize';
+export type {
+  ScriptPreset,
+  KafCanonical,
+  NormalizationPolicy,
+  NormalizedText,
+} from './normalize';
