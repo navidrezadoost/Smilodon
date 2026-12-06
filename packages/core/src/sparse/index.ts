@@ -68,6 +68,16 @@ export type {
 } from './scroll-anchor.js';
 
 export {
+  ResizeObserverMeasurementAdapter,
+} from './resize-observer-adapter.js';
+export type {
+  ResizeObserverLike,
+  ResizeObserverCtor,
+  RowHandle,
+  ResizeObserverMeasurementAdapterOptions,
+} from './resize-observer-adapter.js';
+
+export {
   SparseNavigator,
   NavigationUnavailableError,
 } from './sparse-navigation.js';
