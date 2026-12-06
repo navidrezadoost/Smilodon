@@ -1,0 +1,51 @@
+{
+  "node": "v24.13.1",
+  "cpu": "AMD Ryzen 9 7845HX with Radeon Graphics",
+  "results": [
+    {
+      "size": 5000,
+      "initMs": 0.594,
+      "updateP50": 0.004,
+      "updateP95": 0.035,
+      "offsetP50us": 0.24,
+      "offsetP95us": 0.491,
+      "inverseP50us": 0.602,
+      "inverseP95us": 0.691,
+      "anchorP50us": 0.591,
+      "anchorP95us": 0.671,
+      "totalHeight": 179169,
+      "measuredRows": 1149,
+      "heapUsedMB": 6.372
+    },
+    {
+      "size": 50000,
+      "initMs": 6.088,
+      "updateP50": 0.013,
+      "updateP95": 0.023,
+      "offsetP50us": 0.451,
+      "offsetP95us": 1.032,
+      "inverseP50us": 1.412,
+      "inverseP95us": 5.329,
+      "anchorP50us": 1.443,
+      "anchorP95us": 1.803,
+      "totalHeight": 1619536,
+      "measuredRows": 1171,
+      "heapUsedMB": 15.219
+    },
+    {
+      "size": 100000,
+      "initMs": 11.305,
+      "updateP50": 0.013,
+      "updateP95": 0.019,
+      "offsetP50us": 0.47,
+      "offsetP95us": 1.172,
+      "inverseP50us": 5.46,
+      "inverseP95us": 6.803,
+      "anchorP50us": 1.052,
+      "anchorP95us": 1.503,
+      "totalHeight": 3219536,
+      "measuredRows": 1171,
+      "heapUsedMB": 26.112
+    }
+  ]
+}
