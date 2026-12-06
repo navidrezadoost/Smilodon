@@ -22,3 +22,30 @@ export {
   digestChunks,
   stableStringify,
 } from './storage/integrity';
+
+// W06 — access gate
+export { AccessGate } from './access/access-gate';
+export type { AccessGrant, AccessState, AccessGateOptions } from './access/access-gate';
+export { ScopedHub } from './access/scoped-hub';
+
+// W05 — transport + worker
+export { ByteBudget } from './transport/transport';
+export type {
+  HostTransport,
+  ChunkSource,
+  TransportRequest,
+  TransportResponse,
+} from './transport/transport';
+export { BoundedQueue } from './transport/bounded-queue';
+export { StreamDownloader, createHttpChunkSource } from './transport/stream-downloader';
+export type { StreamDownloaderOptions, HttpChunkSourceOptions } from './transport/stream-downloader';
+export { WorkerBridge } from './transport/worker-bridge';
+export type { WorkerBridgeOptions, WorkerLike } from './transport/worker-bridge';
+export type {
+  WorkerRequest,
+  WorkerResponse,
+  WorkerRequestType,
+  WorkerSuccess,
+  WorkerFailure,
+  WorkerChunkMessage,
+} from './transport/protocol';

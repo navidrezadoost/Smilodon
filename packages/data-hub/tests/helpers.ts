@@ -3,6 +3,7 @@
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { IdbStore } from '../src/storage/idb-store';
+import { STORE_RECORDS, withTransaction } from '../src/storage/schema';
 import type { DatasetRef, SnapshotChunk, StoredRecord } from '../src/types';
 
 let dbCounter = 0;
@@ -47,6 +48,20 @@ export function makeRecords(n: number, prefix = 'r'): StoredRecord[] {
     out.push({ key, value: { label: `Label ${i}`, n: i } });
   }
   return out;
+}
+
+/**
+ * Read every published record row for a dataset (used by tests to assert that
+ * key-based resolution does NOT enumerate the full record set).
+ */
+export async function readAllPublishedRows(store: IdbStore, ref: DatasetRef): Promise<unknown[]> {
+  const db = await store.getDb();
+  const rows = await withTransaction(db, [STORE_RECORDS], 'readonly', (s) =>
+    s.getAll<unknown>(STORE_RECORDS),
+  );
+  return (rows as Array<{ scopeIdentity?: string; datasetKey?: string }>).filter(
+    (r) => r.scopeIdentity === ref.scopeIdentity && r.datasetKey === ref.datasetKey,
+  );
 }
 
 /** Async iterable that yields chunks with control to inject a failure at a given index. */
