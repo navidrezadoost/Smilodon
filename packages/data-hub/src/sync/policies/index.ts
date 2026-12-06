@@ -18,13 +18,14 @@
 
 import { SyncRevisionConflictError } from '../../errors';
 import type { DatasetRef, DatasetRevision } from '../../types';
-import type { SnapshotInstaller } from '../../storage/installer';
+import type { SnapshotInstaller, DeltaOp } from '../../storage/installer';
 import type { StrategyOutcome, StrategyRunContext, SyncStrategy } from '../coordinator';
 import type {
   SyncBackend,
   SyncCheckpoint,
   SnapshotResponse,
   VersionedDeltaResponse,
+  IncrementalChanges,
 } from '../backend';
 import type { SyncIdentity, SyncPolicyKind } from '../types';
 
@@ -233,16 +234,34 @@ export class ConditionalSnapshotPolicy implements SyncStrategy {
 // 4. incremental-since
 // ---------------------------------------------------------------------------
 
-export interface IncrementalSinceOptions extends PolicyDeps {}
+export interface IncrementalSinceOptions extends PolicyDeps {
+  /**
+   * Safety bound on the number of pages fetched for a single change interval. Guards against a
+   * server that never terminates (`hasMore` forever) or a broken cursor loop. Default 10_000.
+   */
+  readonly maxPages?: number;
+}
 
 /**
- * `incremental-since`: full snapshot when there is no local data; otherwise fetch changes since
- * the committed checkpoint. `not-modified` is `no-change`; `resync-required` falls back to a full
- * snapshot (the checkpoint was rejected).
+ * `incremental-since`: full snapshot when there is no local data; otherwise fetch incremental
+ * CHANGES since the committed checkpoint. Response kinds are treated DISTINCTLY:
+ *  - `no-change`        → nothing to do (application-level; not an HTTP 304);
+ *  - `changes`          → a paginated change interval (upserts + tombstones). All pages of one
+ *                         interval are accumulated and applied ATOMICALLY via `applyDelta` only
+ *                         after the terminal page is received; the checkpoint advances to the
+ *                         interval's `toCheckpoint` only on that successful publication;
+ *  - `snapshot`         → the server chose to send a FULL replacement; installed as a snapshot
+ *                         (NOT treated as changes);
+ *  - `resync-required`  → fall back to a full snapshot.
+ *
+ * A page is never a commit: receiving a non-terminal page does not advance the checkpoint.
  */
 export class IncrementalSincePolicy implements SyncStrategy {
   readonly kind: SyncPolicyKind = 'incremental-since';
-  constructor(private readonly deps: IncrementalSinceOptions) {}
+  private readonly maxPages: number;
+  constructor(private readonly deps: IncrementalSinceOptions) {
+    this.maxPages = Math.max(1, deps.maxPages ?? 10_000);
+  }
 
   async run(ctx: StrategyRunContext): Promise<StrategyOutcome> {
     const ref = ctx.request.ref;
@@ -254,15 +273,115 @@ export class IncrementalSincePolicy implements SyncStrategy {
     }
 
     ctx.enter('checking', 'incremental');
-    const res = await this.deps.backend.fetchIncremental(ref, committed.checkpoint, ctx.signal);
-    if (res.kind === 'not-modified') {
+    const first = await this.deps.backend.fetchIncremental(ref, committed.checkpoint, ctx.signal, null);
+
+    if (first.kind === 'no-change') {
       return { kind: 'no-change', datasetRevision: committed.revision };
     }
-    if (res.kind === 'resync-required') {
+    if (first.kind === 'resync-required') {
       const snap = await this.deps.backend.fetchSnapshot(ref, ctx.signal);
       return installSnapshot(ctx, this.deps.installer, ref, snap);
     }
-    return installSnapshot(ctx, this.deps.installer, ref, res);
+    if (first.kind === 'snapshot') {
+      // A full replacement is a DIFFERENT operation from changes; install it as a snapshot.
+      return installSnapshot(ctx, this.deps.installer, ref, first);
+    }
+
+    // `first.kind === 'changes'`: accumulate the whole interval before a single atomic apply.
+    return this.applyChangeInterval(ctx, ref, committed, first);
+  }
+
+  /**
+   * Fetch all pages of one change interval, enforcing page-consistency (same `intervalId` and
+   * `fromCheckpoint`) and accumulating upserts/deletes, then apply atomically and commit the
+   * terminal `toCheckpoint`. The checkpoint cannot advance before the final page is applied and
+   * published.
+   */
+  private async applyChangeInterval(
+    ctx: StrategyRunContext,
+    ref: DatasetRef,
+    committed: CommittedState,
+    first: IncrementalChanges,
+  ): Promise<StrategyOutcome> {
+    const expectedFrom = first.fromCheckpoint;
+    const intervalId = first.intervalId;
+
+    const upserts: DeltaOp[] = [];
+    const deletes: DeltaOp[] = [];
+    let upsertCount = 0;
+    let deleteCount = 0;
+
+    let page: IncrementalChanges = first;
+    let pages = 0;
+    for (;;) {
+      pages += 1;
+      if (pages > this.maxPages) {
+        // Non-terminating interval → treat as inconsistent; recover via full resync.
+        const snap = await this.deps.backend.fetchSnapshot(ref, ctx.signal);
+        return installSnapshot(ctx, this.deps.installer, ref, snap);
+      }
+
+      // Page-consistency: every page of the interval must be identical in identity + origin.
+      if (page.intervalId !== intervalId || page.fromCheckpoint !== expectedFrom) {
+        // The server returned a page bound to a different interval/origin checkpoint.
+        const snap = await this.deps.backend.fetchSnapshot(ref, ctx.signal);
+        return installSnapshot(ctx, this.deps.installer, ref, snap);
+      }
+
+      for (const u of page.upserts) {
+        upserts.push({ op: 'upsert', key: u.key, value: u.value });
+        upsertCount += 1;
+      }
+      for (const d of page.deletes) {
+        deletes.push({ op: 'delete', key: d.key });
+        deleteCount += 1;
+      }
+
+      if (!page.hasMore) break;
+      if (!page.nextCursor) {
+        // hasMore without a cursor — malformed; recover via full resync.
+        const snap = await this.deps.backend.fetchSnapshot(ref, ctx.signal);
+        return installSnapshot(ctx, this.deps.installer, ref, snap);
+      }
+      ctx.enter('downloading', 'incremental-page');
+      page = (await this.deps.backend.fetchIncremental(
+        ref,
+        committed.checkpoint,
+        ctx.signal,
+        page.nextCursor,
+      )) as IncrementalChanges;
+      if (page.kind !== 'changes') {
+        // Mid-interval switch to no-change/snapshot/resync → inconsistent; recover fully.
+        const snap = await this.deps.backend.fetchSnapshot(ref, ctx.signal);
+        return installSnapshot(ctx, this.deps.installer, ref, snap);
+      }
+    }
+
+    // Terminal page reached: apply the WHOLE interval atomically and commit its toCheckpoint.
+    const ops: DeltaOp[] = [...upserts, ...deletes];
+    if (ops.length === 0 && !page.toCheckpoint) {
+      return { kind: 'no-change', datasetRevision: committed.revision! };
+    }
+
+    ctx.checkAccess();
+    ctx.enter('downloading', 'incremental-changes');
+    ctx.checkAccess();
+    ctx.enter('applying', 'incremental-changes');
+    ctx.checkAccess();
+    ctx.enter('publishing', 'incremental-changes');
+    const result = await this.deps.installer.applyDelta(ref, ops, {
+      baseRevision: committed.revision!,
+      checkpoint: page.toCheckpoint,
+      etag: page.etag,
+    });
+    return {
+      kind: 'committed',
+      via: 'delta',
+      datasetRevision: result.datasetRevision,
+      upserts: upsertCount,
+      deletes: deleteCount,
+      checkpoint: page.toCheckpoint,
+    };
   }
 }
 

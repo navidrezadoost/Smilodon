@@ -55,7 +55,12 @@ class FakeBackend implements SyncBackend {
     this.calls.conditional += 1;
     return this.conditional;
   }
-  async fetchIncremental(_ref: unknown, _since: SyncCheckpoint | null): Promise<IncrementalResponse> {
+  async fetchIncremental(
+    _ref: unknown,
+    _since: SyncCheckpoint | null,
+    _signal?: AbortSignal,
+    _cursor?: string | null,
+  ): Promise<IncrementalResponse> {
     this.calls.incremental += 1;
     return this.incremental;
   }
@@ -215,12 +220,12 @@ describe('P05-W02 — incremental-since', () => {
     await h.store.close();
   });
 
-  it('not-modified → no-change', async () => {
+  it('no-change (application-level) → no-op', async () => {
     const h = makeHarness({ kind: 'incremental-since' });
     h.backend.snapshot = snapOf(makeRecords(3), { cursor: 'c1' });
     await h.coordinator.sync(IDENTITY);
 
-    h.backend.incremental = { kind: 'not-modified' };
+    h.backend.incremental = { kind: 'no-change' };
     expect((await h.coordinator.sync(IDENTITY)).kind).toBe('no-change');
     await h.store.close();
   });
@@ -239,15 +244,86 @@ describe('P05-W02 — incremental-since', () => {
     await h.store.close();
   });
 
-  it('changed chunks → committed new revision with advanced checkpoint', async () => {
+  it('changes (upserts + tombstones) → applied as a delta, NOT a full snapshot', async () => {
+    const h = makeHarness({ kind: 'incremental-since' });
+    h.backend.snapshot = snapOf(makeRecords(5), { cursor: 'c1' });
+    const first = await h.coordinator.sync(IDENTITY);
+    expect(first.kind).toBe('committed');
+    const baseRev = (await h.store.getActiveManifest(REF))!.datasetRevision;
+
+    h.backend.incremental = {
+      kind: 'changes',
+      intervalId: 'iv-1',
+      fromCheckpoint: 'c1',
+      upserts: [{ op: 'upsert', key: 'r000000', value: 'changed' }],
+      deletes: [{ op: 'delete', key: 'r000001' }],
+      hasMore: false,
+      toCheckpoint: { cursor: 'c2' },
+      etag: '"e2"',
+    };
+    const res = await h.coordinator.sync(IDENTITY);
+    expect(res.kind).toBe('committed');
+    if (res.kind === 'committed') {
+      expect(res.via).toBe('delta');
+      expect(res.upserts).toBe(1);
+      expect(res.deletes).toBe(1);
+    }
+    const manifest = await h.store.getActiveManifest(REF);
+    expect(manifest?.datasetRevision).toBe(baseRev + 1);
+    expect(manifest?.checkpoint).toEqual({ cursor: 'c2' });
+    // Records: r000000 changed, r000001 removed, others intact.
+    const recs = new Map<string, unknown>();
+    for await (const r of h.store.streamOrdered(REF, manifest!.datasetRevision)) recs.set(r.optionKey, r.value);
+    expect(recs.get('r000000')).toBe('changed');
+    expect(recs.has('r000001')).toBe(false);
+    await h.store.close();
+  });
+
+  it('a paginated changes interval is applied atomically only on the terminal page', async () => {
     const h = makeHarness({ kind: 'incremental-since' });
     h.backend.snapshot = snapOf(makeRecords(3), { cursor: 'c1' });
     await h.coordinator.sync(IDENTITY);
+    const baseRev = (await h.store.getActiveManifest(REF))!.datasetRevision;
 
-    h.backend.incremental = snapOf(makeRecords(5), { cursor: 'c2' });
+    // Script a two-page interval keyed by cursor.
+    const pages: Record<string, IncrementalResponse> = {
+      page1: {
+        kind: 'changes',
+        intervalId: 'iv-2',
+        fromCheckpoint: 'c1',
+        upserts: [{ op: 'upsert', key: 'r000000', value: 'p1' }],
+        deletes: [],
+        hasMore: true,
+        nextCursor: 'page2',
+      },
+      page2: {
+        kind: 'changes',
+        intervalId: 'iv-2',
+        fromCheckpoint: 'c1',
+        upserts: [{ op: 'upsert', key: 'r000002', value: 'p2' }],
+        deletes: [{ op: 'delete', key: 'r000000' }],
+        hasMore: false,
+        toCheckpoint: { cursor: 'c3' },
+      },
+    };
+    (h.backend as unknown as { fetchIncremental: SyncBackend['fetchIncremental'] }).fetchIncremental = async (
+      _r,
+      _s,
+      _sig,
+      cursor,
+    ) => {
+      h.backend.calls.incremental += 1;
+      if (cursor === null || cursor === undefined) return pages.page1;
+      if (cursor === 'page2') return pages.page2;
+      throw new Error('unexpected cursor ' + String(cursor));
+    };
+
     const res = await h.coordinator.sync(IDENTITY);
     expect(res.kind).toBe('committed');
-    expect((await h.store.getActiveManifest(REF))?.checkpoint).toEqual({ cursor: 'c2' });
+    const manifest = await h.store.getActiveManifest(REF);
+    expect(manifest?.datasetRevision).toBe(baseRev + 1); // ONE new revision for the whole interval
+    expect(manifest?.checkpoint).toEqual({ cursor: 'c3' });
+    expect(h.backend.calls.incremental).toBe(2); // two pages fetched
     await h.store.close();
   });
 });

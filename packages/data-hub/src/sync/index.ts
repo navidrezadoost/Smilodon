@@ -33,6 +33,8 @@ export type {
   SnapshotResponse,
   ConditionalResponse,
   IncrementalResponse,
+  IncrementalChanges,
+  IncrementalOp,
   VersionedDeltaResponse,
   VersionedDeltaOp,
 } from './backend';
