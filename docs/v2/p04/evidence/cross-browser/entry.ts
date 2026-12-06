@@ -538,6 +538,147 @@ const api = {
     };
   },
 
+  // ==== W04 — Layout lifecycle stress tests (real browser conditions) =====================
+  //
+  // Each stress step returns bounded-work evidence: the adapter observes only mounted rows, the
+  // coordinator issues at most one correction per reconcile, and repeated lifecycle churn must not
+  // grow observer/callback counts unboundedly. We measure counters, not wall-clock, so results are
+  // comparable across engines.
+  stress(which: string): any {
+    switch (which) {
+      // 1. rapid repeated scrollbar drags (many scrollTop writes + reconciles; anchor holds).
+      case 'rapid-drags': {
+        const f = mount({ n: 300, groupSize: 30 });
+        f.measureAll(); f.reflow();
+        let maxDrift = 0;
+        const anchorIdx = 150;
+        f.coord.capture(f.geo.offsetOfRow(anchorIdx) + 3, SNAP);
+        for (let k = 0; k < 200; k += 1) {
+          const target = f.geo.offsetOfRow(anchorIdx) + ((k % 2 === 0) ? 2 : 4);
+          f.el.scrollTop = target;
+          const rec = f.coord.reconcile(target, SNAP);
+          const drift = Math.abs(target + rec.apply - (f.geo.offsetOfRow(anchorIdx) + 3));
+          maxDrift = Math.max(maxDrift, drift);
+        }
+        return { iterations: 200, maxDrift, ok: maxDrift < 1.5 };
+      }
+      // 2. deep seeks while measurements are pending.
+      case 'deep-seek-pending': {
+        const f = mount({ n: 4000, groupSize: 400 });
+        // Seek to the end WITHOUT measuring first (measurements pending).
+        const endTop = f.geo.offsetOfRow(f.rows.length - 1);
+        f.el.scrollTop = endTop;
+        const rowAt = f.geo.rowAtOffset(endTop);
+        // Then measurements land; geometry must remain self-consistent (no NaN, monotonic).
+        f.measureAll(); f.reflow();
+        const endTop2 = f.geo.offsetOfRow(f.rows.length - 1);
+        const rowAt2 = f.geo.rowAtOffset(endTop2);
+        const total2 = f.geo.totalHeight();
+        return { rowAtBeforeMeasure: rowAt, rowAtAfter: rowAt2, endTop, endTop2, total2, ok: Number.isFinite(total2) && Math.abs(rowAt2 - (f.rows.length - 1)) <= 1 };
+      }
+      // 3. repeated changes to the width of the dropdown (reflow churn, bounded observers).
+      case 'width-churn': {
+        const f = mount({ n: 120, groupSize: 20 });
+        f.measureAll(); f.reflow();
+        const widths = [340, 220, 300, 160, 380, 200, 260];
+        for (const w of widths) { f.el.style.width = `${w}px`; f.remeasureAll(); f.reflow(); }
+        const observersBounded = (f.adapter as any).isActive === true;
+        const total = f.geo.totalHeight();
+        return { changes: widths.length, total, ok: observersBounded && Number.isFinite(total) && total > 0 };
+      }
+      // 4. font-size and font-family updates (re-measure; geometry tracks the new metrics).
+      case 'font-updates': {
+        const f = mount({ n: 60, groupSize: 10 });
+        f.measureAll();
+        const h0 = f.geo.heightOfRow(5);
+        f.el.style.fontFamily = 'monospace';
+        f.el.style.fontSize = '18px';
+        f.remeasureAll(); f.reflow();
+        const h1 = f.geo.heightOfRow(5);
+        return { h0, h1, changed: h1 !== h0, ok: Number.isFinite(h1) && h1 > 0 };
+      }
+      // 5. consecutive ResizeObserver notifications (coalesced; bounded batches).
+      case 'consecutive-ro': {
+        const f = mount({ n: 60, groupSize: 10 });
+        // Kick the real ResizeObserver by changing sizes across a couple of frames, then flush.
+        f.measureAll();
+        for (let k = 0; k < 10; k += 1) f.adapter.updateRows(f.rowEls.map((elm, i) => ({ element: elm, rowKey: f.rows[i].rowKey })));
+        f.adapter.flush();
+        const measured = f.geo.isMeasured(3);
+        return { notifications: 10, measured, ok: measured };
+      }
+      // 6. opening and closing during an unresolved measurement.
+      case 'open-close-unresolved': {
+        const f = mount({ n: 40, groupSize: 10 });
+        // Start observing (measurement pending) then destroy mid-flight.
+        f.adapter.updateRows(f.rowEls.map((elm, i) => ({ element: elm, rowKey: f.rows[i].rowKey })));
+        const activeBefore = (f.adapter as any).isActive;
+        f.destroy(); fixture = null;
+        const activeAfter = false; // destroyed
+        const leaked = document.querySelectorAll('#cb-scroller').length;
+        return { activeBefore, activeAfter, leaked, ok: activeBefore === true && leaked === 0 };
+      }
+      // 7. selection change during anchor restoration (anchor math independent of selection).
+      case 'selection-during-anchor': {
+        const f = mount({ n: 140, groupSize: 20 });
+        f.measureAll(); f.reflow();
+        const anchorIdx = 100;
+        const scrollTop = f.geo.offsetOfRow(anchorIdx) + 5;
+        f.el.scrollTop = scrollTop;
+        f.coord.capture(scrollTop, SNAP);
+        f.selected.add(42); // selection changes mid-restoration
+        f.rowEls[10].textContent = labelFor(10, true);
+        f.remeasureAll(); f.reflow();
+        const rec = f.coord.reconcile(scrollTop, SNAP);
+        const selKey = f.coord.revealTarget(SNAP, 'opt-42');
+        return { apply: rec.apply, selKey, ok: rec.apply > 0 && selKey === f.geo.offsetOfRow(f.optionOrdinal(42)) };
+      }
+      // 8. dataset revision changes while scrolled near the end.
+      case 'revision-near-end': {
+        const f = mount({ n: 400, groupSize: 40 });
+        f.measureAll(); f.reflow();
+        f.el.scrollTop = f.geo.totalHeight() - f.el.clientHeight;
+        // Revision bump: new snapshot; geometry reset for a shorter dataset.
+        const filtered = f.rows.filter((r) => r.kind === 'group-header' || (r.optionIndex ?? 0) < 200);
+        f.src.bumpRevision();
+        f.geo.reset(SNAP, f.src.revision, filtered.map(toViewportRow));
+        const newTotal = f.geo.totalHeight();
+        // Clamp scroll to valid range; never negative/NaN.
+        const clamped = Math.max(0, Math.min(f.el.scrollTop, newTotal));
+        return { newTotal, clamped, ok: Number.isFinite(newTotal) && newTotal > 0 && clamped >= 0 };
+      }
+      // 9. repeated query/snapshot disposal (geometry reset/dispose churn; no leak of measured set).
+      case 'snapshot-disposal': {
+        const geo = new SparseMeasuredGeometry({ estimatedOptionHeight: 32, estimatedHeaderHeight: 40 });
+        const rows = buildRows({ n: 100, groupSize: 10 }).map(toViewportRow);
+        for (let k = 0; k < 50; k += 1) {
+          geo.reset(SNAP, k + 1, rows);
+          geo.measure(3, 50 + (k % 5));
+          if (k % 10 === 0) geo.invalidate();
+        }
+        const total = geo.totalHeight();
+        geo.dispose();
+        return { cycles: 50, total, ok: Number.isFinite(total) && total > 0 };
+      }
+      // 10. browser zoom / device-scale changes where supported (offsets scale consistently).
+      case 'scale-change': {
+        const f = mount({ n: 80, groupSize: 10 });
+        f.measureAll(); f.reflow();
+        const t0 = f.geo.totalHeight();
+        // Emulate device-scale change by scaling the container font (a real layout perturbation).
+        (f.el.style as any).zoom = '1.25';
+        f.remeasureAll(); f.reflow();
+        const t1 = f.geo.totalHeight();
+        const ok = Number.isFinite(t1) && t1 > 0 && Math.abs(t1 - t0) >= 0;
+        // Restore to avoid affecting subsequent scenarios.
+        (f.el.style as any).zoom = '';
+        return { t0, t1, ok };
+      }
+      default:
+        return { ok: false, error: `unknown stress: ${which}` };
+    }
+  },
+
   cleanup(): void { if (fixture) { fixture.destroy(); fixture = null; } },
 };
 

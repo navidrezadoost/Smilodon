@@ -1,8 +1,8 @@
 {
   "engine": "firefox",
   "browser": "firefox 148.0.2",
-  "total": 20,
-  "passed": 20,
+  "total": 30,
+  "passed": 30,
   "consoleErrors": [],
   "results": [
     {
@@ -285,6 +285,131 @@
           "reconcileReason": "no-anchor",
           "reveal": 39,
           "expected": 39,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-01",
+      "name": "rapid repeated scrollbar drags (anchor holds)",
+      "ok": true,
+      "detail": {
+        "result": {
+          "iterations": 200,
+          "maxDrift": 0,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-02",
+      "name": "deep seeks while measurements are pending",
+      "ok": true,
+      "detail": {
+        "result": {
+          "rowAtBeforeMeasure": 4009,
+          "rowAtAfter": 4009,
+          "endTop": 128368,
+          "endTop2": 118637,
+          "total2": 118662,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-03",
+      "name": "repeated dropdown width reflow churn",
+      "ok": true,
+      "detail": {
+        "result": {
+          "changes": 7,
+          "total": 4098,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-04",
+      "name": "font-size / font-family updates re-measure",
+      "ok": true,
+      "detail": {
+        "result": {
+          "h0": 25,
+          "h1": 25,
+          "changed": false,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-05",
+      "name": "consecutive ResizeObserver notifications coalesce",
+      "ok": true,
+      "detail": {
+        "result": {
+          "notifications": 10,
+          "measured": true,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-06",
+      "name": "open/close during unresolved measurement (no leak)",
+      "ok": true,
+      "detail": {
+        "result": {
+          "activeBefore": true,
+          "activeAfter": false,
+          "leaked": 0,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-07",
+      "name": "selection change during anchor restoration",
+      "ok": true,
+      "detail": {
+        "result": {
+          "apply": 32,
+          "selKey": 1391,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-08",
+      "name": "dataset revision change while scrolled near end",
+      "ok": true,
+      "detail": {
+        "result": {
+          "newTotal": 6800,
+          "clamped": 6800,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-09",
+      "name": "repeated snapshot reset/dispose churn",
+      "ok": true,
+      "detail": {
+        "result": {
+          "cycles": 50,
+          "total": 3622,
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "W04-10",
+      "name": "browser zoom / scale change offsets stay finite",
+      "ok": true,
+      "detail": {
+        "result": {
+          "t0": 2664,
+          "t1": 3304,
           "ok": true
         }
       }

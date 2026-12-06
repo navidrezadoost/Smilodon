@@ -1,6 +1,6 @@
-P04-S4 cross-browser CB matrix — 2026-12-06T07:58:19.232Z
+P04-S4 cross-browser CB matrix — 2026-12-06T07:59:50.870Z
 Engine: webkit 26.4
-Result: 20/20 passed; consoleErrors=0
+Result: 30/30 passed; consoleErrors=0
 
 PASS CB-01 initial sparse mount and first window
 PASS CB-02 direct deep seek near logical row 50,000
@@ -22,5 +22,15 @@ PASS CB-17 fractional pixel heights / scaling
 PASS CB-18 scroll position valid after filtering/regrouping
 PASS CB-19 scrollToSelected reveal/preserve/align
 PASS CB-20 no unexpected console errors/rejections
+PASS W04-01 rapid repeated scrollbar drags (anchor holds)
+PASS W04-02 deep seeks while measurements are pending
+PASS W04-03 repeated dropdown width reflow churn
+PASS W04-04 font-size / font-family updates re-measure
+PASS W04-05 consecutive ResizeObserver notifications coalesce
+PASS W04-06 open/close during unresolved measurement (no leak)
+PASS W04-07 selection change during anchor restoration
+PASS W04-08 dataset revision change while scrolled near end
+PASS W04-09 repeated snapshot reset/dispose churn
+PASS W04-10 browser zoom / scale change offsets stay finite
 
 W03 geometry: total=210 headers=10 totalHeight=6532.0px(dom 6532)

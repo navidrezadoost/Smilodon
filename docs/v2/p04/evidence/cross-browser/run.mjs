@@ -88,6 +88,20 @@ const MATRIX = [
   ['CB-20', 'cb20', 'no unexpected console errors/rejections'],
 ];
 
+// W04 — layout lifecycle stress cases (id, __CB__.stress key, human name).
+const STRESS = [
+  ['W04-01', 'rapid-drags', 'rapid repeated scrollbar drags (anchor holds)'],
+  ['W04-02', 'deep-seek-pending', 'deep seeks while measurements are pending'],
+  ['W04-03', 'width-churn', 'repeated dropdown width reflow churn'],
+  ['W04-04', 'font-updates', 'font-size / font-family updates re-measure'],
+  ['W04-05', 'consecutive-ro', 'consecutive ResizeObserver notifications coalesce'],
+  ['W04-06', 'open-close-unresolved', 'open/close during unresolved measurement (no leak)'],
+  ['W04-07', 'selection-during-anchor', 'selection change during anchor restoration'],
+  ['W04-08', 'revision-near-end', 'dataset revision change while scrolled near end'],
+  ['W04-09', 'snapshot-disposal', 'repeated snapshot reset/dispose churn'],
+  ['W04-10', 'scale-change', 'browser zoom / scale change offsets stay finite'],
+];
+
 async function runEngine(name) {
   const launcher = playwright[name];
   if (!launcher) return { engine: name, error: 'no-launcher' };
@@ -128,6 +142,25 @@ async function runEngine(name) {
         ok = !!(r && r.ok);
         if (!ok) error = 'returned ok=false: ' + JSON.stringify(r);
         // CB-20 is specifically about console cleanliness; for all others, any console error fails.
+        if (consoleErrors.length > 0) { ok = false; error = 'consoleErrors: ' + JSON.stringify(consoleErrors); }
+      } catch (e) {
+        ok = false; error = String((e && e.stack) || e);
+      }
+      results.push({ id, name: human, ok, detail, error });
+    }
+
+    // W04 — layout lifecycle stress cases. Each runs on a fresh page so state never leaks between
+    // cases. Same pass/fail discipline as the matrix: ok===true and no console errors.
+    for (const [id, which, human] of STRESS) {
+      consoleErrors.length = 0;
+      const detail = {};
+      let ok = false; let error;
+      try {
+        await gotoFresh();
+        const r = await page.evaluate((w) => globalThis.__CB__.stress(w), which);
+        detail.result = r;
+        ok = !!(r && r.ok);
+        if (!ok) error = 'returned ok=false: ' + JSON.stringify(r);
         if (consoleErrors.length > 0) { ok = false; error = 'consoleErrors: ' + JSON.stringify(consoleErrors); }
       } catch (e) {
         ok = false; error = String((e && e.stack) || e);
