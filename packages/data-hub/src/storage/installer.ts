@@ -1114,6 +1114,16 @@ export class SnapshotInstaller {
     const activeRev = active ? active.datasetRevision : null;
     const manifests = await this.store.listManifests(ref);
 
+    // (ADR-015 protective chain) The active revision's overlay-chain ancestors (`origin`,
+    // `origin.origin`, … base) are STRUCTURALLY live: a delta only stores its changed keys and
+    // resolves every other key by walking up the chain. Reclaiming an ancestor would silently
+    // corrupt the active resolved view. Protect the entire `resolveChain(activeRev)` — not just
+    // the active revision itself — for the whole pass.
+    const protectedRevs = new Set<DatasetRevision>(
+      activeRev !== null ? await this.store.resolveChain(ref, activeRev) : [],
+    );
+    if (activeRev !== null) protectedRevs.add(activeRev);
+
     const reclaimedRevisions: DatasetRevision[] = [];
     let deletedRecordRows = 0;
     let deletedNavRows = 0;
@@ -1122,8 +1132,9 @@ export class SnapshotInstaller {
     for (const m of manifests) {
       if (opts.signal?.aborted) break;
       const rev = m.datasetRevision;
-      // Never treat the active revision as a candidate.
-      if (rev === activeRev) continue;
+      // Never treat the active revision — or any ancestor its resolved view depends on — as a
+      // candidate.
+      if (protectedRevs.has(rev)) continue;
       // Only published-then-superseded (or already retired) revisions are reclaimable.
       const isRetiredState = m.publicationStatus === 'retired' || m.publicationStatus === 'published';
       if (!isRetiredState) continue;
