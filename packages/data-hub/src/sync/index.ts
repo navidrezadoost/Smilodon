@@ -125,5 +125,19 @@ export type {
   SyncTriggerSchedulerOptions,
 } from './triggers';
 
+// Freshness / offline / access handling (P05-W07).
+export {
+  FreshnessMonitor,
+  assessFreshness,
+  accessStatus,
+} from './freshness';
+export type {
+  Connectivity,
+  AccessStatus,
+  Servability,
+  FreshnessView,
+  FreshnessOptions,
+} from './freshness';
+
 // NOTE: `MockSyncBackend` is intentionally NOT exported here — use `sync/testing.ts`. Tests import
 // it from the testing entrypoint so the mock can never enter a production import graph.

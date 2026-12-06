@@ -12,6 +12,8 @@
  *    so a burst of pushes never causes a burst of downloads.
  *  - **Access pre-filter (invariant #4):** before requesting a sync the scheduler checks the
  *    {@link AccessGate}; a trigger for a revoked/locked scope is dropped and reported, never sent.
+ *  - **Offline guard (P05-W07):** when the host reports offline (via `isOnline`), non-reconnect
+ *    triggers are dropped rather than attempted; the `online` cause is always allowed (reconnect).
  *  - **No eager work:** receiving a trigger never rebuilds search/nav; it only asks the coordinator
  *    to reconcile. Consumers learn about the resulting revision via {@link RevisionChangedSignal}
  *    (see {@link SyncTriggerSchedulerOptions.onCommitted}) and invalidate lazily.
@@ -60,6 +62,13 @@ export interface SyncTriggerSchedulerOptions {
   readonly onCommitted?: (identity: SyncIdentity, result: SyncResult) => void;
   /** Called whenever a trigger is dropped (scope not authorized, etc.). */
   readonly onSkipped?: (identity: SyncIdentity, cause: TriggerCause, reason: string) => void;
+  /**
+   * Connectivity predicate (P05-W07). When it returns `false` the scheduler treats the device as
+   * offline: interval / sse / manual / initial triggers are dropped (recorded as `offline`) rather
+   * than attempted, so an offline device does not hammer a dead network. The `online` cause is
+   * ALWAYS allowed through (that is precisely the reconnect that flips us back). Default: online.
+   */
+  readonly isOnline?: () => boolean;
 }
 
 /** A concise record of one trigger decision (for diagnostics / tests). */
@@ -83,6 +92,7 @@ export class SyncTriggerScheduler {
   private readonly cancelFn: (handle: unknown) => void;
   private readonly onCommitted?: (identity: SyncIdentity, result: SyncResult) => void;
   private readonly onSkipped?: (identity: SyncIdentity, cause: TriggerCause, reason: string) => void;
+  private readonly isOnline: () => boolean;
 
   private timer: unknown = null;
   private started = false;
@@ -105,6 +115,7 @@ export class SyncTriggerScheduler {
     this.cancelFn = opts.cancel ?? defaultCancel;
     this.onCommitted = opts.onCommitted;
     this.onSkipped = opts.onSkipped;
+    this.isOnline = opts.isOnline ?? (() => true);
   }
 
   get isStarted(): boolean {
@@ -188,6 +199,13 @@ export class SyncTriggerScheduler {
   async trigger(identity: SyncIdentity, cause: TriggerCause): Promise<SyncResult[]> {
     if (this.disposed) {
       this.record({ identity, cause, outcome: 'skipped', reason: 'disposed' });
+      return [];
+    }
+    // Offline guard (P05-W07): do not attempt a network sync while offline, except on the explicit
+    // reconnect (`online`) cause which is what flips us back to online in the first place.
+    if (cause !== 'online' && !this.isOnline()) {
+      this.record({ identity, cause, outcome: 'skipped', reason: 'offline' });
+      this.onSkipped?.(identity, cause, 'offline');
       return [];
     }
     if (!this.gate.allows(identity.scopeIdentity)) {
