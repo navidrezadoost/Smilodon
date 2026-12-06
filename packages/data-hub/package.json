@@ -19,7 +19,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "vite build && tsc --emitDeclarationOnly --outDir dist/types",
+    "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "vitest run --config vitest.config.ts"
   },

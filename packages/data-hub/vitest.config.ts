@@ -7,7 +7,9 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     setupFiles: [resolve(__dirname, './tests/setup.ts')],
-    include: ['packages/data-hub/tests/**/*.spec.ts'],
+    // Absolute include so the suite runs identically whether invoked from the repo root
+    // (npx vitest --config packages/data-hub/vitest.config.ts) or via `npm test` in the package.
+    include: [resolve(__dirname, 'tests/**/*.spec.ts')],
     exclude: ['**/node_modules/**', '**/dist/**'],
   },
   resolve: {
