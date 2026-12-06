@@ -188,6 +188,8 @@ export interface RevisionDescriptor {
   readonly origin?: DatasetRevision;
   /** (ADR-015) Number of deltas since `origin`. */
   readonly deltaCount?: number;
+  /** (ADR-015) The upsert+delete key set of this delta (search/nav invalidation). */
+  readonly changedKeys?: readonly string[];
   readonly recordCount: number;
 }
 
@@ -382,9 +384,10 @@ export class SnapshotInstaller {
    *    {@link SyncRevisionConflictError}); the caller must resync from a fresh base.
    *  - If `baseGeneration` is supplied, a newer already-published generation rejects the delta
    *    (stale) instead of applying onto a different base (transactional fencing).
-   *  - Depth is bounded: when the number of deltas since `origin` reaches `maxDeltasPerBase`, the
-   *    delta is applied on top of a **flattened** base (see {@link flattenAfterDelta}), keeping
-   *    every live revision ≤ `maxDeltasPerBase` overlays above a full base (INV-DEPTH).
+   *  - Depth is bounded: each overlay chains to the immediately-preceding active revision; when
+   *    the number of deltas since the base reaches `maxDeltasPerBase`, the delta first **flattens**
+   *    into a fresh full base (see {@link flatten}), keeping every live revision ≤
+   *    `maxDeltasPerBase` overlays above a full base (INV-DEPTH).
    *  - On ANY failure no overlay becomes visible; the previous published revision stays active.
    *  - The returned promise resolves only after the publish transaction commits (D12 ack rule).
    *  - A delta of zero ops is a no-op that still advances the revision/checkpoint.

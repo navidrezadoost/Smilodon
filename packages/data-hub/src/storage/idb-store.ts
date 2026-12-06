@@ -356,8 +356,7 @@ export class IdbStore {
     // Bounded merge: count resolved (live) records by streaming the merged page sequence.
     let n = 0;
     for await (const _rec of this.streamOrdered(ref, revision)) {
-      void _rec;
-      n += 1;
+      n += _rec === undefined ? 0 : 1; // count each yielded live record
     }
     return n;
   }
