@@ -121,6 +121,11 @@ compatibility with frozen P00 contracts ✓ (oracle); rejected alternatives docu
 implementation) at the contract level, but the §7 decisions should be resolved or explicitly
 deferred at this gate.
 
+> **Gate consolidation:** every §7 open item (plus ADR-003-Q1 and ADR-010-Q2) is compiled with its
+> ADR recommendation and a proposed disposition in **`GATE-DECISION-RECORD.md`** (same directory),
+> with a sign-off block. That record is the artifact to accept to unlock P02; this report alone does
+> not authorize production.
+
 ### Stop-the-line status
 None triggered. No production change, no legacy regression, no security incident.
 
