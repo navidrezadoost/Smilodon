@@ -464,5 +464,63 @@ export function createLeaderCoordinator(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Leader-gated GC (P06-S2 × ADR-014)
+// ---------------------------------------------------------------------------
+
+/** The result shape of one reclamation pass (mirrors `ReclaimResult`, kept structural). */
+export interface LeaderGcResult<R> {
+  /** Whether this tab ran the pass (it was — or became — the authorized leader). */
+  readonly ran: boolean;
+  /** `'ran'` when the pass executed; `'not-leader'` when another tab leads; `'fenced'` when this
+   *  tab's grant went stale (a newer leader took over) before/during the pass. */
+  readonly outcome: 'ran' | 'not-leader' | 'fenced';
+  /** Reclamation result, present only when `outcome === 'ran'`. */
+  readonly result?: R;
+}
+
+/** Options for {@link runLeaderGc}. */
+export interface RunLeaderGcOptions<R> {
+  /** Reclamation callback (e.g. `(o) => hub.reclaimRetired(ref, o)`). */
+  readonly reclaim: () => Promise<R>;
+  /**
+   * When true, a tab that is already leader re-validates and proceeds; when false (default) the pass
+   * only runs if this call *acquires* leadership. Either way the pass is gated by
+   * {@link LeaderCoordinator.authorizeLeadership}.
+   */
+  readonly requireExistingLeadership?: boolean;
+}
+
+/**
+ * Run one GC pass **only as the authorized leader** (P06-S2 × ADR-014 §6). This is the integration
+ * point for the reclamation work: it (1) acquires leadership if the tab is not already leader, (2)
+ * fences via {@link LeaderCoordinator.authorizeLeadership} — which re-reads the persisted epoch so a
+ * frozen, silently-displaced former leader cannot reclaim anything — and (3) runs `reclaim()`.
+ *
+ * If another tab holds leadership the pass is skipped (`'not-leader'`). If this tab's grant is fenced
+ * (a newer leader bumped the epoch) the pass is skipped (`'fenced'`) — the newer leader owns GC. The
+ * ADR-014 in-transaction active-pointer guard remains the ultimate backstop even if a pass races.
+ */
+export async function runLeaderGc<R>(
+  coordinator: LeaderCoordinator,
+  opts: RunLeaderGcOptions<R>,
+): Promise<LeaderGcResult<R>> {
+  let leader = coordinator.isLeader();
+  if (!leader || !opts.requireExistingLeadership) {
+    const grant = await coordinator.tryAcquireLeadership();
+    leader = grant !== null;
+  }
+  if (!leader) return { ran: false, outcome: 'not-leader' };
+  try {
+    await coordinator.authorizeLeadership();
+  } catch (err) {
+    if (err instanceof StaleLeadershipError) return { ran: false, outcome: 'fenced' };
+    if (err instanceof NotLeaderError) return { ran: false, outcome: 'not-leader' };
+    throw err;
+  }
+  const result = await opts.reclaim();
+  return { ran: true, outcome: 'ran', result };
+}
+
 /** Re-export for callers that only need the revision type in signatures. */
 export type { DatasetRevision };

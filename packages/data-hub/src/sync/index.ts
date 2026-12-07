@@ -169,9 +169,12 @@ export {
   StaleLeadershipError,
   NotLeaderError,
   createLeaderCoordinator,
+  runLeaderGc,
 } from './leader';
 export type {
   LeaderState,
   LeaderGrant,
   LeaderCoordinatorOptions,
+  LeaderGcResult,
+  RunLeaderGcOptions,
 } from './leader';
