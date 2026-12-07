@@ -1,0 +1,66 @@
+name: Data Hub
+
+on:
+  push:
+    branches: [main, develop, 'release/data-hub-*']
+    paths:
+      - 'packages/data-hub/**'
+      - 'packages/data-hub-vanilla/**'
+      - 'packages/data-hub-react/**'
+      - '.github/workflows/data-hub.yml'
+  pull_request:
+    branches: [main, develop, 'release/data-hub-*']
+    paths:
+      - 'packages/data-hub/**'
+      - 'packages/data-hub-vanilla/**'
+      - 'packages/data-hub-react/**'
+      - '.github/workflows/data-hub.yml'
+
+jobs:
+  data-hub:
+    name: @smilodon/data-hub — typecheck, test, build & package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck -w @smilodon/data-hub
+
+      - name: Unit suite (data-hub)
+        run: npm test -w @smilodon/data-hub
+
+      - name: Adapter suites (vanilla + react)
+        run: |
+          npm test -w @smilodon/data-hub-vanilla
+          npm test -w @smilodon/data-hub-react
+
+      - name: Build
+        run: npm run build -w @smilodon/data-hub
+
+      - name: Verify packaged artifacts (worker + export resolution)
+        run: node packages/data-hub/qualification/verify-package.mjs
+
+  qualification-100k:
+    name: @smilodon/data-hub — native-browser 100k qualification (WP D)
+    runs-on: ubuntu-latest
+    # Manual/nightly only: a real-browser 100k workload is heavier and not needed on every PR.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build -w @smilodon/data-hub
+      - run: npm run qualify:100k -w @smilodon/data-hub

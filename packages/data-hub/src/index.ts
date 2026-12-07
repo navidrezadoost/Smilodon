@@ -3,15 +3,21 @@
  *
  * Optional, framework-free persistence / streaming / access-gate layer for Smilodon Select.
  * Zero `@smilodon/*` runtime dependency (D1); Core behavior is never imported or modified.
+ *
+ * STABILITY (1.0.0 GA) — blocks carry a tier tag:
+ *   @stable       SemVer-guarded public API; breaking change requires a major.
+ *   @provisional  Public and supported; shape may tune in a minor.
+ * See `SUPPORT.md` for the authoritative capability inventory and host-responsibility boundaries.
+ * The testing entrypoint (`src/sync/testing.ts`) is intentionally NOT re-exported here.
  */
 
-// W01 — foundation
+// W01 — foundation (@stable)
 export * from './errors';
 export * from './types';
 export * from './config';
 export * from './environment';
 
-// W02/W03 — persistence
+// W02/W03 — persistence (@stable)
 export { IdbStore } from './storage/idb-store';
 export type {
   IdbStoreOptions,
@@ -39,7 +45,7 @@ export {
   stableStringify,
 } from './storage/integrity';
 
-// W06 — access gate
+// W06 — access gate (@stable)
 export { AccessGate } from './access/access-gate';
 export type { AccessGrant, AccessState, AccessGateOptions } from './access/access-gate';
 export { ScopedHub } from './access/scoped-hub';
@@ -50,7 +56,7 @@ export type {
   OperationAuthorizationSnapshot,
 } from './access/operation-authorization';
 
-// W05 — transport + worker
+// W05 — transport + worker (@stable wire/queue/downloader; @provisional worker bridge + protocol)
 export { ByteBudget } from './transport/transport';
 export type {
   HostTransport,
@@ -61,6 +67,7 @@ export type {
 export { BoundedQueue } from './transport/bounded-queue';
 export { StreamDownloader, createHttpChunkSource } from './transport/stream-downloader';
 export type { StreamDownloaderOptions, HttpChunkSourceOptions } from './transport/stream-downloader';
+// @provisional — worker plumbing ergonomics may tune; wire shapes are stable
 export { WorkerBridge } from './transport/worker-bridge';
 export type { WorkerBridgeOptions, WorkerLike } from './transport/worker-bridge';
 export type {
@@ -71,8 +78,11 @@ export type {
   WorkerFailure,
   WorkerChunkMessage,
 } from './transport/protocol';
+// WP E — resolve the packaged module worker (`dist/worker.mjs`). Prefer the `./worker` export
+// subpath (`new URL('@smilodon/data-hub/worker', import.meta.url)`); this helper is ESM-only.
+export { dataHubWorkerUrl } from './worker/worker-url';
 
-// W07 — bootstrap + cache reuse
+// W07 — bootstrap + cache reuse (@stable)
 export {
   bootstrap,
   decideReuse,
@@ -89,7 +99,7 @@ export type {
   SnapshotProvider,
 } from './bootstrap';
 
-// Normalization (ADR-005 SPI, D9 amended)
+// Normalization (ADR-005 SPI, D9 amended) (@stable)
 export {
   normalize,
   normalizeString,

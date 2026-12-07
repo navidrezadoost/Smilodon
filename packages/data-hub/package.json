@@ -1,9 +1,8 @@
 {
   "name": "@smilodon/data-hub",
-  "version": "0.0.0-v2-alpha.0",
+  "version": "1.0.0",
   "description": "Optional IndexedDB persistence, lazy search, streaming transport and access-gate layer for Smilodon Select (SMILODON-V2). Framework-free.",
   "type": "module",
-  "private": true,
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/types/index.d.ts",
@@ -12,7 +11,12 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
-    }
+    },
+    "./worker": {
+      "import": "./dist/worker.mjs",
+      "default": "./dist/worker.mjs"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
