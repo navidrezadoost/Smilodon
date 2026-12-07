@@ -21,7 +21,9 @@
  *
  *  3. {@link LeaseRegistry} — the `isLeaseLive(scope, dataset, revision)` contract consumed by GC
  *     (ADR-014 §3). A lease is best-effort and **shortens** the safety margin but never lengthens it;
- *     `'unknown'` lease state always falls back to the time-based retention floor (fail-safe).
+ *     `'unknown'` lease state always falls back to the time-based retention floor (fail-safe). Since
+ *     SM-DH-GA-01 (B1) a tab may mirror its leases to peers via advisory heartbeats so a peer's GC can
+ *     distinguish a live holder from a frozen one — still bounded, still never authoritative.
  *
  * Everything takes injectable dependencies (`locks`, `channelFactory`, `now`) so it is exercised in
  * Node tests with fakes and in the browser with the real APIs.
@@ -154,6 +156,25 @@ export type CoordinationMessage =
       readonly type: 'access-invalidated';
       readonly epoch: number;
       readonly at: number;
+    }
+  /**
+   * (SM-DH-GA-01 · B1) Advisory lease heartbeat. A tab mirrors its live pin leases onto the shared
+   * channel so a *peer* tab's GC can tell an actively-held revision (recent heartbeat) from one
+   * whose holder has frozen/vanished (heartbeat stopped ⇒ the mirrored lease expires). This is a
+   * HINT only: GC still re-validates against IDB and the mandatory retention floor; it can only ever
+   * *lengthen* protection up to a bounded TTL, never shorten it.
+   */
+  | {
+      readonly type: 'lease-heartbeat';
+      readonly scopeIdentity: string;
+      readonly tabId: string;
+      readonly leases: ReadonlyArray<{
+        readonly datasetKey: string;
+        readonly revision: DatasetRevision;
+        /** The holder's intended absolute expiry for this lease (the sender's clock). */
+        readonly expiresAt: number;
+      }>;
+      readonly at: number;
     };
 
 /** Minimal `BroadcastChannel` shape (matches the platform API). */
@@ -226,6 +247,18 @@ export class RevisionChannel {
     this.post({ type: 'access-invalidated', epoch, at: this.now() });
   }
 
+  /** (SM-DH-GA-01 · B1) Mirror this tab's currently-live pin leases onto the shared channel. */
+  emitLeaseHeartbeat(
+    scopeIdentity: string,
+    leases: ReadonlyArray<{
+      readonly datasetKey: string;
+      readonly revision: DatasetRevision;
+      readonly expiresAt: number;
+    }>,
+  ): void {
+    this.post({ type: 'lease-heartbeat', scopeIdentity, tabId: this.tabId, leases, at: this.now() });
+  }
+
   close(): void {
     this.bc?.close();
   }
@@ -249,17 +282,43 @@ export interface LeaseEntry {
 }
 
 /**
- * Best-effort, in-memory lease registry (per tab). A tab that pins a revision registers a short
- * lease and renews it while the pin is held; {@link isLeaseLive} answers GC's
- * `isLeaseLive(scope, dataset, revision): boolean | 'unknown'` probe.
+ * A peer tab's lease as observed through the advisory heartbeat channel. Tracks BOTH the holder's
+ * intended expiry (the sender's clock) AND when WE last heard from that holder (our own clock), so
+ * a *frozen* holder (heartbeats stop) expires on OUR clock even if its last claim was far out.
+ */
+interface PeerLease {
+  readonly expiresAt: number;
+  /** Our clock at the moment we last received a heartbeat claiming this lease. */
+  readonly observedAt: number;
+}
+
+/**
+ * Best-effort lease registry (per tab). A tab that pins a revision registers a short lease and
+ * (optimistically) renews it while the pin is held; {@link isLeaseLive} answers GC's co-located
+ * `isLeaseLive(scope, dataset, revision)` probe.
  *
- * **Fail-safe by construction:** a lease is only ever *local* knowledge. GC in another tab cannot
- * read this registry, so its probe always resolves `'unknown'` and falls back to the time-based
- * retention floor. This registry exists so a *co-located* GC pass (same tab) can honor a live lease,
- * and so P06 can later mirror leases to a shared channel. It never weakens the retention floor.
+ * **Cross-tab liveness (SM-DH-GA-01 · B1).** A naive per-tab registry leaves cross-tab GC blind:
+ * another tab cannot see this one's leases, so it falls back to the retention floor and a *frozen*
+ * holder could pin a revision until the window elapses, while a *healthy* holder gets no credit at
+ * all. To distinguish the two, the registry can mirror its live leases onto the shared
+ * {@link RevisionChannel} as periodic heartbeats ({@link startHeartbeat}). A peer's GC then sees a
+ * recent heartbeat as `true` (live) and a *lapsed* heartbeat as a definitive `false`.
+ *
+ * **Bounded, never authoritative, never pins forever.** A mirrored lease is honored only while
+ * BOTH the holder's claimed expiry AND a bounded silence (`maxSilenceMs`, our clock) have not
+ * passed — so a frozen/vanished tab can never pin a revision indefinitely: once its heartbeat
+ * stops, the mirrored lease lapses after at most `maxSilenceMs`. Protection can therefore only be
+ * *lengthened up to a bounded TTL*, never shortened below the mandatory retention floor. The
+ * heartbeat is a timer-only, coalesced broadcast (no busy-poll) that is cancelled on
+ * {@link stopHeartbeat}/{@link CrossTabCoordinator.dispose}. Cross-tab knowledge is still only a
+ * hint — GC re-validates against IDB and the retention floor before deleting.
  */
 export class LeaseRegistry {
   private readonly leases = new Map<string, LeaseEntry>();
+  /** Leases heard from OTHER tabs (keyed identically), honored only while unconsumed + fresh. */
+  private readonly peer = new Map<string, PeerLease>();
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private maxSilenceMs = 10_000;
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
@@ -267,7 +326,11 @@ export class LeaseRegistry {
     return `${scope}\u0000${dataset}\u0000${String(revision)}`;
   }
 
-  /** Register (or renew) a lease for `revision`, live for `ttlMs`. Returns a release function. */
+  /**
+   * Register a lease for `revision`, live for `ttlMs` from now. Returns a release function.
+   * A pin that wants to stay protected across a long hold should periodically call
+   * {@link renew} (bounded optimistic renewal) so a GC pass sees it as live.
+   */
   acquire(
     scopeIdentity: string,
     datasetKey: string,
@@ -289,9 +352,33 @@ export class LeaseRegistry {
   }
 
   /**
-   * GC probe. Returns `true` while a live (unexpired) lease exists for the revision, else `false`
-   * (a definitive "no live lease" answer). Expired leases are pruned. This is the *co-located* view;
-   * a cross-tab GC treats absence here as `'unknown'` (see {@link probeOrUnknown}).
+   * (B1) Optimistically renew a lease held by this tab — bump its expiry to `now + ttlMs`. Returns
+   * `true` if a lease existed and was renewed, `false` if it already lapsed/was released (so the
+   * holder knows the pin's protection window reopened and it must re-acquire). Renewal can only
+   * extend up to `ttlMs` beyond *now*; it never resurrects a lease for a revision the caller no
+   * longer owns (absent ⇒ false).
+   */
+  renew(
+    scopeIdentity: string,
+    datasetKey: string,
+    revision: DatasetRevision,
+    ttlMs: number,
+  ): boolean {
+    const k = this.key(scopeIdentity, datasetKey, revision);
+    const e = this.leases.get(k);
+    if (!e) return false;
+    if (this.now() >= e.expiresAt) {
+      this.leases.delete(k);
+      return false;
+    }
+    this.leases.set(k, { ...e, expiresAt: this.now() + Math.max(0, ttlMs) });
+    return true;
+  }
+
+  /**
+   * GC probe (co-located). Returns `true` while a live (unexpired) local lease exists for the
+   * revision, else `false`. Expired leases are pruned. This is the *same-tab* view; for a cross-tab
+   * GC use {@link probe}.
    */
   isLeaseLive(scopeIdentity: string, datasetKey: string, revision: DatasetRevision): boolean {
     const k = this.key(scopeIdentity, datasetKey, revision);
@@ -304,7 +391,95 @@ export class LeaseRegistry {
     return true;
   }
 
-  /** All currently live leases (diagnostics/tests). */
+  /**
+   * (B1) Mirror this tab's currently-live leases onto the shared channel as one heartbeat message.
+   * No-op-safe when the channel is absent. Coalesced to a single message carrying every live lease.
+   */
+  broadcast(channel: RevisionChannel, scopeIdentity: string): void {
+    this.pruneExpired();
+    const leases = [...this.leases.values()].map((e) => ({
+      datasetKey: e.datasetKey,
+      revision: e.revision,
+      expiresAt: e.expiresAt,
+    }));
+    if (leases.length === 0) return;
+    channel.emitLeaseHeartbeat(scopeIdentity, leases);
+  }
+
+  /**
+   * (B1) Start a bounded, coalesced heartbeat: every `intervalMs` this tab broadcasts its live
+   * leases. `maxSilenceMs` is how long a *peer* may go without a heartbeat before its mirrored
+   * leases are treated as lapsed (must be ≥ `intervalMs`; it bounds how long a frozen tab can pin).
+   * Idempotent: a second call replaces the timer. A timer-only cadence (no busy-poll); the caller
+   * MUST {@link stopHeartbeat} (or dispose the {@link CrossTabCoordinator}) to release it.
+   */
+  startHeartbeat(
+    channel: RevisionChannel,
+    scopeIdentity: string,
+    opts: { readonly intervalMs?: number; readonly maxSilenceMs?: number } = {},
+  ): void {
+    this.stopHeartbeat();
+    const intervalMs = Math.max(1, Math.floor(opts.intervalMs ?? 5_000));
+    this.maxSilenceMs = Math.max(intervalMs, Math.floor(opts.maxSilenceMs ?? intervalMs * 2));
+    if (!channel.available) return; // degrade: no shared channel ⇒ nothing to mirror
+    this.heartbeatTimer = setInterval(() => this.broadcast(channel, scopeIdentity), intervalMs);
+    const t = this.heartbeatTimer as unknown as { unref?: () => void };
+    t.unref?.(); // don't keep a Node process alive on account of a heartbeat timer
+  }
+
+  /** (B1) Stop the heartbeat timer (if running). Safe to call repeatedly. */
+  stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  /** (B1) Ingest a peer's heartbeat: replace that peer's claimed leases with the latest snapshot. */
+  observeHeartbeat(msg: {
+    readonly scopeIdentity: string;
+    readonly leases: ReadonlyArray<{ datasetKey: string; revision: DatasetRevision; expiresAt: number }>;
+  }): void {
+    const observedAt = this.now();
+    for (const l of msg.leases) {
+      this.peer.set(this.key(msg.scopeIdentity, l.datasetKey, l.revision), {
+        expiresAt: l.expiresAt,
+        observedAt,
+      });
+    }
+  }
+
+  /**
+   * (B1) Cross-tab GC probe: `true` if a *peer* holds a live (fresh, unexpired) mirrored lease,
+   * `false` if the peer's heartbeat has lapsed, else `'unknown'` (no knowledge ⇒ fall back to the
+   * retention floor). Never returns `false` on mere absence — absence is `'unknown'` (fail-safe:
+   * ADR-014 then waits the mandatory window, so it can never shorten protection).
+   */
+  probe(
+    scopeIdentity: string,
+    datasetKey: string,
+    revision: DatasetRevision,
+  ): boolean | 'unknown' {
+    // A local lease is authoritative for our own tab.
+    if (this.isLeaseLive(scopeIdentity, datasetKey, revision)) return true;
+    const k = this.key(scopeIdentity, datasetKey, revision);
+    const p = this.peer.get(k);
+    if (!p) return 'unknown';
+    const t = this.now();
+    const holderAlive = t < p.expiresAt && t - p.observedAt < this.maxSilenceMs;
+    if (holderAlive) return true;
+    // The holder's claim has lapsed (expired or silent): the mirrored lease no longer protects.
+    this.peer.delete(k);
+    return false;
+  }
+
+  private pruneExpired(): void {
+    for (const [k, e] of this.leases) {
+      if (this.now() >= e.expiresAt) this.leases.delete(k);
+    }
+  }
+
+  /** All currently live local leases (diagnostics/tests). */
   snapshot(): LeaseEntry[] {
     const out: LeaseEntry[] = [];
     for (const [k, e] of this.leases) {
@@ -340,6 +515,7 @@ export class CrossTabCoordinator {
   readonly locks: TabLocks;
   readonly channel: RevisionChannel;
   readonly leases: LeaseRegistry;
+  private heartbeatUnsub: (() => void) | null = null;
 
   constructor(private readonly opts: CrossTabOptions) {
     const now = opts.now ?? (() => Date.now());
@@ -366,7 +542,43 @@ export class CrossTabCoordinator {
     return { locks: this.locks.mode, channel: this.channel.available };
   }
 
+  /**
+   * (SM-DH-GA-01 · B1) Start mirroring this tab's live leases to peers and ingest peers' heartbeats.
+   * A peer's lapsed heartbeat (frozen/closed tab) is treated as a definitive "not live" by
+   * {@link gcLeaseProbe}, but only after a bounded `maxSilenceMs`, so a frozen tab can never pin a
+   * revision forever. The heartbeat is cancelled by {@link dispose}.
+   */
+  enableLeaseHeartbeats(opts: { readonly intervalMs?: number; readonly maxSilenceMs?: number } = {}): void {
+    const unsub = this.channel.subscribe((msg) => {
+      if (msg.type === 'lease-heartbeat' && msg.scopeIdentity === this.scopeIdentity) {
+        this.leases.observeHeartbeat(msg);
+      }
+    });
+    this.heartbeatUnsub = unsub;
+    this.leases.startHeartbeat(this.channel, this.scopeIdentity, opts);
+  }
+
+  /** (SM-DH-GA-01 · B1) Stop mirroring leases and release the heartbeat timer. */
+  disableLeaseHeartbeats(): void {
+    this.leases.stopHeartbeat();
+    if (this.heartbeatUnsub) {
+      this.heartbeatUnsub();
+      this.heartbeatUnsub = null;
+    }
+  }
+
+  /**
+   * (SM-DH-GA-01 · B1) The cross-tab lease probe to hand to GC (`ReclaimOptions.isLeaseLive`): a live
+   * local or peer lease ⇒ `true`; a lapsed peer lease ⇒ `false`; no knowledge ⇒ `'unknown'` (ADR-014
+   * then waits the mandatory retention floor). Never shortens protection below the floor.
+   */
+  gcLeaseProbe(): (scopeIdentity: string, datasetKey: string, revision: DatasetRevision) => boolean | 'unknown' {
+    return (scopeIdentity, datasetKey, revision) =>
+      this.leases.probe(scopeIdentity, datasetKey, revision);
+  }
+
   dispose(): void {
+    this.disableLeaseHeartbeats();
     this.channel.close();
   }
 }

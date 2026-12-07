@@ -6,6 +6,7 @@
  */
 
 import { ConfigError } from './errors';
+import { CURRENT_SCHEMA_VERSION } from './storage/schema';
 
 export type OfflinePolicy = 'strict-online' | 'bounded-offline';
 
@@ -34,7 +35,12 @@ export interface DataHubConfig {
 
 export const DEFAULT_CONFIG: DataHubConfig = {
   databaseName: 'smilodon-data-hub',
-  schemaVersion: 1,
+  // The default schema version MUST equal CURRENT_SCHEMA_VERSION so a fresh install creates every
+  // object store (including the additive `nav` store added in v2). Opening an existing older DB at
+  // this version triggers an additive `upgradeneeded` (nav store created; no existing store/data
+  // altered). A lower default would stamp fresh DBs at an older version and leave a v1 DB without
+  // `nav`, breaking the sparse viewport on later open.
+  schemaVersion: CURRENT_SCHEMA_VERSION,
   accessMode: 'locked',
   maxChunkBytes: 8 * 1024 * 1024, // 8 MiB
   maxInFlightBytes: 16 * 1024 * 1024, // 16 MiB

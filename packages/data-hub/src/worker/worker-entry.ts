@@ -15,6 +15,7 @@
 
 import { IdbStore } from '../storage/idb-store';
 import { SnapshotInstaller } from '../storage/installer';
+import { CURRENT_SCHEMA_VERSION } from '../storage/schema';
 import type { DatasetRef, SnapshotChunk } from '../types';
 import { DataHubError } from '../errors';
 import type { WorkerRequest, WorkerResponse } from '../transport/protocol';
@@ -61,7 +62,7 @@ scope.onmessage = (ev: MessageEvent) => {
 };
 
 async function handle(req: WorkerRequest & { init?: WorkerInit }): Promise<void> {
-  const init = req.init ?? { databaseName: 'smilodon-data-hub', schemaVersion: 1 };
+  const init = req.init ?? { databaseName: 'smilodon-data-hub', schemaVersion: CURRENT_SCHEMA_VERSION };
   const { store: s, installer: inst } = ensureStore(init);
 
   switch (req.type) {

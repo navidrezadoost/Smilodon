@@ -184,3 +184,11 @@ export type {
   ReclaimOutcomeStatus,
   ReclaimStats,
 } from './leader';
+
+// Idle-period GC scheduling (SM-DH-GA-01 · B2) — time trigger for leader-gated reclamation.
+export { IdleGcScheduler, createIdleGcScheduler } from './idle-gc';
+export type {
+  IdleGcTarget,
+  IdleGcRecord,
+  IdleGcSchedulerOptions,
+} from './idle-gc';

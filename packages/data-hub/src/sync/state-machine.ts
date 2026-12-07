@@ -34,8 +34,13 @@ export type SyncState =
 const TRANSITIONS: Readonly<Record<SyncState, readonly SyncState[]>> = {
   idle: ['checking', 'access-blocked', 'disposed'],
   checking: ['downloading', 'idle', 'backoff', 'access-blocked', 'disposed'],
-  downloading: ['applying', 'checking', 'backoff', 'access-blocked', 'disposed'],
-  applying: ['publishing', 'backoff', 'access-blocked', 'disposed'],
+  // `downloading` and `applying` may settle DIRECTLY back to `idle`: an attempt can be cancelled
+  // (AbortSignal) or fail mid-transfer / mid-install BEFORE reaching `publishing`. `idle` from a
+  // mid-flight state is a terminal SETTLE (cancel/fail), never a "committed" publish — that is only
+  // reached via `publishing -> idle`. Without these edges `reset()` (used by `settleCancelled`/`fail`
+  // and the coordinator's success paths) would throw from a legitimately mid-flight attempt.
+  downloading: ['applying', 'checking', 'idle', 'backoff', 'access-blocked', 'disposed'],
+  applying: ['publishing', 'idle', 'backoff', 'access-blocked', 'disposed'],
   publishing: ['idle', 'backoff', 'access-blocked', 'disposed'],
   backoff: ['checking', 'idle', 'access-blocked', 'disposed'],
   'access-blocked': ['idle', 'disposed'],
