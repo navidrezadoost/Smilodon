@@ -91,6 +91,25 @@ describe('P05-W01 SyncStateMachine', () => {
     expect(m.isTerminal).toBe(true);
     expect(SyncStateMachine.canTransition('disposed', 'idle')).toBe(false);
   });
+
+  it('B4: a mid-flight attempt may SETTLE straight back to idle (cancel/fail before publish)', () => {
+    // Regression: `reset()` used by settleCancelled/fail threw "downloading -> idle" because the
+    // allow-list omitted the terminal settle edges from the mid-flight states. `idle` from a
+    // mid-flight state is a settle (cancel/fail), never a commit (that is publishing->idle only).
+    expect(SyncStateMachine.canTransition('downloading', 'idle')).toBe(true);
+    expect(SyncStateMachine.canTransition('applying', 'idle')).toBe(true);
+    const m = new SyncStateMachine();
+    m.transition('checking');
+    m.transition('downloading');
+    expect(() => m.reset('cancelled')).not.toThrow();
+    expect(m.state).toBe('idle');
+    const m2 = new SyncStateMachine();
+    m2.transition('checking');
+    m2.transition('downloading');
+    m2.transition('applying');
+    expect(() => m2.reset('strategy-error')).not.toThrow();
+    expect(m2.state).toBe('idle');
+  });
 });
 
 describe('P05-W01 SyncCoordinator', () => {
@@ -114,6 +133,26 @@ describe('P05-W01 SyncCoordinator', () => {
     expect(coord.state).toBe('idle');
     expect(states).toContain('checking');
     expect(states).toContain('publishing');
+  });
+
+  it('B4: a strategy that stops at downloading (no publishing) still settles as committed', async () => {
+    // Regression: the coordinator's success path called machine.reset('committed') which threw
+    // "downloading -> idle" for a strategy that entered `downloading` but did not pass through
+    // `applying`/`publishing` before returning a commit outcome.
+    const gate = unlockedGate();
+    const strat = scripted([
+      async (ctx) => {
+        ctx.enter('downloading');
+        ctx.checkAccess();
+        return commit(2);
+      },
+    ]);
+    const coord = makeCoord(gate, strat.strategy);
+    const res = await coord.sync(ID);
+    expect(res.kind).toBe('committed');
+    expect(res.kind === 'committed' && res.datasetRevision).toBe(2);
+    expect(coord.state).toBe('idle');
+    expect(coord.freshness(ID).committedRevision).toBe(2);
   });
 
   it('single-flight: concurrent syncs share one attempt', async () => {
