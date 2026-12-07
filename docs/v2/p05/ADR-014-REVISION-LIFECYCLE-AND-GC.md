@@ -1,8 +1,12 @@
 # ADR-014 — Revision Lifecycle and Reclamation (GC)
 
-- **Status:** Accepted — engine implemented and qualified (P05-R1 completion); V2-GATE-014 remains
-  open pending TL ratification. Ancestor-protection invariant (§2.1) added after a merge-02
-  finding; covered by failure-injection + cross-browser real-IndexedDB evidence.
+- **Status:** **Implementation design validated; TL ratification pending.** The engine is implemented
+  and its correctness is qualified by the evidence below. This ADR's *design decisions* are
+  **validated by implementation evidence**, but the ADR is **not** recorded as finally ratified by
+  the TL, and **V2-GATE-014 is not accepted** until the closeout (`P05-R1-GATE-014-CLOSEOUT.md`) is
+  reviewed. Ancestor-protection invariant (§2.1) added after a merge-02 finding; covered by
+  failure-injection + cross-browser real-IndexedDB evidence (Chromium, Firefox, **and WebKit**).
+  **Implementation validation ≠ final ratification.**
 - **Program:** Smilodon 2.0, P05-R1 — Storage/Sync Scalability Remediation
 - **Directive:** `V2-GATE-013` → `SYNCHRONIZATION_ACCEPTED_WITH_MANDATORY_SCALABILITY_REMEDIATION`
 - **Date:** 2026-12-06
@@ -263,12 +267,23 @@ Engine implemented in `packages/data-hub/src/storage/` (`reclaimRetired`, `gcNav
 - **Safety + failure-injection:** `gc-failure-injection.spec.ts` (crash-after-publish, concurrent
   GC+delta, snapshot-during-flatten, revocation, repeated recovery) and `gc-adr014.spec.ts`
   (17 tests) pass.
+- **Revision-identity safety + liveness (V2-GATE-014 A1):** `gc-revision-identity.spec.ts` (8
+  tests) asserts *per-revision* row sets (not aggregate counts) across a 3-deep overlay chain,
+  unrelated-retired reclaim + storage shrink, live-lease block-then-free, flatten→origin, superseded
+  ancestors, interrupted-then-resumed reclaim, frozen-tab (unknown lease) reclaim after the time
+  floor, and expired-pinned-reader `REVISION_UNAVAILABLE`.
 - **Ancestor protection:** `gc-active-preserved` (reclaimed=0, view intact across a 3-deep overlay
   chain) and `gc-resumable`, `recover-staging`, `pinned-reclaimed` all pass on **real native
-  IndexedDB** in Chromium 147 and Firefox 148 (`docs/v2/p06/evidence/cross-browser-gc/`).
+  IndexedDB** in Chromium 147, Firefox 148, **and WebKit 26.4** (`docs/v2/p06/evidence/cross-browser-gc/`,
+  18/18 across the three engines).
 - **Cross-tab:** `cross-tab-lock` (totalReclaimed=1) and `cross-tab-two-pages` (true two-tab race,
   two distinct connections, reclaimed=1) pass — GC never double-deletes or deletes a live revision.
-- **100k scalability:** `docs/v2/p05/P05-R1-100K-PERFORMANCE.md`.
-- **Full suite:** 410 passed | 5 skipped (BENCH-gated), no P02–P05 regressions.
-- **WebKit:** pending host library install (`sudo npx playwright install-deps`); documented
-  environment gap, not a product defect.
+- **100k scalability:** `docs/v2/p05/P05-R1-100K-PERFORMANCE.md` (read-path/delta) and the V2-GATE-014
+  closeout benchmark `evidence/p05-r1-perf/gate014-perf-run.txt` (cold install, 20 successive
+  publications with storage stabilization, compaction, GC, interrupted-GC recovery, sparse query
+  during publication, main-thread blocking, memory, transaction counts).
+- **Full suite:** **418 passed | 10 skipped (428)**, no P02–P05 regressions. All 10 skipped are
+  `BENCH`-gated opt-in benchmarks (4 `merge-amplification`, 1 `perf-100k`, 5 `perf-100k-gate014`); no
+  correctness test is silently disabled.
+- **WebKit:** qualified in a version-matched Playwright container (`mcr.microsoft.com/playwright:v1.59.1-noble`,
+  WebKit 26.4); the host-library gap noted earlier is closed for qualification (`evidence/cross-browser-gc/webkit-container.md`).
