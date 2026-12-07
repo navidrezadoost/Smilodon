@@ -192,7 +192,10 @@ export class SyncCoordinator {
   // arriving while a pass runs sets a single "dirty" flag giving exactly one follow-up pass (bounded
   // coalescing — never an unbounded queue). Aborted on dispose.
   private readonly gcController = new AbortController();
-  private readonly gcState = new Map<string, { running: boolean; dirty: boolean }>();
+  private readonly gcState = new Map<
+    string,
+    { running: boolean; dirty: boolean; latestCommittedRevision: DatasetRevision }
+  >();
   private readonly gcDrainers = new Set<Promise<void>>();
 
   constructor(opts: SyncCoordinatorOptions) {
@@ -326,35 +329,38 @@ export class SyncCoordinator {
     if (!this.postPublishGc) return;
     if (this.disposed || this.gcController.signal.aborted) return;
     const key = syncIdentityKey(identity);
-    const st = this.gcState.get(key) ?? { running: false, dirty: false };
+    const st = this.gcState.get(key) ?? {
+      running: false,
+      dirty: false,
+      latestCommittedRevision: committedRevision,
+    };
     this.gcState.set(key, st);
+    // F04: always record the most recent committed revision so the running/follow-up pass reports a
+    // real revision (never `undefined`) and the follow-up reflects the latest commit.
+    st.latestCommittedRevision = committedRevision;
     if (st.running) {
       st.dirty = true; // coalesce: run exactly one more pass when the current one finishes
       return;
     }
     st.running = true;
-    const drainer = this.drainPostPublishGc(identity, key, committedRevision).finally(() => {
+    const drainer = this.drainPostPublishGc(identity, key).finally(() => {
       st.running = false;
       this.gcDrainers.delete(drainer);
     });
     this.gcDrainers.add(drainer);
   }
 
-  private async drainPostPublishGc(
-    identity: SyncIdentity,
-    key: string,
-    firstCommittedRevision: DatasetRevision,
-  ): Promise<void> {
+  private async drainPostPublishGc(identity: SyncIdentity, key: string): Promise<void> {
     const st = this.gcState.get(key)!;
-    let rev: DatasetRevision | undefined = firstCommittedRevision;
     // Run at least once for the triggering commit, then once more only if a commit arrived while
     // running (dirty). After a pass we reset dirty; another commit during the next pass re-sets it.
+    // Each pass reports the latest committed revision for THIS identity (F04 — no undefined/assert).
     for (;;) {
       st.dirty = false;
       const ctx: PostPublishGcContext = {
         identity,
         ref: { datasetKey: identity.datasetKey, scopeIdentity: identity.scopeIdentity },
-        committedRevision: rev as DatasetRevision,
+        committedRevision: st.latestCommittedRevision,
         at: this.now(),
       };
       if (this.gcController.signal.aborted) {
@@ -372,7 +378,6 @@ export class SyncCoordinator {
         }
       }
       if (!st.dirty) return;
-      rev = undefined; // the follow-up pass reflects the latest commit; revision is informational
     }
   }
 

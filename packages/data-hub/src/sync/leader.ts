@@ -36,6 +36,7 @@
  */
 import type { DatasetRevision, DatasetRef } from '../types';
 import { STORE_META, metaLeaderKey } from '../storage/schema';
+import type { ReclaimAuthorization } from '../storage/installer';
 import type { RevisionChannel, TabLocks } from './cross-tab';
 
 // ---------------------------------------------------------------------------
@@ -376,26 +377,59 @@ export class LeaderCoordinator {
   }
 
   /**
+   * (P06-S3-R2 / F01) Obtain the current authoritative leadership grant as a value suitable for
+   * carrying into the **destructive mutation boundary** of a reclamation pass. Re-validates first
+   * (throwing {@link NotLeaderError}/{@link StaleLeadershipError} exactly like
+   * {@link authorizeLeadership}) so a pass only ever starts under a grant that is current *now*;
+   * the returned object then lets each deletion transaction re-assert that same epoch.
+   *
+   * The `onStale` factory produces a {@link StaleLeadershipError}, so the storage layer can reject a
+   * mid-pass takeover without importing the sync layer. `metaKey` is the persisted-leader fence key
+   * (`metaLeaderKey`) the storage layer reads inside each destructive transaction. `now` uses the
+   * coordinator clock so retention stays consistent with the leader's view of time.
+   */
+  async grantForReclaim(): Promise<ReclaimAuthorization> {
+    const grant = await this.authorizeLeadership();
+    return {
+      leaderEpoch: grant.leaderEpoch,
+      metaKey: metaLeaderKey(this.opts.ref.datasetKey, this.opts.ref.scopeIdentity),
+      onStale: (granted: number, current: number) => new StaleLeadershipError(granted, current),
+      now: this.now,
+    };
+  }
+
+  /**
    * Clean handoff: bump the epoch once more (invalidating **this** tab's grant before anyone else can
    * act on it), announce `leader-changed` with an empty leader id (indicating "no current leader"),
    * drop to follower and forget the grant. Idempotent: relinquishing when not leader is a no-op.
+   *
+   * (P06-S3-R2 / F01) **Obsolete leaders do not bump.** If a newer leader already took over (the
+   * persisted epoch advanced past our grant, or our auth epoch is gone), our step-down must not
+   * bump again — that would invalidate the *successor's* live grant and fence it needlessly. We only
+   * bump when we are still the current leader; otherwise we simply yield without a vacancy
+   * announcement (a live successor holds the epoch, so "no leader" would be wrong).
    */
   async relinquish(): Promise<void> {
     if (this.machine.state === 'disposed') return;
     const wasLeaderish = this.machine.isLeader() || this.machine.state === 'suspended';
-    if (this.machine.canTransition('relinquishing')) {
-      this.machine.transition('relinquishing');
-    } else if (!wasLeaderish) {
+    if (!this.machine.canTransition('relinquishing') && !wasLeaderish) {
       return; // nothing to relinquish from a non-leader state
     }
+    // Determine whether we are still the current leader BEFORE mutating state.
+    let stillCurrent = false;
+    if (wasLeaderish && this.grant) {
+      const { valid } = await this.epoch.validate(this.opts.ref, this.grant.leaderEpoch);
+      stillCurrent = valid && this.opts.authEpoch() === this.grant.authEpoch;
+    }
+    if (this.machine.canTransition('relinquishing')) this.machine.transition('relinquishing');
     try {
-      // Bump so our epoch is definitively stale even if relinquish races with a takeover.
-      await this.epoch.bump(this.opts.ref);
+      // Only bump while still current: bumping when obsolete would fence the successor (F01).
+      if (stillCurrent) await this.epoch.bump(this.opts.ref);
     } finally {
       this.grant = null;
       if (this.machine.canTransition('follower')) this.machine.transition('follower');
-      // Empty leader id ⇒ advisory "leadership is now vacant".
-      this.opts.channel.emitLeaderChanged(this.opts.ref.datasetKey, '');
+      // Empty leader id ⇒ advisory "leadership is now vacant" — only when we actually vacated it.
+      if (stillCurrent) this.opts.channel.emitLeaderChanged(this.opts.ref.datasetKey, '');
     }
   }
 
@@ -479,46 +513,94 @@ export interface LeaderGcResult<R> {
   readonly result?: R;
 }
 
+/** Value passed to a reclamation callback by {@link runLeaderGc}. */
+export interface ReclaimCallContext {
+  /**
+   * (P06-S3-R2 / F01) Authoritative leadership grant to re-assert inside each destructive
+   * transaction (forward to `hub.reclaimRetired(ref, { ...opts, authorize })`). Present for every
+   * pass that actually ran (which is always leader-gated here).
+   */
+  readonly authorize: ReclaimAuthorization;
+  /**
+   * (P06-S3-R2 / F03) Cooperative cancellation signal. The coordinator passes the signal it was
+   * given to the hook; forward it to `hub.reclaimRetired(ref, { ...opts, signal })` so disposal
+   * between batches stops the pass and a partially-reclaimed revision is never reported complete.
+   */
+  readonly signal?: { readonly aborted: boolean };
+}
+
 /** Options for {@link runLeaderGc}. */
 export interface RunLeaderGcOptions<R> {
-  /** Reclamation callback (e.g. `(o) => hub.reclaimRetired(ref, o)`). */
-  readonly reclaim: () => Promise<R>;
   /**
-   * When true, a tab that is already leader re-validates and proceeds; when false (default) the pass
-   * only runs if this call *acquires* leadership. Either way the pass is gated by
-   * {@link LeaderCoordinator.authorizeLeadership}.
+   * Reclamation callback. It receives the authoritative {@link ReclaimAuthorization} (and the
+   * caller's cancellation {@link ReclaimCallContext.signal}) for this pass, so it can forward both to
+   * `hub.reclaimRetired(ref, { ...opts, authorize, signal })`. Callers that don't need them (or
+   * older callbacks) may ignore the argument.
+   */
+  readonly reclaim: (call?: ReclaimCallContext) => Promise<R>;
+  /**
+   * (P06-S3-R2 / F02) How leadership is obtained before the pass:
+   *  - `true`  — **require an existing leadership grant**: a follower returns `not-leader` WITHOUT
+   *              attempting acquisition; a current leader validates and proceeds; an obsolete/stale
+   *              leader is `fenced`. Post-publish hooks use this so a mere follower never seizes
+   *              leadership just to GC.
+   *  - `false` (default) — **acquisition-enabled**: if not already leader, attempt non-blocking
+   *              acquisition (P06-S2 behaviour); if another tab leads the result is still
+   *              `not-leader` without seizing it.
+   * Either mode still fences via {@link LeaderCoordinator.authorizeLeadership}.
    */
   readonly requireExistingLeadership?: boolean;
+  /**
+   * (P06-S3-R2 / F03) Cooperative cancellation signal forwarded to the reclaim callback so the
+   * storage layer can stop between batches when the coordinator is disposed. If already aborted when
+   * the callback runs, the pass starts no destructive mutation and throws a cancellation error. The
+   * coordinator passes its disposal signal here.
+   */
+  readonly signal?: { readonly aborted: boolean };
 }
 
 /**
- * Run one GC pass **only as the authorized leader** (P06-S2 × ADR-014 §6). This is the integration
- * point for the reclamation work: it (1) acquires leadership if the tab is not already leader, (2)
- * fences via {@link LeaderCoordinator.authorizeLeadership} — which re-reads the persisted epoch so a
- * frozen, silently-displaced former leader cannot reclaim anything — and (3) runs `reclaim()`.
+ * Run one GC pass **only as the authorized leader** (P06-S2 × ADR-014 §6; semantics corrected in
+ * P06-S3-R2 / F02). The pass is gated end-to-end by {@link LeaderCoordinator.authorizeLeadership} —
+ * which re-reads the persisted epoch inside a transaction so a frozen, silently-displaced former
+ * leader cannot reclaim anything — and by {@link LeaderCoordinator.grantForReclaim}, which carries
+ * the authorized epoch into the destructive mutation boundary.
  *
- * If another tab holds leadership the pass is skipped (`'not-leader'`). If this tab's grant is fenced
- * (a newer leader bumped the epoch) the pass is skipped (`'fenced'`) — the newer leader owns GC. The
- * ADR-014 in-transaction active-pointer guard remains the ultimate backstop even if a pass races.
+ * Leader acquisition follows {@link RunLeaderGcOptions.requireExistingLeadership}:
+ *  - `requireExistingLeadership: true` and the tab is a **follower** ⇒ `'not-leader'` WITHOUT
+ *    acquisition (the corrected F02 semantics — a follower must not seize leadership).
+ *  - `requireExistingLeadership: true` and the tab is **leader** ⇒ validate; stale ⇒ `'fenced'`.
+ *  - acquisition-enabled (default) ⇒ non-blocking acquire when not already leader; if another tab
+ *    holds it ⇒ `'not-leader'`.
+ *
+ * The ADR-014 in-transaction active-pointer guard remains the ultimate backstop even if a pass races.
  */
 export async function runLeaderGc<R>(
   coordinator: LeaderCoordinator,
   opts: RunLeaderGcOptions<R>,
 ): Promise<LeaderGcResult<R>> {
+  const requireExisting = opts.requireExistingLeadership === true;
   let leader = coordinator.isLeader();
-  if (!leader || !opts.requireExistingLeadership) {
+  if (!leader) {
+    // (F02) In require-existing mode a follower must NOT acquire — return not-leader immediately.
+    if (requireExisting) return { ran: false, outcome: 'not-leader' };
     const grant = await coordinator.tryAcquireLeadership();
     leader = grant !== null;
   }
   if (!leader) return { ran: false, outcome: 'not-leader' };
+  let authorize: ReclaimAuthorization;
   try {
     await coordinator.authorizeLeadership();
+    // (F01) Carry the authorized epoch into the destructive mutation boundary of the pass.
+    authorize = await coordinator.grantForReclaim();
   } catch (err) {
     if (err instanceof StaleLeadershipError) return { ran: false, outcome: 'fenced' };
     if (err instanceof NotLeaderError) return { ran: false, outcome: 'not-leader' };
     throw err;
   }
-  const result = await opts.reclaim();
+  // (F03) Forward the cancellation signal; the storage layer stops before any destructive mutation
+  // if the signal is already aborted, so no partial reclamation is reported complete.
+  const result = await opts.reclaim({ authorize, signal: opts.signal });
   return { ran: true, outcome: 'ran', result };
 }
 
@@ -550,16 +632,23 @@ export interface PostPublishGcOutcome {
  * `onPostPublishGc` without changing the (already-settled) sync result.
  *
  * @param coordinator   The tab's {@link LeaderCoordinator}.
- * @param reclaim       The reclamation callback (e.g. `() => hub.reclaimRetired(ref, opts)`).
+ * @param reclaim       The reclamation callback (e.g. `(call) => hub.reclaimRetired(ref, { ...opts,
+ *                       authorize: call?.authorize, signal: call?.signal })`).
  * @param onOutcome     Optional observer for the per-pass outcome (`ran`/`not-leader`/`fenced`).
  */
 export function createLeaderGatedGcHook<R>(
   coordinator: LeaderCoordinator,
-  reclaim: () => Promise<R>,
+  reclaim: (call?: ReclaimCallContext) => Promise<R>,
   onOutcome?: (outcome: PostPublishGcOutcome) => void,
-): () => Promise<PostPublishGcOutcome> {
-  return async (): Promise<PostPublishGcOutcome> => {
-    const res = await runLeaderGc<R>(coordinator, { reclaim, requireExistingLeadership: true });
+): (ctx?: unknown, signal?: AbortSignal) => Promise<PostPublishGcOutcome> {
+  return async (_ctx?: unknown, signal?: AbortSignal): Promise<PostPublishGcOutcome> => {
+    // (F03) Forward the coordinator's disposal signal into the leader-gated pass so disposal can stop
+    // reclamation between batches — the signal is no longer discarded here.
+    const res = await runLeaderGc<R>(coordinator, {
+      reclaim,
+      requireExistingLeadership: true,
+      signal,
+    });
     const outcome: PostPublishGcOutcome = { reclaimed: res.outcome === 'ran', outcome: res.outcome };
     onOutcome?.(outcome);
     return outcome;

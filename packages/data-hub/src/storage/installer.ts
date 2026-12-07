@@ -215,6 +215,33 @@ export type LeaseProbe = (
   revision: DatasetRevision,
 ) => boolean | 'unknown';
 
+/**
+ * (P06-S3-R2 / F01) Authoritative leadership fencing for the reclamation mutation boundary.
+ *
+ * Carrying a preflight authorization *across* the reclamation path would leave a TOCTOU window: a
+ * former leader could pass preflight authorization, lose leadership (another tab bumps the epoch),
+ * and then still delete rows. To close it, the *authorized leader epoch* is carried into
+ * {@link SnapshotInstaller.reclaimRetired} and re-validated **inside every destructive
+ * leader-gated transaction** (records batches, nav batches, the final manifest deletion) — the same
+ * `STORE_META` transaction that already owns the ADR-014 active-pointer guard.
+ *
+ * When `authorize` is supplied, the pass is *leader-gated*: each destructive transaction asserts the
+ * epoch is still current and throws {@link StaleLeadershipError} (re-exported from the sync layer
+ * to avoid a storage→sync dependency) if it is not. When omitted, reclamation behaves exactly as
+ * before (manual / non-leader GC — no mandatory leadership ownership imposed on unrelated storage
+ * maintenance callers such as `recover`).
+ */
+export interface ReclaimAuthorization {
+  /** The leader epoch this pass is authorized under (must still be current in the persisted meta). */
+  readonly leaderEpoch: number;
+  /** Leader fencing generation key in `meta` (from `metaLeaderKey`). */
+  readonly metaKey: string;
+  /** Rejection raised when the epoch is no longer current at a destructive transaction boundary. */
+  readonly onStale: (grantedEpoch: number, currentEpoch: number) => Error;
+  /** Override the clock for retention when `ReclaimOptions.now` is absent (the leader clock). */
+  readonly now?: () => number;
+}
+
 export interface ReclaimOptions {
   /** Retention window (ms) after retirement before a revision may be reclaimed. Default 30000. */
   readonly retentionMs?: number;
@@ -225,8 +252,20 @@ export interface ReclaimOptions {
    * ⇒ falls back to the time-based retention floor (fail-safe). When omitted, behaves as `'unknown'`.
    */
   readonly isLeaseLive?: LeaseProbe;
-  /** Cooperative cancellation: checked between deletion batches. */
+  /**
+   * Cooperative cancellation (P06-S3-R2 / F03): checked before the manifest stage and after every
+   * atomic batch. An in-flight atomic batch retains its documented completion semantics; already
+   * committed batches stay committed. On abort the pass throws {@link ReclaimCancelledError} so a
+   * partially reclaimed revision keeps its manifest (never prematurely removed) and remains
+   * recoverable by a later resumable pass.
+   */
   readonly signal?: { readonly aborted: boolean };
+  /**
+   * (P06-S3-R2 / F01) Leader authorization carried through the destructive mutation boundary. When
+   * set, each deletion transaction re-validates the leader epoch and throws
+   * {@link StaleLeadershipError} if a newer leader took over. Omit for manual / non-leader GC.
+   */
+  readonly authorize?: ReclaimAuthorization;
   /** Override the clock (tests inject a controllable `now()`). */
   readonly now?: () => number;
 }
@@ -1107,8 +1146,17 @@ export class SnapshotInstaller {
    */
   async reclaimRetired(ref: DatasetRef, opts: ReclaimOptions = {}): Promise<ReclaimResult> {
     const retentionMs = Math.max(0, opts.retentionMs ?? 30_000);
-    const now = opts.now ?? (() => Date.now());
+    const now = opts.now ?? opts.authorize?.now ?? (() => Date.now());
     const batchSize = Math.max(1, Math.floor(opts.batchSize ?? 512));
+    const authorize = opts.authorize;
+
+    // (P06-S3-R2 / F01) Front (preflight) leadership check — fast-fail a leader already known to be
+    // stale, and keep the preflight behaviour of P06-S2. This is NOT the load-bearing fence: the
+    // epoch is re-validated again *inside every destructive transaction* below, which is what closes
+    // the authorize→takeover→resume TOCTOU. When no `authorize` is set this is manual/non-leader GC.
+    if (authorize) {
+      await this.assertLeaderEpoch(ref, authorize);
+    }
 
     const active = await this.store.getActiveManifest(ref);
     const activeRev = active ? active.datasetRevision : null;
@@ -1156,14 +1204,31 @@ export class SnapshotInstaller {
         continue;
       }
 
-      // Guard re-checked inside every batch transaction: abort if this revision became active.
+      // Combined in-transaction guard, re-validated at the START of EVERY destructive batch txn
+      // (records, nav, and the final manifest delete):
+      //  (a) F01: the authorized leader epoch is still current — a takeover mid-pass fences the
+      //      remaining mutations (throws the caller's StaleLeadershipError);
+      //  (b) ADR-014 §2: this revision did not become the active revision (throws RevisionBecameActive).
+      // Both are checked inside the same `STORE_META` transaction that deletes rows, so neither can
+      // be bypassed by a race between the check and the mutation.
       const guard = async (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => {
+        if (authorize) {
+          const leaderRow = await s.get<{ value: unknown }>(STORE_META, authorize.metaKey);
+          const curEpoch = leaderRow ? Number(leaderRow.value) || 0 : 0;
+          if (curEpoch !== authorize.leaderEpoch) {
+            throw authorize.onStale(authorize.leaderEpoch, curEpoch);
+          }
+        }
         const meta = await s.get<MetaRow>(STORE_META, metaActiveKey(ref.datasetKey, ref.scopeIdentity));
         const nowActive = meta ? (meta.value as DatasetRevision) : 0;
         if (nowActive === rev) {
           throw new RevisionBecameActive(rev);
         }
       };
+
+      // Cancellation between the previous complex stage and this one: never begin mutating a fresh
+      // revision if the pass was already aborted (e.g. disposal after authorization).
+      if (opts.signal?.aborted) break;
 
       try {
         deletedRecordRows += await this.store.deleteRevisionRecords(ref, rev, {
@@ -1177,6 +1242,17 @@ export class SnapshotInstaller {
           guard,
         });
       } catch (e) {
+        // Cancellation: an in-flight atomic batch completed; stop the whole pass. The revision's
+        // manifest is intentionally NOT removed (see below) so it stays recoverable by a later
+        // resumable pass. Surface as a cancellation, never as a successful (partial) reclaim.
+        if (isCancellation(e, opts.signal)) {
+          throw new ReclaimCancelledError(ref, rev);
+        }
+        // Leadership was invalidated at a mutation boundary (F01): a stale leader MUST NOT keep
+        // deleting. Propagate (never swallow as a "successful" pass). Already-committed batches stay.
+        if (authorize && isStaleLeadership(e, authorize)) {
+          throw e;
+        }
         if (e instanceof RevisionBecameActive) {
           // A racing publish made this revision active: it is no longer reclaimable. Stop.
           deferred += 1;
@@ -1188,9 +1264,28 @@ export class SnapshotInstaller {
         continue;
       }
 
-      // Only after its rows are gone, remove the manifest — guarded so we never delete an active
-      // manifest that a racing publish just installed.
-      const removed = await this.deleteRetiredManifest(ref, rev);
+      // (F03) Do NOT remove the manifest if cancellation/abort is set between batches — a partial
+      // reclamation must remain visible to the resumable GC (manifest present, some rows gone).
+      if (opts.signal?.aborted) {
+        throw new ReclaimCancelledError(ref, rev);
+      }
+
+      // Only after its rows are gone, remove the manifest — guarded (same F01 epoch check + never
+      // delete an active manifest a racing publish just installed) so we never delete a live one.
+      let removed: boolean;
+      try {
+        removed = await this.deleteRetiredManifest(ref, rev, guard);
+      } catch (e) {
+        if (isCancellation(e, opts.signal)) {
+          throw new ReclaimCancelledError(ref, rev);
+        }
+        if (authorize && isStaleLeadership(e, authorize)) {
+          throw e;
+        }
+        // Manifest deletion raced with a publish/activation: defer this revision, keep going.
+        deferred += 1;
+        continue;
+      }
       if (removed) {
         reclaimedRevisions.push(rev);
       } else {
@@ -1202,13 +1297,36 @@ export class SnapshotInstaller {
   }
 
   /**
-   * Delete a retired manifest, re-checking under the transaction that it is not the active
-   * revision. Returns true if the manifest was deleted, false if the revision is now active (or
-   * already gone → treated as reclaimed elsewhere / no-op).
+   * (F01) Preflight leader-epoch assertion for a leader-gated pass: throws the caller's stale error
+   * if the persisted epoch differs from the authorized epoch. Public so callers/tests can probe it;
+   * the load-bearing check is the in-transaction guard inside {@link reclaimRetired}.
    */
-  private async deleteRetiredManifest(ref: DatasetRef, revision: DatasetRevision): Promise<boolean> {
+  async assertLeaderEpoch(ref: DatasetRef, authorize: ReclaimAuthorization): Promise<void> {
+    const db = await this.store.getDb();
+    const cur = await withTransaction(db, [STORE_META], 'readonly', async (s) => {
+      const row = await s.get<{ value: unknown }>(STORE_META, authorize.metaKey);
+      return row ? Number(row.value) || 0 : 0;
+    });
+    if (cur !== authorize.leaderEpoch) {
+      throw authorize.onStale(authorize.leaderEpoch, cur);
+    }
+  }
+
+  /**
+   * Delete a retired manifest, re-checking under the transaction that (a) the leader epoch is still
+   * current when `guard` is supplied (F01) and (b) it is not the active revision. Returns true if
+   * the manifest was deleted, false if the revision is now active (or already gone → treated as
+   * reclaimed elsewhere / no-op). The whole check+delete runs in ONE `STORE_META`+`STORE_MANIFESTS`
+   * transaction so a takeover or a racing publish cannot slip between the check and the delete.
+   */
+  private async deleteRetiredManifest(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    guard?: (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => Promise<void>,
+  ): Promise<boolean> {
     const db = await this.store.getDb();
     return withTransaction(db, [STORE_META, STORE_MANIFESTS], 'readwrite', async (s) => {
+      if (guard) await guard(s); // F01 epoch re-check + active-pointer re-check, inside this txn
       const meta = await s.get<MetaRow>(STORE_META, metaActiveKey(ref.datasetKey, ref.scopeIdentity));
       const activeRev = meta ? (meta.value as DatasetRevision) : 0;
       if (activeRev === revision) return false;
@@ -1231,6 +1349,49 @@ class RevisionBecameActive extends Error {
     super(`revision ${revision} became active during reclamation`);
     this.name = 'RevisionBecameActive';
   }
+}
+
+/**
+ * (P06-S3-R2 / F03) Raised when a reclamation pass is cancelled (its `signal` aborted) before it
+ * completes a revision. A partially reclaimed revision keeps its manifest (rows already deleted stay
+ * deleted) so a later resumable pass completes it; the pass never reports itself as successful.
+ */
+export class ReclaimCancelledError extends Error {
+  constructor(
+    readonly ref: DatasetRef,
+    readonly revision: DatasetRevision,
+  ) {
+    super(`reclamation cancelled for revision ${revision}`);
+    this.name = 'ReclaimCancelledError';
+  }
+}
+
+/** True when `e`/`signal` indicates cooperative cancellation (F03). */
+function isCancellation(e: unknown, signal?: { readonly aborted: boolean }): boolean {
+  if (e instanceof ReclaimCancelledError) return true;
+  if (signal?.aborted) {
+    // A guard/delete primitives may surface an AbortError or a generic error once aborted.
+    return true;
+  }
+  return (
+    typeof e === 'object' &&
+    e !== null &&
+    ((e as { name?: string }).name === 'AbortError' ||
+      (e as { name?: string }).name === 'SyncCancelledError')
+  );
+}
+
+/**
+ * True when `e` is the stale-leadership rejection produced by the supplied authorization's
+ * `onStale` (matched by constructor so storage stays free of a sync-layer import).
+ */
+function isStaleLeadership(e: unknown, authorize: ReclaimAuthorization): boolean {
+  const probe = authorize.onStale(authorize.leaderEpoch, authorize.leaderEpoch + 1);
+  return (
+    typeof e === 'object' &&
+    e !== null &&
+    (e as { constructor?: unknown }).constructor === (probe as { constructor?: unknown }).constructor
+  );
 }
 
 function isQuotaError(e: unknown): boolean {
