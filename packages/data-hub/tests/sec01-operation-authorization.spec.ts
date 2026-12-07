@@ -27,7 +27,6 @@ import { AccessGate } from '../src/access/access-gate';
 import { ScopedHub } from '../src/access/scoped-hub';
 import { SnapshotInstaller } from '../src/storage/installer';
 import type { SnapshotChunk, DatasetRef } from '../src/types';
-import type { IdbStore } from '../src/storage/idb-store';
 import {
   captureAuthorization,
   type OperationAuthorization,

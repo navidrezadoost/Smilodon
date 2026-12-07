@@ -123,7 +123,6 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
   const source = useMemo<DataHubItemSource>(
     () => createDataHubItemSource({ hub, ref, revision, pageSize, policy, toItem, search: hubSearch, match, engine }),
     // `toItem`/`policy`/`hubSearch` are caller-provided; identity changes intentionally rebuild.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [hub, ref, pageSize, policy, toItem, hubSearch, match, engine],
   );
 
@@ -234,7 +233,6 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
       });
     }
     // Intentionally depends on source+revision only; `search` is stable per source.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, revision, autoLoad]);
 
   useEffect(() => {

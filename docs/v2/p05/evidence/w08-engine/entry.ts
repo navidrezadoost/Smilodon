@@ -53,6 +53,14 @@ async function makeStore(): Promise<IdbStore> {
   return new IdbStore({ databaseName: freshDbName('p05w08e'), schemaVersion: CURRENT_SCHEMA_VERSION });
 }
 
+// A chunk stream that yields one good chunk then throws mid-way (E5 partial-install probe).
+// Declared at module scope (not inside the per-case block) to satisfy `no-inner-declarations`.
+async function* badChunks(): AsyncGenerator<SnapshotChunk> {
+  const good = toChunks(makeRecords(80));
+  yield good[0];
+  throw new Error('simulated stream failure');
+}
+
 async function rowsOf(store: IdbStore, rev: number): Promise<string[]> {
   const keys: string[] = [];
   for await (const r of store.streamOrdered(REF, rev)) keys.push(r.optionKey);
@@ -172,11 +180,6 @@ async function run(): Promise<{ engine: string; checks: Check[] }> {
       const inst = new SnapshotInstaller(store, { schemaVersion: 1 });
       const prior = await inst.install(REF, toChunks(makeRecords(40)));
       const before = await activeRev(store);
-      async function* badChunks() {
-        const good = toChunks(makeRecords(80));
-        yield good[0];
-        throw new Error('simulated stream failure');
-      }
       let rejected = false;
       try {
         await inst.install(REF, badChunks());
