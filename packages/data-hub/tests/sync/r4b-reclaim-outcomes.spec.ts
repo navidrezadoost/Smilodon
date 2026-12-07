@@ -222,7 +222,15 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
     await coord2.whenGcIdle();
 
     const last = outcomes.at(-1)!;
-    expect(last).toEqual({ reclaimed: true, outcome: 'ran', status: 'complete' });
+    expect(last.attempted).toBe(true);
+    expect(last.completed).toBe(true);
+    expect(last.reclaimed).toBe(true);
+    expect(last.outcome).toBe('ran');
+    expect(last.status).toBe('complete');
+    // (R5/A) Actual reclamation work is reported independently of completion.
+    expect(last.stats.reclaimedRevisions).toBe(1);
+    expect(last.stats.deletedRecordRows).toBeGreaterThan(0);
+    expect(last.stats.interruptedRevisions).toBe(0);
     // The retired revision is genuinely gone.
     const manifests = await tab.store.listManifests(REF);
     expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(false);
@@ -243,11 +251,17 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
     expect(r1.kind).toBe('committed');
     await coord.whenGcIdle();
 
-    // The pass RAN (leader) and completed successfully, but reclaimed nothing.
+    // (R5/A) The pass RAN (leader) and completed successfully, but reclaimed NOTHING. A normally
+    // resolved Promise is not proof of reclamation: a completed no-op is `reclaimed:false`.
     const noop = outcomes.at(-1)!;
-    expect(noop.reclaimed).toBe(true);
+    expect(noop.attempted).toBe(true);
+    expect(noop.completed).toBe(true);
+    expect(noop.reclaimed).toBe(false); // NO-OP — nothing was actually reclaimed
     expect(noop.outcome).toBe('ran');
     expect(noop.status).toBe('complete');
+    expect(noop.stats.reclaimedRevisions).toBe(0);
+    expect(noop.stats.deletedRecordRows).toBe(0);
+    expect(noop.stats.deletedNavRows).toBe(0);
 
     // Prove "no reclaimed rows": the active revision is still present (it was never a candidate).
     const manifests = await tab.store.listManifests(REF);
@@ -283,6 +297,9 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     const last = outcomes.at(-1)!;
     expect(last.outcome).toBe('ran'); // it ran as leader
+    expect(last.attempted).toBe(true); // (R5/A) it was entered
+    expect(last.completed).toBe(false); // (R5/A) but did NOT complete
+    expect(last.reclaimed).toBe(false); // (R5/A) and reclaimed nothing
     expect(last.status).toBe('cancelled'); // but the pass did not complete
     expect(last.status).not.toBe('complete');
     await tab.store.close();
@@ -322,6 +339,12 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     const last = outcomes.at(-1)!;
     expect(last.outcome).toBe('ran');
+    expect(last.attempted).toBe(true);
+    expect(last.completed).toBe(false); // (R5/A) cancelled mid-pass ⇒ did NOT complete
+    // (R5/A) Even though some batches committed (deletedRecordRows > 0 in `stats`), `reclaimed` is
+    // false: a cancelled pass never reports successful reclamation.
+    expect(last.reclaimed).toBe(false);
+    expect(last.stats.deletedRecordRows).toBeGreaterThan(0);
     expect(last.status).toBe('cancelled');
     expect(last.status).not.toBe('complete');
 
@@ -357,6 +380,11 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
     inject.restore();
 
     expect(first.outcome).toBe('ran');
+    expect(first.attempted).toBe(true);
+    expect(first.completed).toBe(false); // (R5/A) interrupted ⇒ did NOT complete
+    expect(first.reclaimed).toBe(false); // (R5/A) never reported as successful reclamation
+    expect(first.stats.reclaimedRevisions).toBe(0);
+    expect(first.stats.interruptedRevisions).toBe(1); // (R5/A) the faulted revision is surfaced
     expect(first.status).toBe('interrupted');
     expect(first.status).not.toBe('complete');
 
@@ -428,6 +456,9 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     const last = (await passA, outcomes.at(-1)!);
     expect(last.outcome).toBe('ran');
+    expect(last.attempted).toBe(true);
+    expect(last.completed).toBe(false); // (R5/A) fenced mid-pass ⇒ did NOT complete
+    expect(last.reclaimed).toBe(false); // (R5/A) never reported as successful reclamation
     expect(last.status).toBe('stale-leader');
     expect(last.status).not.toBe('complete');
     park.restore();
@@ -474,7 +505,15 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     // Make the GC hook THROW (not return) — a callback that throws is never a proven completion.
     const throwingHook = async () => {
-      outcomes.push({ reclaimed: true, outcome: 'ran', status: 'interrupted' });
+      // (R5/A) A thrown pass did not complete and reclaimed nothing.
+      outcomes.push({
+        attempted: true,
+        completed: false,
+        reclaimed: false,
+        outcome: 'ran',
+        status: 'interrupted',
+        stats: { reclaimedRevisions: 0, deletedRecordRows: 0, deletedNavRows: 0, deferred: 0, interruptedRevisions: 0 },
+      });
       throw new Error('boom during reclamation');
     };
     const coord = makeCoordinator(tab, installStrategy(tab, () => makeRecords(10)).strategy, {

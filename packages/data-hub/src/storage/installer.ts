@@ -1361,6 +1361,10 @@ export class SnapshotInstaller {
       // This is a guarded transaction: it re-checks (a) the leader epoch and (b) that the revision
       // is not the active one, and only marks a still-retired manifest. If the revision was
       // concurrently made active / reclaimed, it returns false and we defer it.
+      // (P06-S3-R5 / B) Cancellation observed at the ENTRY to the marker transaction: do not open a
+      // fresh destructive/marking transaction for a pass that has already been aborted.
+      if (opts.signal?.aborted) return finish('cancelled', 'before-mutation');
+
       let marked: boolean;
       try {
         marked = await this.markReclaiming(ref, rev, guard, now());
@@ -1371,11 +1375,15 @@ export class SnapshotInstaller {
           deferred += 1;
           continue;
         }
-        deferred += 1;
+        // (P06-S3-R5 / B) A FAILED marker write is a failed mutation, NOT an ordinary policy deferral:
+        // the pass did not complete. The revision keeps its (unmarked) manifest, stays incomplete and
+        // recoverable by a later eligible pass. Record it as interrupted so the pass never reports
+        // `complete`, but continue to the next candidate (the failure is scoped to this revision).
+        interruptedRevisions.push(rev);
         continue;
       }
       if (!marked) {
-        // Already gone / became active — nothing to reclaim here.
+        // Already gone / became active — nothing to reclaim here (ordinary policy deferral).
         deferred += 1;
         continue;
       }
@@ -1416,14 +1424,17 @@ export class SnapshotInstaller {
         }
         // Quota or other errors during reclamation: reclamation only frees space; stop this
         // revision (already-deleted batches remain committed) and continue with the next. It stays
-        // marked (recoverable).
+        // marked (recoverable). (P06-S3-R5 / B) This is a FAILED mutation, not an ordinary policy
+        // deferral — record it as interrupted only (it keeps the pass from reporting `complete`), and
+        // do NOT inflate the policy-`deferred` count.
         interruptedRevisions.push(rev);
-        deferred += 1;
         continue;
       }
 
       // (B3) Cancellation observed between the destructive phases and the final manifest delete: do
       // NOT remove the manifest. A partial reclamation must remain visible to the resumable GC.
+      // (P06-S3-R5 / B) This is also the ENTRY boundary of the final-mutation transaction: a pass
+      // aborted here must not open it.
       if (opts.signal?.aborted) {
         interruptedRevisions.push(rev);
         return finish('cancelled', 'before-manifest-delete');
@@ -1444,13 +1455,22 @@ export class SnapshotInstaller {
           interruptedRevisions.push(rev);
           return finish('stale-leader');
         }
-        // Manifest deletion raced with a publish/activation: defer this revision, keep going.
-        deferred += 1;
+        if (e instanceof RevisionBecameActive) {
+          // Manifest deletion raced with a publish/activation: ordinary deferral (not reclaimable).
+          deferred += 1;
+          continue;
+        }
+        // (P06-S3-R5 / B) A FAILED final manifest deletion is a failed mutation, NOT ordinary policy
+        // deferral. The revision keeps its `reclaiming` marker (rows already deleted stay deleted), so
+        // it is left INCOMPLETE and RECOVERABLE by a later eligible pass — never reported reclaimed and
+        // never counted as `complete`. Record it as interrupted; the failure is scoped to this revision.
+        interruptedRevisions.push(rev);
         continue;
       }
       if (removed) {
         reclaimedRevisions.push(rev);
       } else {
+        // Became active / already gone elsewhere — ordinary policy deferral, not a failure.
         deferred += 1;
       }
     }

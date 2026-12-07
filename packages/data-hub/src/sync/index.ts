@@ -182,4 +182,5 @@ export type {
   RunLeaderGcOptions,
   PostPublishGcOutcome,
   ReclaimOutcomeStatus,
+  ReclaimStats,
 } from './leader';

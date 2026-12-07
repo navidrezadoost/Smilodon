@@ -708,10 +708,21 @@ async function gcOutcomeVisible(seedV: string): Promise<CaseResult> {
     const active = await tab.hub.getActiveManifest(REF);
     const revs = await tab.hub.listRevisions(REF);
 
-    // A genuine NO-OP pass: with every retiree already reclaimed there is no eligible revision, yet
-    // the pass still runs. Using runLeaderGc directly (so we can see the storage result) with the SAME
-    // leader: it must report status 'complete' (a full successful pass) AND reclaimedRevisions EMPTY —
-    // a valid no-op is never claimed as a real reclamation of rows.
+    // (P06-S3-R5 / A) A genuine NO-OP pass delivered THROUGH THE HOOK: publish once more so the only
+    // retiree (r2's predecessor was already reclaimed) is none — actually we run the hook directly on
+    // an already-clean store. The observer must report completed:true, reclaimed:false, since nothing
+    // was reclaimed. This exercises the observer-visible outcome (not the raw storage result).
+    const noopThroughHook = await createLeaderGatedGcHook(leader, (call) =>
+      tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: call?.authorize, signal: call?.signal }),
+    )();
+    const noopOutcomeReclaimed = noopThroughHook.reclaimed;
+    const noopOutcomeCompleted = noopThroughHook.completed;
+
+    // A genuine NO-OP pass via runLeaderGc directly (so we can see the storage result): with every
+    // retiree already reclaimed there is no eligible revision, yet the pass still runs. Using
+    // runLeaderGc directly (so we can see the storage result) with the SAME leader: it must report
+    // status 'complete' (a full successful pass) AND reclaimedRevisions EMPTY — a valid no-op is
+    // never claimed as a real reclamation of rows.
     const noop = await runLeaderGc(leader, {
       requireExistingLeadership: true,
       reclaim: (call) => tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: call?.authorize, signal: call?.signal }),
@@ -726,8 +737,14 @@ async function gcOutcomeVisible(seedV: string): Promise<CaseResult> {
         r2.kind === 'committed' &&
         !!last &&
         last.outcome === 'ran' &&
-        last.reclaimed === true &&
+        last.attempted === true && // (R5/A) the pass was entered
+        last.completed === true && // (R5/A) it completed
+        last.reclaimed === true && // (R5/A) and actually reclaimed
         (last as { status?: string }).status === 'complete' &&
+        last.stats.reclaimedRevisions >= 1 && // (R5/A) real work reported separately
+        // (R5/A) A completed no-op delivered through the hook is completed:true but reclaimed:false.
+        noopOutcomeCompleted === true &&
+        noopOutcomeReclaimed === false &&
         noop.outcome === 'ran' &&
         noop.status === 'complete' &&
         noopReclaimedRevisions === 0 && // genuine no-op: no revision reclaimed
@@ -736,7 +753,17 @@ async function gcOutcomeVisible(seedV: string): Promise<CaseResult> {
         revs.filter((x) => x.state === 'RETIRED').length === 0,
       detail: {
         hasWebLocks: hasWebLocks(),
-        reclaimPass: last ? { outcome: last.outcome, reclaimed: last.reclaimed, status: (last as { status?: string }).status } : null,
+        reclaimPass: last
+          ? {
+              outcome: last.outcome,
+              attempted: last.attempted,
+              completed: last.completed,
+              reclaimed: last.reclaimed,
+              status: (last as { status?: string }).status,
+              stats: last.stats,
+            }
+          : null,
+        noopHook: { completed: noopOutcomeCompleted, reclaimed: noopOutcomeReclaimed },
         noopPass: { outcome: noop.outcome, status: noop.status, reclaimedRevisions: noopReclaimedRevisions, deletedRows: noopDeletedRows },
         activeRevision: active?.datasetRevision,
         retiredAfterGc: revs.filter((x) => x.state === 'RETIRED').length,

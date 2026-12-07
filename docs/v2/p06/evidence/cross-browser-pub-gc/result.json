@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T12:21:08.453Z",
+  "generatedAt": "2026-12-07T12:54:03.955Z",
   "node": "v24.14.1",
   "isolation": "one fresh browser context (fresh origin storage) per (browser, case); real tabs sharing one origin",
   "timeoutMs": 120000,
@@ -12,7 +12,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 68,
+          "wallMs": 103,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -27,7 +27,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 141,
+          "wallMs": 129,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -37,7 +37,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 88,
+          "wallMs": 85,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -56,7 +56,7 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 76,
+          "wallMs": 73,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
@@ -66,7 +66,7 @@
         "follower-released-lock-no-acquire": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 42,
+          "wallMs": 41,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -79,7 +79,7 @@
         "disposal-cancellation": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 48,
+          "wallMs": 49,
           "detail": {
             "hasWebLocks": true,
             "disposed": true,
@@ -95,7 +95,7 @@
         "boundary-authorization": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 55,
+          "wallMs": 54,
           "detail": {
             "hasWebLocks": true,
             "fencedMidPass": true,
@@ -128,8 +128,21 @@
             "hasWebLocks": true,
             "reclaimPass": {
               "outcome": "ran",
+              "attempted": true,
+              "completed": true,
               "reclaimed": true,
-              "status": "complete"
+              "status": "complete",
+              "stats": {
+                "reclaimedRevisions": 1,
+                "deletedRecordRows": 35,
+                "deletedNavRows": 0,
+                "deferred": 0,
+                "interruptedRevisions": 0
+              }
+            },
+            "noopHook": {
+              "completed": true,
+              "reclaimed": false
             },
             "noopPass": {
               "outcome": "ran",
@@ -150,7 +163,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 480,
+          "wallMs": 548,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -165,7 +178,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 271,
+          "wallMs": 323,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -175,7 +188,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 256,
+          "wallMs": 262,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -204,7 +217,7 @@
         "follower-released-lock-no-acquire": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 138,
+          "wallMs": 136,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -217,7 +230,7 @@
         "disposal-cancellation": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 132,
+          "wallMs": 149,
           "detail": {
             "hasWebLocks": true,
             "disposed": true,
@@ -233,7 +246,7 @@
         "boundary-authorization": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 141,
+          "wallMs": 142,
           "detail": {
             "hasWebLocks": true,
             "fencedMidPass": true,
@@ -249,7 +262,7 @@
         "pinned-read-race": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 152,
+          "wallMs": 160,
           "detail": {
             "hasWebLocks": true,
             "manifestGone": true,
@@ -261,13 +274,26 @@
         "gc-outcome-visible": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 187,
+          "wallMs": 160,
           "detail": {
             "hasWebLocks": true,
             "reclaimPass": {
               "outcome": "ran",
+              "attempted": true,
+              "completed": true,
               "reclaimed": true,
-              "status": "complete"
+              "status": "complete",
+              "stats": {
+                "reclaimedRevisions": 1,
+                "deletedRecordRows": 35,
+                "deletedNavRows": 0,
+                "deferred": 0,
+                "interruptedRevisions": 0
+              }
+            },
+            "noopHook": {
+              "completed": true,
+              "reclaimed": false
             },
             "noopPass": {
               "outcome": "ran",
@@ -288,7 +314,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 134,
+          "wallMs": 340,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -303,7 +329,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 238,
+          "wallMs": 256,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -313,7 +339,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 247,
+          "wallMs": 248,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -332,7 +358,7 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 138,
+          "wallMs": 151,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
@@ -342,7 +368,7 @@
         "follower-released-lock-no-acquire": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 125,
+          "wallMs": 124,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -355,7 +381,7 @@
         "disposal-cancellation": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 134,
+          "wallMs": 131,
           "detail": {
             "hasWebLocks": true,
             "disposed": true,
@@ -371,7 +397,7 @@
         "boundary-authorization": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 131,
+          "wallMs": 137,
           "detail": {
             "hasWebLocks": true,
             "fencedMidPass": true,
@@ -387,7 +413,7 @@
         "pinned-read-race": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 128,
+          "wallMs": 126,
           "detail": {
             "hasWebLocks": true,
             "manifestGone": true,
@@ -399,13 +425,26 @@
         "gc-outcome-visible": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 137,
+          "wallMs": 131,
           "detail": {
             "hasWebLocks": true,
             "reclaimPass": {
               "outcome": "ran",
+              "attempted": true,
+              "completed": true,
               "reclaimed": true,
-              "status": "complete"
+              "status": "complete",
+              "stats": {
+                "reclaimedRevisions": 1,
+                "deletedRecordRows": 35,
+                "deletedNavRows": 0,
+                "deferred": 0,
+                "interruptedRevisions": 0
+              }
+            },
+            "noopHook": {
+              "completed": true,
+              "reclaimed": false
             },
             "noopPass": {
               "outcome": "ran",

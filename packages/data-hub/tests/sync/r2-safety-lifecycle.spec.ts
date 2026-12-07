@@ -332,7 +332,13 @@ describe('P06-S3-R2 / F02 — a follower never seizes leadership just to GC', ()
     await tabs.a.installer.install(REF, [{ index: 0, records: makeRecords(10) }]);
 
     await followerHook({}, new AbortController().signal);
-    expect(outcomes.at(-1)).toEqual({ reclaimed: false, outcome: 'not-leader', status: 'not-leader' });
+    const followerOutcome = outcomes.at(-1)!;
+    expect(followerOutcome.attempted).toBe(false); // (R5/A) a follower never enters the pass
+    expect(followerOutcome.completed).toBe(false);
+    expect(followerOutcome.reclaimed).toBe(false);
+    expect(followerOutcome.outcome).toBe('not-leader');
+    expect(followerOutcome.status).toBe('not-leader');
+    expect(followerOutcome.stats.reclaimedRevisions).toBe(0);
     expect(await b.currentEpoch()).toBe(epochA);
     expect(await tabs.b.store.getManifest(REF, r1.datasetRevision)).not.toBeNull();
 

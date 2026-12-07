@@ -478,7 +478,12 @@ describe('ADR-014 — quota-tolerant & no-op when empty', () => {
     });
   });
 
-  it('a quota error during reclamation is tolerated (defers, does not throw; active survives)', async () => {
+  // P06-S3-R5 Settlement B: a recoverable storage failure (quota) during the destructive reclamation
+  // is NOT a policy deferral — it is an interrupted operation. The public result must report it as
+  // `interrupted` (recoverable), not `deferred`/`complete`, must still not throw, must preserve the
+  // active revision, and the manifest must be left recoverable (state `reclaiming`) so a later pass
+  // can finish. `deferred` counts ONLY policy deferrals (retention/lease), so it stays 0 here.
+  it('a quota error during reclamation is reported interrupted (not deferred), does not throw; active survives and revision is recoverable', async () => {
     const store = new IdbStore({
       databaseName: `gc-quota-${Date.now()}`,
       schemaVersion: 2,
@@ -486,12 +491,13 @@ describe('ADR-014 — quota-tolerant & no-op when empty', () => {
     });
     const installer = new SnapshotInstaller(store, { schemaVersion: 2 });
     const clock = anchoredClock();
-    await installFull(installer, REF, makeRecords(10));
-    await installFull(installer, REF, makeRecords(10));
+    const r1 = await installFull(installer, REF, makeRecords(10));
+    const r2 = await installFull(installer, REF, makeRecords(10));
     clock.advance(31_000);
 
     // Force the FIRST readwrite transaction over `records` to throw a quota error, mimicking quota
-    // exhaustion during reclamation. Reclamation must tolerate it (defer), never throw.
+    // exhaustion during reclamation. Reclamation must tolerate it (never throw) but must classify
+    // the outcome as an interrupted/recoverable failure, not a policy deferral.
     const db = await store.getDb();
     const origTxn = db.transaction.bind(db);
     let armed = true;
@@ -506,8 +512,27 @@ describe('ADR-014 — quota-tolerant & no-op when empty', () => {
     };
 
     const res = await installer.reclaimRetired(REF, { retentionMs: 30_000, now: clock.now });
-    expect(res.deferred).toBeGreaterThanOrEqual(1);
+    // Interrupted, recoverable — NOT reported as a successful/deferred outcome.
+    expect(res.status).toBe('interrupted');
+    expect(res.interruptedRevisions).toContain(r1.datasetRevision);
+    // `deferred` counts ONLY policy deferrals — a hard failure is not one.
+    expect(res.deferred).toBe(0);
+    // The failed-reclaim marker is persisted so the revision remains recoverable.
+    const pending = await store.getManifest(REF, r1.datasetRevision);
+    expect(pending).not.toBeNull();
+    expect(pending?.reclaiming).toBe(true);
+    // The active revision is untouched.
     const active = await store.getActiveManifest(REF);
-    expect(active).not.toBeNull();
+    expect(active?.datasetRevision).toBe(r2.datasetRevision);
+    expect(await countRows(store, 'records')).toBe(20); // nothing deleted yet
+
+    // A subsequent pass with storage healthy again finishes the reclamation → self-healing.
+    const recovered = await installer.reclaimRetired(REF, { retentionMs: 30_000, now: clock.now });
+    expect(recovered.reclaimedRevisions).toEqual([r1.datasetRevision]);
+    expect(recovered.status).toBe('complete');
+    expect(await store.getManifest(REF, r1.datasetRevision)).toBeNull();
+    expect(await countRows(store, 'records')).toBe(10); // only the active revision's rows
+    const activeAfter = await store.getActiveManifest(REF);
+    expect(activeAfter?.datasetRevision).toBe(r2.datasetRevision);
   });
 });

@@ -337,6 +337,16 @@ export class LeaderCoordinator {
     return this.machine.state;
   }
 
+  /**
+   * (P06-S3-R5 / C) Re-read the lifecycle state after an `await`. TS narrows a `this.machine.state`
+   * getter to a non-`disposed` type across an await (it cannot know a concurrent `dispose()` changed
+   * it), so subsequent `=== 'disposed'` checks would be flagged unreachable. Reading it through this
+   * method yields the full {@link LeaderState} union and reflects the post-await reality.
+   */
+  private stateNow(): LeaderState {
+    return this.machine.state;
+  }
+
   get currentGrant(): LeaderGrant | null {
     return this.grant;
   }
@@ -360,8 +370,12 @@ export class LeaderCoordinator {
   async tryAcquireLeadership(): Promise<LeaderGrant | null> {
     if (this.machine.state === 'disposed') return null;
     if (this.machine.isLeader()) {
+      // (P06-S3-R5 / C) Capture the current grant before the async re-validation; if the grant is
+      // replaced/cleared (relinquish/dispose) while we await, do not return a superseded grant.
+      const grantAtStart = this.grant;
       const ok = await this.validate();
-      return ok ? this.grant : null;
+      if (!ok || this.grant !== grantAtStart) return null;
+      return this.grant;
     }
     if (this.machine.canTransition('candidate')) this.machine.transition('candidate');
 
@@ -375,6 +389,17 @@ export class LeaderCoordinator {
       };
       return grant;
     });
+
+    // (P06-S3-R5 / C) Lifecycle ownership after the (asynchronous) lock+bump: if this tab was
+    // DISPOSED while acquiring, never install a grant, perform an illegal state transition, or
+    // announce leadership. The bumped epoch is harmless (a later acquire bumps again); we simply
+    // stop and report that we are not the leader. We do NOT roll back the committed bump.
+    if (this.stateNow() === 'disposed') return null;
+    // If a concurrent lifecycle moved us out of `candidate` (e.g. a relinquish/resume raced), do not
+    // clobber whatever it established — only a still-`candidate` tab may become leader.
+    if (this.machine.state !== 'candidate') {
+      return probe.leader && probe.result ? this.grant : null;
+    }
 
     if (!probe.leader || !probe.result) {
       // Another tab is leader. Drop back to follower.
@@ -498,9 +523,10 @@ export class LeaderCoordinator {
       const res = await this.epoch.compareAndBump(this.opts.ref, expectedEpoch);
       advanced = res.advanced;
     }
-    // Lifecycle ownership check before applying the (possibly later-resolved) result: if we were
-    // disposed while the transaction ran, do not resurrect state; a concurrent re-acquisition that
-    // replaced `this.grant` must not be clobbered either.
+    // (P06-S3-R5 / C) Lifecycle ownership check before applying the (possibly later-resolved)
+    // result: if we were DISPOSED while the compare-and-bump ran, do not resurrect state or announce
+    // vacancy; a concurrent re-acquisition that replaced `this.grant` must not be clobbered either.
+    if (this.stateNow() === 'disposed') return;
     const stillOurs = this.grant === ownedGrant;
     if (stillOurs) this.grant = null;
     if (this.machine.canTransition('follower')) this.machine.transition('follower');
@@ -545,12 +571,14 @@ export class LeaderCoordinator {
     const grantAtStart = this.grant;
     const { valid } = await this.epoch.validate(this.opts.ref, grantAtStart.leaderEpoch);
     const authOk = this.opts.authEpoch() === grantAtStart.authEpoch;
-    // Lifecycle ownership: only apply the async result if the grant we validated is still installed
-    // and we have not been replaced in the meantime. (`state` is `'suspended'` here — the disposed
-    // and non-suspended cases already returned above — so a replaced/cleared grant drops us to
-    // follower rather than resurrecting an obsolete grant.)
+    // (P06-S3-R5 / C) Lifecycle ownership after the (asynchronous) validation: if this tab was
+    // DISPOSED while we awaited, do NOT perform an illegal transition out of `disposed`, resurrect a
+    // grant, or announce leadership — just report that we are not leader.
+    if (this.stateNow() === 'disposed') return false;
+    // A concurrent relinquish/re-acquire that cleared or REPLACED the grant must not be clobbered:
+    // drop to follower rather than resurrecting an obsolete grant.
     if (this.grant !== grantAtStart) {
-      this.machine.transition('follower');
+      if (this.machine.canTransition('follower')) this.machine.transition('follower');
       return false;
     }
     if (valid && authOk) {
@@ -559,7 +587,7 @@ export class LeaderCoordinator {
     }
     // Fenced while frozen: a newer leader bumped the epoch (or the app was re-locked).
     this.grant = null;
-    this.machine.transition('follower');
+    if (this.machine.canTransition('follower')) this.machine.transition('follower');
     return false;
   }
 
@@ -633,6 +661,64 @@ function readReclaimStatus(result: unknown): ReclaimOutcomeStatus {
     }
   }
   return 'unknown';
+}
+
+/**
+ * (P06-S3-R5 / A) Typed, observer-visible reclamation statistics, extracted structurally from a
+ * reclaim callback's result so the lifecycle layer reports *actual* reclamation work separately from
+ * pass completion. All counts default to `0` when absent (e.g. a non-closed generic result, or a pass
+ * that did not run), so a pass that performed no deletion is never conflated with one that did.
+ */
+export interface ReclaimStats {
+  /** Revisions whose manifest was actually removed (a completed reclamation of that revision). */
+  readonly reclaimedRevisions: number;
+  /** Record rows actually deleted (committed batches; may be non-zero even on an incomplete pass). */
+  readonly deletedRecordRows: number;
+  /** Navigation rows actually deleted. */
+  readonly deletedNavRows: number;
+  /** Revisions kept for policy reasons (retention window / live or unknown lease / not eligible). */
+  readonly deferred: number;
+  /** Revisions left mid-reclamation (recoverable; the manifest stays `reclaiming`). */
+  readonly interruptedRevisions: number;
+}
+
+function asCount(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+function asLen(v: unknown): number {
+  return Array.isArray(v) ? v.length : 0;
+}
+
+/**
+ * (P06-S3-R5 / A) Structurally extract {@link ReclaimStats} from a reclaim result. Kept structural so
+ * `leader.ts` does not import the storage layer. A generic/opaque result (e.g. a test stub) yields all
+ * zeros — i.e. no proven reclamation — rather than assuming deletions that never happened.
+ */
+function readReclaimStats(result: unknown): ReclaimStats {
+  if (result && typeof result === 'object') {
+    const r = result as Record<string, unknown>;
+    return {
+      reclaimedRevisions: asLen(r.reclaimedRevisions),
+      deletedRecordRows: asCount(r.deletedRecordRows),
+      deletedNavRows: asCount(r.deletedNavRows),
+      deferred: asCount(r.deferred),
+      interruptedRevisions: asLen(r.interruptedRevisions),
+    };
+  }
+  return {
+    reclaimedRevisions: 0,
+    deletedRecordRows: 0,
+    deletedNavRows: 0,
+    deferred: 0,
+    interruptedRevisions: 0,
+  };
+}
+
+function statsPerformed(stats: ReclaimStats): boolean {
+  return (
+    stats.reclaimedRevisions > 0 || stats.deletedRecordRows > 0 || stats.deletedNavRows > 0
+  );
 }
 
 /** The result shape of one reclamation pass (mirrors `ReclaimResult`, kept structural). */
@@ -762,20 +848,45 @@ export type { DatasetRevision };
 // Post-publish lifecycle integration (P06-S3)
 // ---------------------------------------------------------------------------
 
-/** Outcome of one leader-gated post-publish GC pass (maps from {@link LeaderGcResult}). */
+/**
+ * Outcome of one leader-gated post-publish GC pass (maps from {@link LeaderGcResult}).
+ *
+ * (P06-S3-R5 / A) Separates the *lifecycle of the pass* from *actual reclamation work*:
+ *  - {@link attempted}  — the leader-gated pass was entered (we were the authorized leader).
+ *  - {@link completed}  — the pass ran to a `complete` status (a full, successful pass).
+ *  - {@link reclaimed}  — a PASS COMPLETED **and** actually removed eligible revisions/rows.
+ *  - {@link status}     — the truthful lifecycle status (complete / cancelled / interrupted /
+ *                          stale-leader / not-leader / unknown).
+ *  - {@link stats}      — typed counts of the real work (revisions/rows deleted, deferred, interrupted).
+ *
+ * A completed no-op reports `completed: true, reclaimed: false` (it reclaimed nothing). A cancelled,
+ * interrupted or stale-leader pass reports `completed: false` and (even if some committed batches
+ * deleted rows) `reclaimed: false` — successful reclamation is never inferred from a normally resolved
+ * Promise. A non-leader/fenced pass reports `attempted: false, reclaimed: false`.
+ */
 export interface PostPublishGcOutcome {
-  /** Whether this tab actually ran reclamation (it was — or became — the authorized leader). */
+  /** (P06-S3-R5 / A) The leader-gated pass was entered (we were the authorized leader). */
+  readonly attempted: boolean;
+  /** (P06-S3-R5 / A) The pass ran to a full, successful (`complete`) status. */
+  readonly completed: boolean;
+  /**
+   * (P06-S3-R5 / A) A completed pass that ACTUALLY reclaimed eligible revisions/rows. `false` for a
+   * completed no-op, and for any cancelled/interrupted/stale-leader/not-leader pass — regardless of
+   * partial deletions that may have committed.
+   */
   readonly reclaimed: boolean;
-  /** `'ran' | 'not-leader' | 'fenced'` — why it did or did not run. */
+  /** `'ran' | 'not-leader' | 'fenced'` — why the pass did or did not run. */
   readonly outcome: 'ran' | 'not-leader' | 'fenced';
   /**
-   * (P06-S3-R4 / R4-B) Truthful observer-visible status of the pass. When `outcome === 'ran'` this is
-   * `'complete'` (a full successful pass — possibly a valid no-op with zero reclaimed revisions) or a
-   * non-success (`'cancelled'`/`'interrupted'`/`'stale-leader'`/`'unknown'`). A completed pass that
-   * reclaimed nothing is `'complete'` with zero reclaimed rows — NOT indistinguishable from a real
-   * reclamation. When `outcome !== 'ran'` it is `'not-leader'`/`'stale-leader'`.
+   * Truthful observer-visible status of the pass (`complete`/`cancelled`/`interrupted`/
+   * `stale-leader`/`not-leader`/`unknown`). Derived from the storage result; NEVER blindly `complete`.
    */
   readonly status: ReclaimOutcomeStatus;
+  /**
+   * (P06-S3-R5 / A) Typed reclamation statistics. All zeros when the pass did not run or returned an
+   * opaque (non-closed) generic result — actual work is reported independently of completion.
+   */
+  readonly stats: ReclaimStats;
 }
 
 /**
@@ -808,18 +919,26 @@ export function createLeaderGatedGcHook<R>(
       requireExistingLeadership: true,
       signal,
     });
-    // (R4-B) `reclaimed` reflects that the pass ran, but the TRUTHFUL `status` is derived from the
-    // storage result — a run that was cancelled/interrupted/stale is not silently reported complete.
+    // (R5/A) Derive the truthful status AND the actual reclamation work from the storage result. A
+    // normally-resolved Promise is NOT proof of reclamation: `reclaimed` requires a `complete` status
+    // AND real deletions; a completed no-op is `reclaimed:false`.
     const status: ReclaimOutcomeStatus =
       res.outcome === 'ran'
         ? res.status ?? readReclaimStatus(res.result)
         : res.outcome === 'fenced'
           ? 'stale-leader'
           : 'not-leader';
+    const attempted = res.outcome === 'ran';
+    const completed = status === 'complete';
+    const stats = readReclaimStats(res.result);
+    const reclaimed = completed && statsPerformed(stats);
     const outcome: PostPublishGcOutcome = {
-      reclaimed: res.outcome === 'ran',
+      attempted,
+      completed,
+      reclaimed,
       outcome: res.outcome,
       status,
+      stats,
     };
     onOutcome?.(outcome);
     return outcome;
