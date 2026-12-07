@@ -1,5 +1,13 @@
 # Data Hub Release Candidate — @smilodon/data-hub 1.0.0 (GA)
 
+> **⚠️ SUPERSEDED — historical release-candidate record (head `3e798c7`).**
+> The authoritative GA delivery settlement report is now
+> [`docs/releases/DATA-HUB-GA-RELEASE.md`](./DATA-HUB-GA-RELEASE.md), which reflects the
+> finalization branch (`release/data-hub-1.0.0-final`), the D1/C1/E1/E2/F/G1/G2 workstreams,
+> current verification (608 passed / 14 skipped unit; react 22; vanilla 28), the G1 governance
+> proposal for the 96 differences, and the G2 CI classification. PR #181 is **now merged**
+> (`main` = `6f7f9e3`). This file is retained for provenance only; do not use its counts.
+
 Status: **Release candidate prepared and CI-verified; PR open, NOT merged, NOT published**
 
 PR: [#181](https://github.com/navidrezadoost/Smilodon/pull/181) — base `main`, **do not merge / do not publish** until WP H is authorized.

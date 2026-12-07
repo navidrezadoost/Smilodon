@@ -1,0 +1,453 @@
+# @smilodon/data-hub@1.0.0
+{
+  "id": "@smilodon/data-hub@1.0.0",
+  "name": "@smilodon/data-hub",
+  "version": "1.0.0",
+  "size": 664110,
+  "unpackedSize": 2606191,
+  "shasum": "03914b1ad6834c1bf7edfef315599ccb549ff442",
+  "integrity": "sha512-2cw9L+fB4XeVbw6eBEy9d37QbvQY2WfgVteHe6SxS2bN0/k2BtICGpEFsZklY7aB17eVT+1YghV5GRqo4tZWJg==",
+  "filename": "smilodon-data-hub-1.0.0.tgz",
+  "files": [
+    {
+      "path": "README.md",
+      "size": 26842,
+      "mode": 420
+    },
+    {
+      "path": "SUPPORT.md",
+      "size": 9152,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.cjs",
+      "size": 263070,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.cjs.map",
+      "size": 706980,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.mjs",
+      "size": 257768,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.mjs.map",
+      "size": 699047,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/access/access-gate.d.ts",
+      "size": 2839,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/access/operation-authorization.d.ts",
+      "size": 4257,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/access/scoped-hub.d.ts",
+      "size": 6316,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/bootstrap.d.ts",
+      "size": 7179,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/config.d.ts",
+      "size": 1668,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/environment.d.ts",
+      "size": 903,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/errors.d.ts",
+      "size": 7134,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/index.d.ts",
+      "size": 3003,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/normalize.d.ts",
+      "size": 2431,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/search/index.d.ts",
+      "size": 1166,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/search/indexeddb-range.d.ts",
+      "size": 1307,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/search/registry.d.ts",
+      "size": 4697,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/search/runtime.d.ts",
+      "size": 1672,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/search/spi.d.ts",
+      "size": 6409,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/search/worker-scan.d.ts",
+      "size": 4017,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/data-hub-navigation-index.d.ts",
+      "size": 3217,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/data-hub-sparse-provider.d.ts",
+      "size": 5808,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/index.d.ts",
+      "size": 2433,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/nav-build.d.ts",
+      "size": 4692,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/nav-projection.d.ts",
+      "size": 5220,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/nav-store.d.ts",
+      "size": 5048,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/offthread-build.d.ts",
+      "size": 6639,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sparse/spi.d.ts",
+      "size": 4114,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/storage/idb-store.d.ts",
+      "size": 19521,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/storage/installer.d.ts",
+      "size": 24667,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/storage/integrity.d.ts",
+      "size": 2177,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/storage/schema.d.ts",
+      "size": 6657,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/backend.d.ts",
+      "size": 8695,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/coordinator.d.ts",
+      "size": 9852,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/cross-tab.d.ts",
+      "size": 15669,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/freshness.d.ts",
+      "size": 5612,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/host-transport-backend.d.ts",
+      "size": 2818,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/idle-gc.d.ts",
+      "size": 9152,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/index.d.ts",
+      "size": 3586,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/leader.d.ts",
+      "size": 28280,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/mock-backend.d.ts",
+      "size": 4906,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/policies/index.d.ts",
+      "size": 7138,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/protocol.d.ts",
+      "size": 6115,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/revision-consistency.d.ts",
+      "size": 5569,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/sse-notifications.d.ts",
+      "size": 4752,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/state-machine.d.ts",
+      "size": 2860,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/testing.d.ts",
+      "size": 607,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/triggers.d.ts",
+      "size": 7407,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/sync/types.d.ts",
+      "size": 5270,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/transport/bounded-queue.d.ts",
+      "size": 1186,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/transport/protocol.d.ts",
+      "size": 1102,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/transport/stream-downloader.d.ts",
+      "size": 2001,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/transport/transport.d.ts",
+      "size": 2150,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/transport/worker-bridge.d.ts",
+      "size": 2117,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/types.d.ts",
+      "size": 4953,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/worker/worker-entry.d.ts",
+      "size": 783,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/worker/worker-url.d.ts",
+      "size": 1147,
+      "mode": 420
+    },
+    {
+      "path": "dist/worker.mjs",
+      "size": 94315,
+      "mode": 420
+    },
+    {
+      "path": "dist/worker.mjs.map",
+      "size": 258328,
+      "mode": 420
+    },
+    {
+      "path": "package.json",
+      "size": 1771,
+      "mode": 420
+    }
+  ],
+  "entryCount": 61,
+  "bundled": []
+}
+
+# @smilodon/data-hub-vanilla@1.0.0
+{
+  "id": "@smilodon/data-hub-vanilla@1.0.0",
+  "name": "@smilodon/data-hub-vanilla",
+  "version": "1.0.0",
+  "size": 13595,
+  "unpackedSize": 62838,
+  "shasum": "b6ee29bd8e1c37d800c3852735f019869685d2b7",
+  "integrity": "sha512-UdHQuom2tPY3rjADa7an0AINsg1hql8B6MPY/T3BkByd/GE2J2uiN85mX0unTwJB32XWH2stsMyVeRn5gZhjuA==",
+  "filename": "smilodon-data-hub-vanilla-1.0.0.tgz",
+  "files": [
+    {
+      "path": "LICENSE",
+      "size": 1072,
+      "mode": 420
+    },
+    {
+      "path": "README.md",
+      "size": 5098,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.cjs",
+      "size": 5599,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.cjs.map",
+      "size": 18795,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.mjs",
+      "size": 4902,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.mjs.map",
+      "size": 18046,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/attach.d.ts",
+      "size": 3389,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/index.d.ts",
+      "size": 631,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/item-source.d.ts",
+      "size": 3544,
+      "mode": 420
+    },
+    {
+      "path": "package.json",
+      "size": 1762,
+      "mode": 420
+    }
+  ],
+  "entryCount": 10,
+  "bundled": []
+}
+
+# @smilodon/data-hub-react@1.0.0
+{
+  "id": "@smilodon/data-hub-react@1.0.0",
+  "name": "@smilodon/data-hub-react",
+  "version": "1.0.0",
+  "size": 15452,
+  "unpackedSize": 77508,
+  "shasum": "fca1336d04cb8033a8cf7914104bb5fbe65e539d",
+  "integrity": "sha512-P4zXdkJw4IOlO5rBXe9fDb4pU34YJVTjA5dpEa1BaG2n8Es7iSbdO/mggVpF3tayySJcYD57z3uZpiyXnj5LDQ==",
+  "filename": "smilodon-data-hub-react-1.0.0.tgz",
+  "files": [
+    {
+      "path": "LICENSE",
+      "size": 1072,
+      "mode": 420
+    },
+    {
+      "path": "README.md",
+      "size": 3100,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.cjs",
+      "size": 8165,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.cjs.map",
+      "size": 24310,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.mjs",
+      "size": 6871,
+      "mode": 420
+    },
+    {
+      "path": "dist/index.mjs.map",
+      "size": 23044,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/index.d.ts",
+      "size": 729,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/select-context.d.ts",
+      "size": 3847,
+      "mode": 420
+    },
+    {
+      "path": "dist/types/use-data-hub-select.d.ts",
+      "size": 4477,
+      "mode": 420
+    },
+    {
+      "path": "package.json",
+      "size": 1893,
+      "mode": 420
+    }
+  ],
+  "entryCount": 10,
+  "bundled": []
+}
+

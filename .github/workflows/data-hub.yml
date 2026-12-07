@@ -15,6 +15,12 @@ on:
       - 'packages/data-hub-vanilla/**'
       - 'packages/data-hub-react/**'
       - '.github/workflows/data-hub.yml'
+  # The integrated cross-engine qualification is heavier than the PR job, so it runs only when
+  # explicitly dispatched or on a nightly schedule. Both must be declared here for the
+  # `qualification-100k` job's `if:` condition to ever be satisfiable.
+  workflow_dispatch: {}
+  schedule:
+    - cron: '0 6 * * *' # nightly at 06:00 UTC
 
 jobs:
   data-hub:
@@ -50,9 +56,10 @@ jobs:
         run: node packages/data-hub/qualification/verify-package.mjs
 
   qualification-100k:
-    name: "@smilodon/data-hub — native-browser 100k qualification (WP D)"
+    name: "@smilodon/data-hub — integrated multi-browser 100k qualification (D1)"
     runs-on: ubuntu-latest
-    # Manual/nightly only: a real-browser 100k workload is heavier and not needed on every PR.
+    # Manual/nightly only: a real-browser 100k lifecycle run across three engines is heavier than
+    # the PR job and not needed on every PR.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +68,35 @@ jobs:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # All three engines: the qualification asserts correctness on Chromium, Firefox AND WebKit.
+      - name: Install browsers (Chromium, Firefox, WebKit)
+        run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run build -w @smilodon/data-hub
-      - run: npm run qualify:100k -w @smilodon/data-hub
+      - name: Run integrated qualification (all engines)
+        run: QUALIFICATION_BROWSERS=chromium,firefox,webkit npm run qualify:100k -w @smilodon/data-hub
+      # Guard against a silently-skipped or partial run counting as a pass: every engine MUST have
+      # produced a per-engine record with ok === true. A skippable/zero-test run exits 0 from
+      # Playwright, so this explicitly fails the job if any engine is missing or not ok.
+      - name: Assert every engine qualified
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const engines = ["chromium", "firefox", "webkit"];
+            let failed = false;
+            for (const e of engines) {
+              const f = path.join("packages/data-hub/qualification/test-results", `qualification-${e}.json`);
+              if (!fs.existsSync(f)) { console.error(`MISSING qualification record for ${e}`); failed = true; continue; }
+              const rec = JSON.parse(fs.readFileSync(f, "utf8"));
+              if (rec.ok !== true) { console.error(`${e}: qualification not ok (errors: ${(rec.errors||[]).join(" | ") || "none"})`); failed = true; }
+              else console.log(`${e}: ok (engine ${rec.browser && rec.browser.ua})`);
+            }
+            if (failed) process.exit(1);
+          '
+      - name: Upload per-engine results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualification-results
+          path: packages/data-hub/qualification/test-results/
+          if-no-files-found: warn

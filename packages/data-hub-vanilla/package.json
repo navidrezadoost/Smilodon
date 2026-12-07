@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "description": "Vanilla binding: back a Smilodon Select element with @smilodon/data-hub (gated, cursor-paged, prefix search). Framework-free.",
   "type": "module",
-  "private": true,
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/types/index.d.ts",
@@ -16,7 +15,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "vite build && esbuild src/index.ts --bundle --format=cjs --platform=neutral --external:@smilodon/* --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly",
@@ -46,10 +46,18 @@
     "url": "git+https://github.com/navidrezadoost/smilodon.git",
     "directory": "packages/data-hub-vanilla"
   },
+  "homepage": "https://github.com/navidrezadoost/smilodon#readme",
+  "bugs": {
+    "url": "https://github.com/navidrezadoost/smilodon/issues"
+  },
   "author": "Navid Rezadoost <navidrezadoost07@gmail.com>",
   "license": "MIT",
   "sideEffects": false,
   "engines": {
     "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

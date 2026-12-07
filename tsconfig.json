@@ -27,6 +27,7 @@
     "baseUrl": ".",
     "paths": {
       "@smilodon/core": ["packages/core/src/index.ts"],
+      "@smilodon/core/sparse": ["packages/core/src/sparse/index.ts"],
       "@smilodon/core/native-types": ["packages/core/src/native-types.ts"],
       "@smilodon/react": ["packages/react/src/index.tsx"],
       "@smilodon/react-native": ["packages/react-native/src/index.ts"],

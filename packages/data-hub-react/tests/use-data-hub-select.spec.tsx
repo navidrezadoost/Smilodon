@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { IdbStore } from '../../data-hub/src/storage/idb-store';
 import { SnapshotInstaller } from '../../data-hub/src/storage/installer';
 import { AccessGate } from '../../data-hub/src/access/access-gate';
@@ -251,6 +252,71 @@ describe('P03-S3 — useDataHubSelect', () => {
     ]);
     rerender({ rev: installerRes.datasetRevision as DatasetRevision });
     await waitFor(() => expect(values(result.current.items)).toEqual(['zz']));
+    unmount();
+    await store.close();
+  });
+
+  // Step C1 (GA-01-R2) — React StrictMode double-invoke safety.
+  it('StrictMode: double-invoked mount/cleanup does not throw, double-load, or leak', async () => {
+    const { store, hub, revision } = await setup(records('sm', 30));
+    const readSpy = vi.spyOn(hub, 'readPage');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // React 18+ StrictMode runs mount → cleanup → mount. The hook must survive the spurious
+    // cleanup (which sets mounted=false and bumps generation) and its re-mount, converge on a
+    // single first page, and never emit an "update after unmount" warning.
+    let result!: { current: ReturnType<typeof useDataHubSelect> };
+    let unmount!: () => void;
+    await act(async () => {
+      ({ result, unmount } = renderHook(
+        () => useDataHubSelect({ hub, ref: REF, revision, pageSize: 10 }),
+        { wrapper: StrictMode },
+      ));
+    });
+    await waitFor(() => expect(result.current.items.length).toBe(10));
+    // Exactly the first page — no duplicated block from the double-invoke.
+    expect(values(result.current.items)).toEqual(keysOf(records('sm', 10)));
+    expect(new Set(values(result.current.items)).size).toBe(10);
+    // loadMore still accumulates correctly after StrictMode settles.
+    await act(async () => {
+      await result.current.onLoadMore();
+    });
+    await waitFor(() => expect(result.current.items.length).toBe(20));
+    expect(new Set(values(result.current.items)).size).toBe(20);
+    expect(consoleError).not.toHaveBeenCalled();
+    readSpy.mockRestore();
+    consoleError.mockRestore();
+    unmount();
+    await store.close();
+  });
+
+  // Step C1 (GA-01-R2) — logout (revoke → rearm) lifecycle recovery.
+  it('logout: revoke fails closed, then rearm + search recovers the same data', async () => {
+    const { store, gate, hub, revision } = await setup(records('lg', 5));
+    const onError = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useDataHubSelect({ hub, ref: REF, revision, pageSize: 10, autoLoad: false, onError }),
+    );
+    // Authorized read first.
+    await act(async () => {
+      await result.current.search('');
+    });
+    await waitFor(() => expect(result.current.items.length).toBe(5));
+    // Logout: revoke. The next read fails closed and surfaces an error (not empty success).
+    gate.revoke();
+    await act(async () => {
+      await result.current.search('').catch(() => {
+        /* expected */
+      });
+    });
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(RevokedError));
+    expect(onError).toHaveBeenCalled();
+    // Re-login: rearm at a greater epoch. A fresh search recovers the data.
+    gate.rearm(REF.scopeIdentity, 2);
+    await act(async () => {
+      await result.current.search('');
+    });
+    await waitFor(() => expect(values(result.current.items)).toEqual(keysOf(records('lg', 5))));
+    expect(result.current.error).toBeNull();
     unmount();
     await store.close();
   });

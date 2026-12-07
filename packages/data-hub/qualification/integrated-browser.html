@@ -1,0 +1,592 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>@smilodon/data-hub — integrated multi-browser lifecycle qualification (SM-DH-GA-01 · D1)</title>
+  </head>
+  <body>
+    <p id="status">starting…</p>
+    <script type="module">
+      // Integrated multi-browser qualification driver (SM-DH-GA-01 · D1).
+      //
+      // Loads the BUILT bundle (../../dist/index.mjs) so this exercises the shipped artifact in a
+      // real browser with real IndexedDB, real Web Locks (`navigator.locks`) and real
+      // BroadcastChannel — not fake-indexeddb / fakes. It drives the FULL sync → GC lifecycle at
+      // N = 100,000 records and ASSERTS CORRECTNESS at every stage (not merely completion):
+      //
+      //   1. cold install           — publish a 100k snapshot; verify integrity record count + reads
+      //   2. page access            — random deep cursor seeks resolve the exact expected keys
+      //   3. nav-index construction — build + persist a 100k navigation projection; verify
+      //                               totalOptions/eligibleOptions/keysByOrdinal/groupCount
+      //   4. multi-successive pubs  — publish N successive deltas; verify the active pointer advances
+      //                               monotonically and prior revisions are retired (accounting)
+      //   5. heartbeat / lease      — a lease mirrored by A is observed live by PEER B, then lapses
+      //   6. idle-period GC         — leader-gated reclaim past the retention floor; verify retained
+      //                               record / nav-row accounting is exact and the ACTIVE revision +
+      //                               its overlay chain are NEVER reclaimed
+      //   7. transaction-boundary   — a revoke that lands MID-PASS aborts destructive GC as
+      //                               `access-obsolete`; active revision intact
+      //   8. nav-projection consist — post-GC a rebuilt nav projection resolves every key consistently
+      //   9. leader handoff/dispose — B is fenced while A leads; after A relinquishes/disposes B can
+      //                               acquire; A's stale grant is fenced
+      //
+      // Reports browser identity/version, workload, per-stage timings, errors, retained revisions and
+      // logical storage. It distinguishes COLD INSTALL / PAGE ACCESS / NAV-INDEX CONSTRUCTION / SYNC /
+      // GC latencies and does NOT claim universal browser throughput (these are this engine's numbers).
+
+      import {
+        IdbStore,
+        SnapshotInstaller,
+        AccessGate,
+        ScopedHub,
+        CURRENT_SCHEMA_VERSION,
+        TabLocks,
+        RevisionChannel,
+        createCrossTab,
+        createLeaderCoordinator,
+        createLeaderGatedGcHook,
+        buildNavProjection,
+        buildNavProjectionOffThread,
+        fingerprintOf,
+        captureAuthorization,
+      } from '../../dist/index.mjs';
+
+      const N = 100_000;
+      const DELTAS = 6; // successive publications after the base install
+      const now = () => performance.now();
+
+      // ---- helpers ----------------------------------------------------------
+
+      function makeRecords(n) {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const key = `r${String(i).padStart(6, '0')}`;
+          out.push({ key, value: { label: `Label ${i}`, n: i, region: `R${i % 4}` } });
+        }
+        return out;
+      }
+      function* toChunks(records, per) {
+        for (let i = 0, idx = 0; i < records.length; i += per, idx++) {
+          yield { index: idx, records: records.slice(i, i + per) };
+        }
+      }
+      const expectedKey = (i) => `r${String(i).padStart(6, '0')}`;
+
+      // A fingerprint built from a full effective config (all required fields).
+      const fp = (grouping) =>
+        fingerprintOf({
+          query: '',
+          grouping: grouping ?? '',
+          selectedFirst: new Set(),
+          sortKey: '',
+          presentation: '',
+        });
+
+      function makeTab(scopeIdentity, dbName) {
+        const store = new IdbStore({ databaseName: dbName, schemaVersion: CURRENT_SCHEMA_VERSION });
+        const installer = new SnapshotInstaller(store, { schemaVersion: CURRENT_SCHEMA_VERSION });
+        const gate = new AccessGate();
+        gate.unlock(scopeIdentity, 1);
+        const hub = new ScopedHub(gate, store, installer);
+        return { store, installer, gate, hub };
+      }
+
+      function makeLeader(tab, ref, tabId, identity) {
+        return createLeaderCoordinator(
+          {
+            locks: new TabLocks(navigator.locks || null, identity),
+            channel: new RevisionChannel(
+              typeof BroadcastChannel === 'function' ? (name) => new BroadcastChannel(name) : null,
+              ref.scopeIdentity,
+              tabId,
+            ),
+          },
+          {
+            ref,
+            tabId,
+            getDb: () => tab.store.getDb(),
+            authEpoch: () => tab.gate.currentGrant()?.epoch ?? 0,
+          },
+        );
+      }
+
+      const assert = (cond, msg) => {
+        if (!cond) throw new Error('ASSERT: ' + msg);
+      };
+
+      async function collectOrdered(hub, ref, revision) {
+        const records = [];
+        for await (const rec of hub.streamOrdered(ref, revision)) {
+          records.push({ key: rec.optionKey, value: rec.value });
+        }
+        return records;
+      }
+
+      // ---- the run ----------------------------------------------------------
+
+      async function run() {
+        const status = document.getElementById('status');
+        const stages = {};
+        const errors = [];
+        const stamp = Date.now();
+        const DB = 'dh-d1-' + stamp;
+        const scopeA = 'tenant-a';
+        const scopeB = 'tenant-b';
+        const ref = { datasetKey: 'customers', scopeIdentity: scopeA };
+        const identity = `${scopeA}\u2506customers\u2506v1`;
+
+        async function stage(name, fn) {
+          const t = now();
+          try {
+            const r = await fn();
+            stages[name] = { ok: true, ms: Math.round(now() - t), ...(r || {}) };
+            return r;
+          } catch (e) {
+            stages[name] = { ok: false, ms: Math.round(now() - t), error: String((e && e.stack) || e) };
+            errors.push(name + ': ' + String((e && e.message) || e));
+            throw e;
+          }
+        }
+
+        try {
+          // Tab A (primary) + Tab B (peer) over the SAME origin DB.
+          const tabA = makeTab(scopeA, DB);
+          const tabB = makeTab(scopeA, DB);
+          const leaderA = makeLeader(tabA, ref, 'tabA', identity);
+          const leaderB = makeLeader(tabB, ref, 'tabB', identity);
+
+          let baseRevision;
+          let currentRevision;
+          let retiredRevisions = [];
+
+          // 1) COLD INSTALL ----------------------------------------------------
+          await stage('coldInstall', async () => {
+            const t = now();
+            const installed = await tabA.hub.installSnapshot(ref, toChunks(makeRecords(N), 1000));
+            const installMs = now() - t;
+            baseRevision = installed.datasetRevision;
+            currentRevision = baseRevision;
+            assert(
+              installed.integrityMetadata.recordCount === N,
+              `install recordCount ${installed.integrityMetadata.recordCount} != ${N}`,
+            );
+            const active = await tabA.hub.getActiveManifest(ref);
+            assert(active && active.datasetRevision === baseRevision, 'active pointer != installed');
+            return { installMs: Math.round(installMs), revision: baseRevision, recordCount: N };
+          });
+
+          // 2) PAGE ACCESS (first page + random deep seeks) --------------------
+          await stage('pageAccess', async () => {
+            let t = now();
+            const first = await tabA.hub.readPage(ref, baseRevision, { limit: 100 });
+            const firstPageMs = now() - t;
+            assert(first.records.length === 100, `first page ${first.records.length} != 100`);
+            assert(first.records[0].optionKey === expectedKey(0), 'first page starts at key 0');
+
+            let deepMs = 0;
+            const seeks = [0.25, 0.5, 0.73, 0.99].map((f) => Math.floor(N * f));
+            for (const idx of seeks) {
+              const afterKey = idx === 0 ? undefined : expectedKey(idx - 1);
+              t = now();
+              const p = await tabA.hub.readPage(ref, baseRevision, { limit: 1, afterKey });
+              deepMs += now() - t;
+              assert(p.records.length === 1, `deep seek @${idx} returned ${p.records.length}`);
+              assert(
+                p.records[0].optionKey === expectedKey(idx),
+                `deep seek @${idx} wrong key ${p.records[0].optionKey}`,
+              );
+            }
+            return { firstPageMs: Math.round(firstPageMs), deepSeekMsAvg: Math.round(deepMs / seeks.length), seeks: seeks.length };
+          });
+
+          // 3) NAV-INDEX CONSTRUCTION (100k) ----------------------------------
+          await stage('navIndexConstruction', async () => {
+            const records = await collectOrdered(tabA.hub, ref, baseRevision);
+            assert(records.length === N, `streamOrdered visited ${records.length} != ${N}`);
+
+            // Flat projection (no grouping): nav headers are emitted per group *transition* in source
+            // order, so a flat build is the deterministic baseline for a 100k key-order index.
+            const cfg = { query: '', fingerprint: fp(''), revision: baseRevision };
+
+            // Cooperative off-thread (phased) build — same algorithm as the sync build.
+            const tBuild = now();
+            const proj = await buildNavProjectionOffThread(records, cfg);
+            const buildMs = now() - tBuild;
+
+            // Correctness against the same synchronous algorithm (must be identical).
+            const sync = buildNavProjection(records, cfg);
+            assert(sync.totalOptions === proj.totalOptions, 'off-thread vs sync totalOptions differ');
+            assert(sync.totalRows === proj.totalRows, 'off-thread vs sync totalRows differ');
+
+            assert(proj.totalOptions === N, `nav totalOptions ${proj.totalOptions} != ${N}`);
+            assert(proj.eligibleOptions === N, `nav eligibleOptions ${proj.eligibleOptions} != ${N}`);
+            assert(proj.keysByOrdinal.length === N, `nav keysByOrdinal ${proj.keysByOrdinal.length} != ${N}`);
+            assert(proj.totalRows === N, `nav totalRows ${proj.totalRows} != ${N} (flat => no headers)`);
+            for (const ord of [0, Math.floor(N / 2), N - 1]) {
+              assert(proj.keysByOrdinal[ord] === expectedKey(ord), `nav ordinal ${ord} -> ${proj.keysByOrdinal[ord]}`);
+            }
+            assert(proj.groupCount === 0, `nav groupCount ${proj.groupCount} != 0 (flat build)`);
+
+            const wrote = await tabA.hub.writeNavProjection(ref, baseRevision, proj.fingerprint, proj);
+            assert(wrote === true, 'nav projection was not persisted for the live revision');
+
+            return { buildMs: Math.round(buildMs), totalOptions: proj.totalOptions, totalRows: proj.totalRows, groupCount: proj.groupCount };
+          });
+
+          // 4) MULTI-SUCCESSIVE PUBLICATIONS (sync) ----------------------------
+          //
+          // (a) Apply DELTAS successive overlay deltas on the base. Each delta works over the LIVE
+          //     resolved state (net -6 records after 6 deltas: 6 upserts to already-present keys, 6
+          //     deletes of distinct tail keys).
+          //
+          // (b) Then publish a fresh FULL snapshot carrying that same live state (N - 6 records).
+          //     This matters for GC: after (a) every retired revision is an ANCESTOR in the active
+          //     revision's overlay chain, and the engine's protective-chain rule (`resolveChain`) keeps
+          //     every ancestor of the active revision structurally live — so none would be reclaimable
+          //     (a correct deferral, not a bug). The full republish makes the whole old chain fully
+          //     retired yet NOT an ancestor of the new active revision, so idle GC (stage 6) has
+          //     genuinely reclaimable revisions to work on while the active base stays intact.
+          await stage('successivePublications', async () => {
+            const perPublish = [];
+            let prev = currentRevision;
+            for (let d = 0; d < DELTAS; d++) {
+              const t = now();
+              const upKey = expectedKey(d);
+              const delKey = expectedKey(N - 1 - d);
+              const res = await tabA.installer.applyDelta(
+                ref,
+                [
+                  { op: 'upsert', key: upKey, value: { label: `Label ${d} v2`, n: d, region: `R${d % 4}` } },
+                  { op: 'delete', key: delKey },
+                ],
+                { baseRevision: prev },
+              );
+              perPublish.push(now() - t);
+              const active = await tabA.hub.getActiveManifest(ref);
+              assert(active.datasetRevision === res.datasetRevision, `delta ${d}: active pointer mismatch`);
+              assert(res.datasetRevision > prev, `delta ${d}: revision did not advance`);
+              retiredRevisions.push(prev);
+              prev = res.datasetRevision;
+            }
+            currentRevision = prev;
+
+            // (b) Republish the resolved live state (N - DELTAS records) as a fresh FULL snapshot.
+            const live = await collectOrdered(tabA.hub, ref, currentRevision);
+            assert(
+              live.length === N - DELTAS,
+              `resolved live count ${live.length} != ${N - DELTAS} before full republish`,
+            );
+            const tFull = now();
+            const fullInstalled = await tabA.hub.installSnapshot(
+              ref,
+              toChunks(live.map((r) => ({ key: r.key, value: r.value })), 1000),
+            );
+            const fullPublishMs = Math.round(now() - tFull);
+            assert(
+              fullInstalled.integrityMetadata.recordCount === N - DELTAS,
+              `full republish recordCount ${fullInstalled.integrityMetadata.recordCount} != ${N - DELTAS}`,
+            );
+            assert(fullInstalled.datasetRevision > currentRevision, 'full republish did not advance');
+            currentRevision = fullInstalled.datasetRevision;
+
+            const all = await tabA.hub.listRevisions(ref);
+            const activeRevs = all.filter((r) => r.state === 'COMMITTED_ACTIVE');
+            const retired = all.filter((r) => r.state === 'RETIRED');
+            assert(activeRevs.length === 1, `expected 1 active revision, got ${activeRevs.length}`);
+            assert(activeRevs[0].revision === currentRevision, 'active revision is not the newest publication');
+            // The old chain (6 deltas + the original base) is now fully retired: 1 base + 6 overlays.
+            assert(
+              retired.length === DELTAS + 1,
+              `expected ${DELTAS + 1} retired revisions, got ${retired.length}`,
+            );
+            return {
+              publications: DELTAS + 1,
+              deltas: DELTAS,
+              msAvg: Math.round(perPublish.reduce((a, b) => a + b, 0) / perPublish.length),
+              msMax: Math.round(Math.max(...perPublish)),
+              fullPublishMs,
+              activeRevision: currentRevision,
+              retiredCount: retired.length,
+            };
+          });
+
+          // 5) HEARTBEAT / LEASE RENEWAL --------------------------------------
+          await stage('heartbeatLease', async () => {
+            const pinned = retiredRevisions[0];
+            const ttlMs = 5_000;
+            const crossA = createCrossTab({ scopeIdentity: scopeA, identity, tabId: 'tabA' });
+            const crossB = createCrossTab({ scopeIdentity: scopeA, identity, tabId: 'tabB' });
+            crossA.enableLeaseHeartbeats({ intervalMs: 50, maxSilenceMs: 500 });
+            crossB.enableLeaseHeartbeats({ intervalMs: 50, maxSilenceMs: 500 });
+
+            const offA = crossA.leases.acquire(scopeA, ref.datasetKey, pinned, ttlMs, 'tabA');
+            await new Promise((r) => setTimeout(r, 250));
+            const seenLive = crossB.leases.probe(scopeA, ref.datasetKey, pinned);
+            assert(seenLive === true, `peer did not observe live lease (probe=${String(seenLive)})`);
+
+            const renewed = crossA.leases.renew(scopeA, ref.datasetKey, pinned, ttlMs);
+            assert(renewed === true, 'lease renewal failed');
+            offA();
+            crossA.disableLeaseHeartbeats();
+            await new Promise((r) => setTimeout(r, 800)); // > maxSilenceMs
+            const afterLapse = crossB.leases.probe(scopeA, ref.datasetKey, pinned);
+            assert(afterLapse !== true, `peer lease did not lapse as expected (probe=${String(afterLapse)})`);
+            crossB.dispose();
+            crossA.dispose();
+            return { observedLive: seenLive === true, renewed, afterLapse: String(afterLapse) };
+          });
+
+          // 6) IDLE-PERIOD GC (leader-gated) ----------------------------------
+          await stage('idleGc', async () => {
+            const grant = await leaderA.tryAcquireLeadership();
+            assert(grant, 'tabA failed to become leader');
+
+            const reclaim = (call) =>
+              tabA.hub.reclaimRetired(ref, {
+                retentionMs: 0,
+                now: () => Date.now() + 60_000, // past any retention floor
+                ...(call && call.authorize ? { authorize: call.authorize } : {}),
+                ...(call && call.signal ? { signal: call.signal } : {}),
+              });
+            const hook = createLeaderGatedGcHook(leaderA, reclaim);
+
+            const t = now();
+            const rec = await hook();
+            const gcMs = now() - t;
+
+            assert(rec.status === 'complete', `GC status ${rec.status} != complete`);
+            assert(rec.reclaimed === true, 'GC did not reclaim anything');
+            // The active revision is a full base with no overlay ancestors, so the entire retired
+            // chain (1 original full base + DELTAS overlays) is eligible and must be reclaimed.
+            assert(
+              rec.stats.reclaimedRevisions === DELTAS + 1,
+              `GC reclaimed ${rec.stats.reclaimedRevisions} revisions, expected ${DELTAS + 1}`,
+            );
+            assert(rec.stats.deferred === 0, `GC deferred ${rec.stats.deferred} revisions, expected 0`);
+
+            const after = await tabA.hub.listRevisions(ref);
+            const activeAfter = after.filter((r) => r.state === 'COMMITTED_ACTIVE');
+            assert(activeAfter.length === 1, `post-GC: ${activeAfter.length} active revisions`);
+            assert(activeAfter[0].revision === currentRevision, 'post-GC: active revision changed (GC reclaimed live data)');
+            const retiredAfter = after.filter((r) => r.state === 'RETIRED');
+            assert(retiredAfter.length === 0, `post-GC: ${retiredAfter.length} retired revisions remain`);
+
+            // The active (full-base) revision must remain fully readable post-GC.
+            const probe = await tabA.hub.resolveByKeys(ref, currentRevision, [expectedKey(500)]);
+            assert(probe.has(expectedKey(500)), 'post-GC: read of active revision broke (live data reclaimed)');
+
+            const retainedRecords = await tabA.hub.countRecords(ref, currentRevision);
+            assert(retainedRecords === N - DELTAS, `post-GC retained records ${retainedRecords} != ${N - DELTAS}`);
+
+            return {
+              gcMs: Math.round(gcMs),
+              status: rec.status,
+              reclaimedRevisions: rec.stats.reclaimedRevisions,
+              deletedRecordRows: rec.stats.deletedRecordRows,
+              deletedNavRows: rec.stats.deletedNavRows,
+              deferred: rec.stats.deferred,
+              retainedRecords,
+              retainedRevisions: after.length,
+            };
+          });
+
+          // 7) TRANSACTION-BOUNDARY AUTH (access-obsolete) --------------------
+          await stage('transactionBoundaryAuth', async () => {
+            // Isolate this stage so ALL retired revisions reclaimed here are attributable to it:
+            //   (a) reclaim everything currently retired (a plain pass, still via the active leader);
+            //   (b) build a fresh retired set = 2 overlay deltas + a FULL republish, so those 2 delta
+            //       revisions and the full base they superseded are retired yet NOT ancestors of the
+            //       new active base — i.e. genuinely reclaimable candidates a mid-pass revoke can act on;
+            //   (c) capture the access authorization and run ONE reclaim pass with the revoke landing
+            //       in `isLeaseLive` (after preflight, before destructive work) → access-obsolete.
+            //
+            // Drain any remaining retired revisions (clean slate for the boundary test).
+            await tabA.hub.reclaimRetired(ref, {
+              retentionMs: 0,
+              now: () => Date.now() + 60_000,
+              authorization: captureAuthorization(tabA.gate, scopeA),
+            });
+
+            // (b) 2 overlay deltas + a full republish of the resulting live state.
+            let prev = currentRevision;
+            for (let d = 0; d < 2; d++) {
+              const ops = [];
+              for (let k = 0; k < 20; k++) ops.push({ op: 'upsert', key: expectedKey(k), value: { n: 200 + d * 20 + k } });
+              const res = await tabA.installer.applyDelta(ref, ops, { baseRevision: prev });
+              prev = res.datasetRevision;
+            }
+            const liveMid = await collectOrdered(tabA.hub, ref, prev);
+            const fullMid = await tabA.hub.installSnapshot(
+              ref,
+              toChunks(liveMid.map((r) => ({ key: r.key, value: r.value })), 1000),
+            );
+            currentRevision = fullMid.datasetRevision;
+
+            const preRetired = (await tabA.hub.listRevisions(ref)).filter((r) => r.state === 'RETIRED');
+            assert(preRetired.length === 3, `expected 3 retired candidates before boundary pass, got ${preRetired.length}`);
+
+            // (c) Capture the authorization, then revoke it MID-PASS via the isLeaseLive probe.
+            const auth = captureAuthorization(tabA.gate, scopeA);
+            let revoked = false;
+
+            // Keep the leader grant active and use a small batch size so a revoke lands after the
+            // first committed batch; the in-transaction guard must abort the remaining destructive work.
+            const authorize = await leaderA.grantForReclaim();
+            let status2;
+            try {
+              const res = await tabA.hub.reclaimRetired(ref, {
+                retentionMs: 0,
+                batchSize: 4,
+                now: () => Date.now() + 120_000,
+                authorization: auth,
+                authorize,
+                isLeaseLive: () => {
+                  if (!revoked) {
+                    revoked = true;
+                    tabA.gate.revoke(); // server-side revocation lands mid-pass
+                  }
+                  return 'unknown';
+                },
+              });
+              status2 = res.status;
+            } catch (e) {
+              status2 = 'thrown:' + String((e && e.name) || e);
+            }
+            assert(String(status2) === 'access-obsolete', `expected access-obsolete, got ${status2}`);
+
+            // Re-arm access BEFORE any further authenticated read (the gate was revoked mid-pass, so
+            // guarded reads such as getActiveManifest would otherwise throw RevokedError). A fresh
+            // grant at a higher epoch restores access for the remaining stages.
+            tabA.gate.rearm(scopeA, 2);
+            tabB.gate.rearm(scopeA, 2);
+
+            // The active revision must be intact regardless of how far reclamation got.
+            const active = await tabA.hub.getActiveManifest(ref);
+            assert(active.datasetRevision === currentRevision, 'active revision changed during a revoked pass');
+            return { status: String(status2), activeRevision: active.datasetRevision };
+          });
+
+          // 8) NAV-PROJECTION CONSISTENCY (post-GC) ---------------------------
+          await stage('navConsistency', async () => {
+            const active = await tabA.hub.getActiveManifest(ref);
+            const revision = active.datasetRevision;
+            const records = await collectOrdered(tabA.hub, ref, revision);
+            const proj = buildNavProjection(records, {
+              query: '',
+              fingerprint: fp(''),
+              revision,
+            });
+            assert(proj.totalOptions === records.length, 'nav totalOptions != live record count');
+            for (const k of proj.keysByOrdinal) {
+              assert(typeof k === 'string' && k.length > 0, 'nav has a dangling/empty ordinal key');
+            }
+            const wrote = await tabA.hub.writeNavProjection(ref, revision, proj.fingerprint, proj);
+            assert(wrote === true, 'post-GC nav projection not persisted');
+            const gcNav = await tabA.hub.gcNavProjections(ref, revision);
+            return { totalOptions: proj.totalOptions, liveRecords: records.length, gcNavDeleted: gcNav };
+          });
+
+          // 9) LEADER HANDOFF / DISPOSE --------------------------------------
+          //
+          // Leadership is a persisted fencing EPOCH plus a brief (`ifAvailable`) Web Lock probe — the
+          // lock is NOT held across the leader term (leader.ts). So the real cross-tab guarantee is
+          // not "B is blocked while A leads"; it is:
+          //   (a) a takeover succeeds and bumps the epoch (B acquires a strictly newer grant);
+          //   (b) the previous leader A is then FENCED — its authorizeLeadership() rejects as stale;
+          //   (c) once A relinquishes+disposes, A's old grant stays fenced and cannot re-acquire.
+          // We assert exactly those epoch-fencing semantics (not a lock-held block, which this design
+          // deliberately does not provide).
+          await stage('leaderHandoff', async () => {
+            // A is leader from stage 6 (never relinquished). B takes over: acquisition succeeds and
+            // bumps the epoch past A's grant.
+            const aGrantEpoch = leaderA.currentGrant?.leaderEpoch ?? 0;
+            const bTakeover = await leaderB.tryAcquireLeadership();
+            assert(bTakeover !== null, 'B failed to acquire leadership on takeover');
+            assert(bTakeover.leaderEpoch > aGrantEpoch, 'takeover did not advance the leader epoch');
+
+            // A, though its state machine may still say `leader`, is now fenced: its epoch is stale.
+            let staleFenced = false;
+            try {
+              await leaderA.authorizeLeadership();
+            } catch (e) {
+              staleFenced = true;
+            }
+            assert(staleFenced, 'former leader A was NOT fenced after a takeover (stale epoch accepted)');
+
+            // A relinquishes + disposes; it must remain fenced / not able to act.
+            await leaderA.relinquish().catch(() => undefined);
+            leaderA.dispose();
+            let aFencedAfterDispose = false;
+            try {
+              await leaderA.authorizeLeadership();
+            } catch {
+              aFencedAfterDispose = true;
+            }
+
+            // B is the current, authoritative leader.
+            const bAuthorized = await leaderB.authorizeLeadership();
+            assert(bAuthorized.tabId === 'tabB', 'B grant tabId mismatch after takeover');
+
+            if (bTakeover) await leaderB.relinquish();
+            leaderB.dispose();
+            return {
+              takeoverAdvancedEpoch: bTakeover.leaderEpoch > aGrantEpoch,
+              formerLeaderFenced: staleFenced,
+              disposedLeaderFenced: aFencedAfterDispose,
+            };
+          });
+
+          // ---- logical storage / retained revision accounting ---------------
+          let logicalStorage = null;
+          try {
+            if (navigator.storage && navigator.storage.estimate) {
+              const est = await navigator.storage.estimate();
+              logicalStorage = { usage: est.usage ?? null, quota: est.quota ?? null };
+            }
+          } catch {
+            logicalStorage = null;
+          }
+
+          await tabA.store.close();
+          await tabB.store.close();
+
+          const ua = navigator.userAgent;
+          const engine = /Firefox\//.test(ua)
+            ? 'firefox'
+            : /AppleWebKit\//.test(ua) && !/Chrome\//.test(ua) && !/Chromium\//.test(ua)
+              ? 'webkit'
+              : 'chromium';
+          window.__QUALIFICATION__ = {
+            N,
+            ok: errors.length === 0,
+            browser: {
+              ua,
+              engine,
+              hasWebLocks: !!navigator.locks,
+              hasBroadcastChannel: typeof BroadcastChannel === 'function',
+            },
+            stages,
+            errors,
+            logicalStorage,
+          };
+          status.textContent = errors.length === 0 ? 'done' : 'error: ' + errors.join('; ');
+        } catch (e) {
+          window.__QUALIFICATION__ = {
+            N,
+            ok: false,
+            browser: {
+              ua: navigator.userAgent,
+              hasWebLocks: !!navigator.locks,
+              hasBroadcastChannel: typeof BroadcastChannel === 'function',
+            },
+            stages,
+            errors: errors.concat(String((e && e.stack) || e)),
+            logicalStorage: null,
+          };
+          status.textContent = 'error: ' + String((e && e.message) || e);
+        }
+      }
+      run();
+    </script>
+  </body>
+</html>
