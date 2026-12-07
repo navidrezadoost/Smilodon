@@ -1,7 +1,10 @@
 # @smilodon/data-hub-vanilla
 
 **Reference binding (P03)** — backs a Smilodon Select element with
-[`@smilodon/data-hub`](../data-hub). Framework-free, opt-in, private (`0.0.0-v2-alpha.0`).
+[`@smilodon/data-hub`](../data-hub). Framework-free, opt-in, published (`1.0.0`).
+
+Install: `npm install @smilodon/data-hub-vanilla @smilodon/data-hub @smilodon/vanilla`.
+Peer dependencies: `@smilodon/data-hub` (`^1.0.0`), `@smilodon/vanilla` (`^1.13.0`).
 
 Every data read goes through the gated `ScopedHub`; this package imports **no** Core internals and
 never bypasses the access gate. It imports `@smilodon/data-hub` only (kept external in both the
