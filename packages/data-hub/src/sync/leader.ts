@@ -382,6 +382,10 @@ export class LeaderCoordinator {
     const probe = await this.opts.locks.withLeadership(async () => {
       // Inside the (brief) `sm:leader` lock: bump the persisted epoch atomically. This is the fence.
       const leaderEpoch = await this.epoch.bump(this.opts.ref);
+      // (P06-S3-LC-01) Each acquisition allocates a FRESH grant object, so a replacement is never
+      // `===` its superseded predecessor even when it reuses the freed lock slot / same tab id — the
+      // lifecycle-ownership checks below compare grant IDENTITY (`this.grant === <captured grant>`),
+      // which this fresh allocation keeps distinct across superseded lifecycles.
       const grant: LeaderGrant = {
         tabId: this.opts.tabId,
         leaderEpoch,
@@ -420,9 +424,16 @@ export class LeaderCoordinator {
    */
   async validate(): Promise<boolean> {
     if (!this.machine.isLeader() || !this.grant) return false;
-    const { valid } = await this.epoch.validate(this.opts.ref, this.grant.leaderEpoch);
+    // (P06-S3-LC-02) Capture-before-await: sample the grant identity ONCE before the async epoch
+    // read. A concurrent dispose()/relinquish() may clear `this.grant` (→ null) or a re-acquisition
+    // may REPLACE it while we await; reading `this.grant` again after the await would either throw a
+    // TypeError on null or validate a DIFFERENT (replacement) grant than the one we observed at
+    // entry. We validate only the captured grant and report false if it is no longer installed.
+    const grantAtStart = this.grant;
+    const { valid } = await this.epoch.validate(this.opts.ref, grantAtStart.leaderEpoch);
     if (!valid) return false;
-    if (this.opts.authEpoch() !== this.grant.authEpoch) return false;
+    if (this.opts.authEpoch() !== grantAtStart.authEpoch) return false;
+    if (this.grant !== grantAtStart || !this.machine.isLeader()) return false;
     return true;
   }
 
@@ -514,7 +525,9 @@ export class LeaderCoordinator {
     // the tab that owns it. `this.grant` may be replaced/cleared by concurrent lifecycle events.
     const ownedGrant = this.grant;
     const expectedEpoch = ownedGrant?.leaderEpoch;
-    const ownedByUs = ownedGrant !== null && ownedGrant.tabId === this.opts.tabId;
+    // (P06-S3-LC-01) Any currently-installed grant on THIS coordinator is ours to vacate; a
+    // concurrent replacement is still gated by the `this.grant !== ownedGrant` identity check below.
+    const ownedByUs = ownedGrant !== null;
     if (this.machine.canTransition('relinquishing')) this.machine.transition('relinquishing');
     let advanced = false;
     if (ownedByUs && expectedEpoch !== undefined) {
@@ -523,17 +536,26 @@ export class LeaderCoordinator {
       const res = await this.epoch.compareAndBump(this.opts.ref, expectedEpoch);
       advanced = res.advanced;
     }
-    // (P06-S3-R5 / C) Lifecycle ownership check before applying the (possibly later-resolved)
+    // (P06-S3-LC-01) Lifecycle ownership check before applying the (possibly later-resolved)
     // result: if we were DISPOSED while the compare-and-bump ran, do not resurrect state or announce
-    // vacancy; a concurrent re-acquisition that replaced `this.grant` must not be clobbered either.
+    // vacancy.
     if (this.stateNow() === 'disposed') return;
-    const stillOurs = this.grant === ownedGrant;
-    if (stillOurs) this.grant = null;
+    // The grant identity we started relinquishing must STILL be the installed grant when the async
+    // compare-and-bump resolves. If a concurrent lifecycle (relinquish + a fresh acquisition, or a
+    // replacement) installed a DIFFERENT grant while we awaited, this operation is SUPERSEDED: it no
+    // longer owns its original grant/lifecycle, so it must not touch the replacement grant, the
+    // replacement state, or notifications. In particular a valid replacement leader may legally sit
+    // in `relinquishing` (it can transition to `follower`), but THIS superseded operation has no
+    // authority to request that transition — so checking `canTransition` alone is insufficient; we
+    // gate on grant identity.
+    if (this.grant !== ownedGrant) return;
+    // We still own the term: forget our grant and step down to follower.
+    this.grant = null;
     if (this.machine.canTransition('follower')) this.machine.transition('follower');
     // Empty leader id ⇒ advisory "leadership is now vacant" — ONLY when the conditional advancement
     // actually committed (we truly vacated the current epoch); an obsolete leader never announces a
     // vacancy over a live successor.
-    if (advanced && stillOurs) this.opts.channel.emitLeaderChanged(this.opts.ref.datasetKey, '');
+    if (advanced) this.opts.channel.emitLeaderChanged(this.opts.ref.datasetKey, '');
   }
 
   /**
@@ -575,17 +597,24 @@ export class LeaderCoordinator {
     // DISPOSED while we awaited, do NOT perform an illegal transition out of `disposed`, resurrect a
     // grant, or announce leadership — just report that we are not leader.
     if (this.stateNow() === 'disposed') return false;
-    // A concurrent relinquish/re-acquire that cleared or REPLACED the grant must not be clobbered:
-    // drop to follower rather than resurrecting an obsolete grant.
-    if (this.grant !== grantAtStart) {
-      if (this.machine.canTransition('follower')) this.machine.transition('follower');
-      return false;
-    }
+    // (P06-S3-LC-01) Grant/lifecycle ownership. This resume operation owned `grantAtStart`. If the
+    // installed grant is no longer `grantAtStart` while we awaited, a concurrent lifecycle (a
+    // relinquish that cleared it, or a relinquish + fresh acquisition that REPLACED it) has
+    // SUPERSEDED us. A superseded operation must not modify the replacement grant, the replacement
+    // state, or notifications — so it returns immediately. In particular, a valid replacement leader
+    // may be in `relinquishing`/`suspended`/`follower`, and `canTransition('follower')` would be
+    // `true` for a replacement leader in `relinquishing`; checking `canTransition` alone would let
+    // this obsolete resume steal the replacement's `→ follower` transition. We therefore gate on
+    // grant identity, not on transition legality.
+    if (this.grant !== grantAtStart) return false;
     if (valid && authOk) {
+      // Still current AND we still own the grant: resume to leader.
       this.machine.transition('leader');
       return true;
     }
-    // Fenced while frozen: a newer leader bumped the epoch (or the app was re-locked).
+    // Fenced while frozen: a newer leader bumped the epoch (or the app was re-locked). We still own
+    // our (now stale) grant and the lifecycle, so drop it and step down to follower; a newer leader
+    // elsewhere is authoritative.
     this.grant = null;
     if (this.machine.canTransition('follower')) this.machine.transition('follower');
     return false;

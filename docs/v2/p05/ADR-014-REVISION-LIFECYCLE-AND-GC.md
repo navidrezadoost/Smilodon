@@ -1,12 +1,15 @@
 # ADR-014 — Revision Lifecycle and Reclamation (GC)
 
-- **Status:** **Implementation design validated; TL ratification pending.** The engine is implemented
-  and its correctness is qualified by the evidence below. This ADR's *design decisions* are
-  **validated by implementation evidence**, but the ADR is **not** recorded as finally ratified by
-  the TL, and **V2-GATE-014 is not accepted** until the closeout (`P05-R1-GATE-014-CLOSEOUT.md`) is
-  reviewed. Ancestor-protection invariant (§2.1) added after a merge-02 finding; covered by
-  failure-injection + cross-browser real-IndexedDB evidence (Chromium, Firefox, **and WebKit**).
-  **Implementation validation ≠ final ratification.**
+- **Status:** **RATIFIED** by the Technical Lead for the bounded GC-correctness scope —
+  see `V2-GATE-014-TL-RATIFICATION.md`. `V2-GATE-014` is **accepted** at implementation baseline
+  `f23f8b0`. The engine is implemented and its correctness is qualified by the evidence below;
+  ancestor-protection invariant (§2.1) is covered by failure-injection + cross-browser real-IndexedDB
+  evidence (Chromium, Firefox, **and WebKit**). Ratification is **bounded** to GC correctness and the
+  stated measurement scope: 100k absolute scalability, native-browser throughput SLAs, and idle-period
+  reclamation liveness remain **unqualified**; BroadcastChannel heartbeat and lease renewal are
+  **DEFERRED**; remaining async-lifecycle ownership corrections are tracked separately under
+  `SM-V2-P06-LC-01`. Gate acceptance does **not** authorize Legacy-main integration, npm publication,
+  or production readiness. The prior `P05-R1-GATE-014-CLOSEOUT.md` is preserved as historical evidence.
 - **Program:** Smilodon 2.0, P05-R1 — Storage/Sync Scalability Remediation
 - **Directive:** `V2-GATE-013` → `SYNCHRONIZATION_ACCEPTED_WITH_MANDATORY_SCALABILITY_REMEDIATION`
 - **Date:** 2026-12-06
@@ -326,3 +329,10 @@ Engine implemented in `packages/data-hub/src/storage/` (`reclaimRetired`, `gcNav
   correctness test is silently disabled.
 - **WebKit:** qualified in a version-matched Playwright container (`mcr.microsoft.com/playwright:v1.59.1-noble`,
   WebKit 26.4); the host-library gap noted earlier is closed for qualification (`evidence/cross-browser-gc/webkit-container.md`).
+
+**Ratification (V2-GATE-014):** The Technical Lead **RATIFIED** this ADR for the bounded
+GC-correctness scope at implementation baseline `f23f8b0` — see
+`V2-GATE-014-TL-RATIFICATION.md`. The gate is **accepted**; the retained limitations (100k absolute
+scalability, native-browser throughput SLA, idle-period reclamation liveness, DEFERRED heartbeat/lease
+renewal, and the `SM-V2-P06-LC-01` async-lifecycle corrections) remain open and are not widened by
+this ratification.

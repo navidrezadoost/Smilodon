@@ -1367,9 +1367,12 @@ export class SnapshotInstaller {
 
       let marked: boolean;
       try {
-        marked = await this.markReclaiming(ref, rev, guard, now());
+        marked = await this.markReclaiming(ref, rev, guard, now(), opts.signal);
       } catch (e) {
         if (authorize && isStaleLeadership(e, authorize)) return finish('stale-leader');
+        // (P06-S3-LC-03) ReclaimAbortedBeforeMutation (raised after the marker txn's getDb boundary)
+        // is a ReclaimCancelledError, so isCancellation classifies it as the pre-mutation cancellation
+        // it is — no fresh marker transaction was opened.
         if (isCancellation(e, opts.signal)) return finish('cancelled', 'before-mutation');
         if (e instanceof RevisionBecameActive) {
           deferred += 1;
@@ -1445,7 +1448,7 @@ export class SnapshotInstaller {
       // removes the reclaiming marker (they are the same row).
       let removed: boolean;
       try {
-        removed = await this.deleteRetiredManifest(ref, rev, guard);
+        removed = await this.deleteRetiredManifest(ref, rev, guard, opts.signal);
       } catch (e) {
         if (isCancellation(e, opts.signal)) {
           interruptedRevisions.push(rev);
@@ -1503,8 +1506,11 @@ export class SnapshotInstaller {
     revision: DatasetRevision,
     guard: (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => Promise<void>,
     startedAt: number,
+    signal?: { readonly aborted: boolean },
   ): Promise<boolean> {
-    const db = await this.store.getDb();
+    // (P06-S3-LC-03) Check cancellation AFTER the async getDb() boundary and BEFORE opening the
+    // marker's readwrite transaction, so a disposal during that await never opens a fresh mutation.
+    const db = await getDbAfterAbortCheck(this.store, ref, revision, signal);
     return withTransaction(db, [STORE_META, STORE_MANIFESTS], 'readwrite', async (s) => {
       await guard(s); // F01 epoch + active-pointer re-check inside this txn
       const id = manifestKey(ref.datasetKey, ref.scopeIdentity, revision);
@@ -1551,8 +1557,14 @@ export class SnapshotInstaller {
     ref: DatasetRef,
     revision: DatasetRevision,
     guard?: (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => Promise<void>,
+    signal?: { readonly aborted: boolean },
   ): Promise<boolean> {
-    const db = await this.store.getDb();
+    // (P06-S3-LC-03) Check cancellation AFTER the async getDb() boundary and BEFORE opening the
+    // final-manifest-delete readwrite transaction. The caller already checks `signal.aborted` before
+    // calling this, but that check precedes this helper's `getDb()` await; a disposal during that
+    // await would otherwise still open the final mutation. This closes that window while preserving
+    // an already-started transaction's completion semantics.
+    const db = await getDbAfterAbortCheck(this.store, ref, revision, signal);
     return withTransaction(db, [STORE_META, STORE_MANIFESTS], 'readwrite', async (s) => {
       if (guard) await guard(s); // F01 epoch re-check + active-pointer re-check, inside this txn
       const meta = await s.get<MetaRow>(STORE_META, metaActiveKey(ref.datasetKey, ref.scopeIdentity));
@@ -1597,6 +1609,34 @@ export class ReclaimCancelledError extends Error {
     super(`reclamation cancelled for revision ${revision}`);
     this.name = 'ReclaimCancelledError';
   }
+}
+
+/**
+ * (P06-S3-LC-03) Raised by a mutation-transaction helper when the reclamation `signal` was observed
+ * aborted AFTER the helper awaited its database handle (`getDb()`) but BEFORE it opened a new
+ * `readwrite` transaction. It is a {@link ReclaimCancelledError}, so the caller's {@link isCancellation}
+ * classification treats it as the (pre-mutation) cancellation it is. It guarantees a cancelled pass
+ * never opens a fresh marker / final-manifest mutation transaction once cancellation is observed.
+ */
+class ReclaimAbortedBeforeMutation extends ReclaimCancelledError {}
+
+/**
+ * (P06-S3-LC-03) Abort check placed AFTER the asynchronous `getDb()` boundary and BEFORE opening a new
+ * `readwrite` transaction. The caller-level checks that precede `SnapshotInstaller.markReclaiming` /
+ * `SnapshotInstaller.deleteRetiredManifest` run *before* those helpers await `getDb()`, so a
+ * disposal during that await could otherwise still open a fresh mutation transaction. This closes
+ * that window. Already-started atomic transactions are unaffected (this only guards the ENTRY of a
+ * new mutation transaction; their completion semantics are preserved).
+ */
+async function getDbAfterAbortCheck(
+  store: { getDb(): Promise<IDBDatabase> },
+  ref: DatasetRef,
+  revision: DatasetRevision,
+  signal?: { readonly aborted: boolean },
+): Promise<IDBDatabase> {
+  const db = await store.getDb();
+  if (signal?.aborted) throw new ReclaimAbortedBeforeMutation(ref, revision);
+  return db;
 }
 
 /** True when `e`/`signal` indicates cooperative cancellation (F03). */

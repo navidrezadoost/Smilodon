@@ -42,7 +42,7 @@ interface PostPublishGcOutcome {
   completed: boolean;   // ran to a `complete` status (a full, successful pass)
   reclaimed: boolean;   // completed AND actually deleted eligible revisions/rows
   outcome:  'ran' | 'not-leader' | 'fenced';
-  status:   ReclaimOutcomeStatus; // complete | interrupted | deferred | cancelled | stale-leader | not-leader
+  status:   ReclaimOutcomeStatus; // complete | cancelled | interrupted | stale-leader | not-leader | unknown
   stats:    ReclaimStats;
 }
 
@@ -66,7 +66,7 @@ from a resolved Promise.
 | Leader, policy deferral only (within retention / live lease) | ✅ true | ❌ false | ❌ false | `ran` | `deferred` | ≥1 | 0 |
 | Leader, cancelled before mutation | ✅ true | ❌ false | ❌ false | `ran` | `cancelled` | 0 | 0 |
 | Leader, **recoverable storage failure** (quota / failed final-manifest delete) | ✅ true | ❌ false | ❌ false | `ran` | `interrupted` | **0** | ≥1 |
-| Leader, fenced mid-pass (stale leader) | ✅ true | ❌ false | ❌ false | `fenced` | `stale-leader` | 0 | 0 |
+| Leader, fenced mid-pass (stale leader) | ✅ true | ❌ false | ❌ false | `ran` | `stale-leader` | 0 | 0 |
 | Follower / not leader | ❌ false | ❌ false | ❌ false | `not-leader` | `not-leader` | 0 | 0 |
 
 Key settlements reflected here:
@@ -75,6 +75,36 @@ Key settlements reflected here:
 - **Settlement B:** a recoverable storage failure is reported `status:'interrupted'` (recoverable) and
   contributes to `interruptedRevisions`, **not** to `deferred` and **not** to a successful/`complete`
   report.
+
+### Reconciliation (SM-V2-P06-LC-01)
+
+This matrix was reconciled against the shipped `src/sync/leader.ts` /
+`src/storage/installer.ts` implementation and three corrections were applied to the table above (the
+production semantics were **not** altered to match the document; the *document* was corrected to
+match the verified implementation):
+
+1. **`ReclaimOutcomeStatus` has no `deferred` member.** The type is
+   `complete | cancelled | interrupted | stale-leader | not-leader | unknown`. `deferred` is a
+   *statistic* (`stats.deferred`), not a lifecycle status.
+2. **A policy-deferral-only pass is `complete`.** When nothing is eligible (every candidate is within
+   retention / live lease), `reclaimRetired` reaches the end of its loop with `interruptedRevisions`
+   empty and returns `finish('complete')`. It therefore reports `completed:true`, `status:'complete'`,
+   `reclaimed:false`, and `stats.deferred ≥ 1`. It is *not* a distinct `deferred` lifecycle status.
+3. **A mid-pass stale leader is `outcome:'ran'`, `status:'stale-leader'`.** A reclaim callback that
+   throws `StaleLeadershipError` after the pass was entered is surfaced by `runLeaderGc` as
+   `{ ran: true, outcome: 'ran', status: 'stale-leader' }` (not `outcome:'fenced'`), because the
+   leader-gated pass *was* entered and attempted. (`outcome:'fenced'` is reserved for a *pre-pass*
+   fencing — a validate/authorize rejection before the callback ran.)
+
+**Attempted vs. completed.** `attempted` means the leader-gated pass was entered; `completed` means
+it ran to a `complete` status. They are distinct: a cancelled / interrupted / stale-leader pass is
+`attempted:true` but `completed:false`.
+
+**Residual limitation — partial-deletion statistics.** `stats.deletedRecordRows` / `stats.deletedNavRows`
+count rows that were *committed* by completed batches and may therefore be `> 0` even when
+`completed:false` and `reclaimed:false` (e.g. a quota failure on the final-manifest delete, or a
+cancellation after some batches committed). `reclaimed` is gated on `completed`, so a partially
+deleted revision is never reported as reclaimed; the row counts are diagnostic, not a success signal.
 
 ---
 
