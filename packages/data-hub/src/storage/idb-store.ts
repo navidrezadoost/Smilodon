@@ -47,6 +47,7 @@ import {
   recordKeyPrefix,
   withTransaction,
 } from './schema';
+import type { StoreScope } from './schema';
 
 /** Internal persisted shapes. */
 export interface ManifestRecord extends DatasetManifest {
@@ -404,41 +405,158 @@ export class IdbStore {
   ): Promise<void> {
     const db = await this.open();
     await withTransaction(db, [STORE_MANIFESTS, STORE_RECORDS], 'readonly', async (s) => {
-      const m = await s.get<ManifestRecord>(
+      await this.assertRevisionReadableInTx(s, ref, revision);
+    });
+  }
+
+  /**
+   * (P06-S3-R4 / R4-A) The pinned-read consistency validation, runnable INSIDE a caller's existing
+   * `readonly` transaction (`s`). Reading the manifest, rejecting `reclaiming`/missing, and the
+   * full-base row-count check within the SAME transaction as the actual record reads is what closes
+   * the read-to-GC TOCTOU: the validation and the reads observe one consistent snapshot, so GC cannot
+   * commit a reclamation marker + destructive batch *between* validation and read.
+   *
+   * Returns the manifest row (so the caller can resolve the overlay chain within the same snapshot).
+   */
+  private async assertRevisionReadableInTx(
+    s: StoreScope,
+    ref: DatasetRef,
+    revision: DatasetRevision,
+  ): Promise<ManifestRecord> {
+    const m = await s.get<ManifestRecord>(
+      STORE_MANIFESTS,
+      manifestKey(ref.datasetKey, ref.scopeIdentity, revision),
+    );
+    if (!m) {
+      throw new RevisionUnavailableError('pinned revision is no longer available', {
+        datasetKey: ref.datasetKey,
+        scopeIdentity: ref.scopeIdentity,
+        revision,
+        reason: 'manifest-missing',
+      });
+    }
+    if ((m as { reclaiming?: boolean }).reclaiming === true) {
+      throw new RevisionUnavailableError('pinned revision is being reclaimed (partial)', {
+        datasetKey: ref.datasetKey,
+        scopeIdentity: ref.scopeIdentity,
+        revision,
+        reason: 'reclaiming',
+      });
+    }
+    // Structural backstop for a full base: the recorded live record count must match the rows
+    // actually present (within this SAME snapshot). A partial base (some rows deleted, manifest
+    // retained) is rejected here.
+    const expected = m.integrityMetadata?.recordCount ?? 0;
+    if (m.origin === undefined && expected > 0) {
+      const prefix = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
+      const range = IDBKeyRange.bound(prefix, prefix + '\uffff');
+      const actual = await s.count(STORE_RECORDS, range);
+      if (actual !== expected) {
+        throw new RevisionUnavailableError('pinned revision is partially reclaimed', {
+          datasetKey: ref.datasetKey,
+          scopeIdentity: ref.scopeIdentity,
+          revision,
+          reason: 'row-count-mismatch',
+          expected,
+          actual,
+        });
+      }
+    }
+    return m;
+  }
+
+  /**
+   * (P06-S3-R4 / R4-A) Resolve the overlay chain AND validate every dependency INSIDE one readonly
+   * snapshot `s`. Walks `origin` manifests (same as {@link resolveChain}) but, for every entry that
+   * is not the requested (already-validated) head, reads its manifest and rejects a `reclaiming`/
+   * missing overlay-chain dependency. A partially-reclaimed ANCESTOR would otherwise silently resolve
+   * a deleted/missing overlay row to a stale ancestor value — this closes that path within the same
+   * transaction whose records are subsequently read. Returns the ordered chain newest→oldest.
+   */
+  private async resolveChainInTx(
+    s: StoreScope,
+    ref: DatasetRef,
+    revision: DatasetRevision,
+  ): Promise<DatasetRevision[]> {
+    const MAX_CHAIN = 1024;
+    const chain: DatasetRevision[] = [];
+    let cur: DatasetRevision | undefined = revision;
+    const seen = new Set<DatasetRevision>();
+    while (cur !== undefined && chain.length < MAX_CHAIN && !seen.has(cur)) {
+      seen.add(cur);
+      chain.push(cur);
+      const m: ManifestRecord | undefined = await s.get<ManifestRecord>(
         STORE_MANIFESTS,
-        manifestKey(ref.datasetKey, ref.scopeIdentity, revision),
+        manifestKey(ref.datasetKey, ref.scopeIdentity, cur),
       );
-      if (!m) {
-        throw new RevisionUnavailableError('pinned revision is no longer available', {
-          datasetKey: ref.datasetKey,
-          scopeIdentity: ref.scopeIdentity,
-          revision,
-          reason: 'manifest-missing',
-        });
-      }
-      if ((m as { reclaiming?: boolean }).reclaiming === true) {
-        throw new RevisionUnavailableError('pinned revision is being reclaimed (partial)', {
-          datasetKey: ref.datasetKey,
-          scopeIdentity: ref.scopeIdentity,
-          revision,
-          reason: 'reclaiming',
-        });
-      }
-      // Structural backstop for a full base: the recorded live record count must match the rows
-      // actually present. A partial base (some rows deleted, manifest retained) is rejected here.
-      const expected = m.integrityMetadata?.recordCount ?? 0;
-      if (m.origin === undefined && expected > 0) {
-        const prefix = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
-        const range = IDBKeyRange.bound(prefix, prefix + '\uffff');
-        const actual = await s.count(STORE_RECORDS, range);
-        if (actual !== expected) {
-          throw new RevisionUnavailableError('pinned revision is partially reclaimed', {
+      // The head was validated by assertRevisionReadableInTx; validate overlay-chain DEPENDENCIES.
+      if (m === undefined) {
+        if (cur !== revision) {
+          throw new RevisionUnavailableError('overlay-chain dependency is no longer available', {
             datasetKey: ref.datasetKey,
             scopeIdentity: ref.scopeIdentity,
             revision,
-            reason: 'row-count-mismatch',
-            expected,
-            actual,
+            dependency: cur,
+            reason: 'dependency-missing',
+          });
+        }
+      } else if (cur !== revision && (m as { reclaiming?: boolean }).reclaiming === true) {
+        throw new RevisionUnavailableError('overlay-chain dependency is being reclaimed (partial)', {
+          datasetKey: ref.datasetKey,
+          scopeIdentity: ref.scopeIdentity,
+          revision,
+          dependency: cur,
+          reason: 'dependency-reclaiming',
+        });
+      }
+      cur = m?.origin;
+    }
+    if (chain.length === 0) chain.push(revision);
+    return chain;
+  }
+
+  /**
+   * (P06-S3-R4 / R4-A) Re-validate, in a FRESH readonly snapshot, that the head and EVERY
+   * overlay-chain dependency are still readable: manifest present and NOT carrying the monotonic
+   * `reclaiming` marker. Called at a multi-transaction page's RESULT BOUNDARY. Because the marker is
+   * committed BEFORE the first destructive batch and only cleared by a completed reclamation (which
+   * deletes the manifest), if reclamation began at any point during the page assembly this check
+   * observes it and the page is rejected with {@link RevisionUnavailableError} — a page assembled
+   * across a reclamation start is never returned as a successful partial.
+   *
+   * This deliberately does NOT re-count a full base's rows per page (that would be O(base) work on a
+   * hot pagination path and is unnecessary: the monotonic marker is the required boundary signal; the
+   * expensive row-count backstop remains on the whole-revision reads — resolveByKeys / countRecords —
+   * where it runs inside their single transaction).
+   */
+  private async assertChainStillReadable(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    chain: readonly DatasetRevision[],
+  ): Promise<void> {
+    const db = await this.open();
+    await withTransaction(db, [STORE_MANIFESTS], 'readonly', async (s) => {
+      for (const dep of chain) {
+        const m = await s.get<ManifestRecord>(
+          STORE_MANIFESTS,
+          manifestKey(ref.datasetKey, ref.scopeIdentity, dep),
+        );
+        if (!m) {
+          throw new RevisionUnavailableError('pinned revision is no longer available', {
+            datasetKey: ref.datasetKey,
+            scopeIdentity: ref.scopeIdentity,
+            revision,
+            dependency: dep,
+            reason: 'manifest-missing',
+          });
+        }
+        if ((m as { reclaiming?: boolean }).reclaiming === true) {
+          throw new RevisionUnavailableError('pinned revision is being reclaimed (partial)', {
+            datasetKey: ref.datasetKey,
+            scopeIdentity: ref.scopeIdentity,
+            revision,
+            dependency: dep,
+            reason: 'reclaiming',
           });
         }
       }
@@ -462,10 +580,14 @@ export class IdbStore {
   ): Promise<Map<OptionKey, unknown>> {
     const out = new Map<OptionKey, unknown>();
     if (keys.length === 0) return out;
-    await this.assertRevisionReadable(ref, revision);
-    const chain = await this.resolveChain(ref, revision);
     const db = await this.open();
-    return withTransaction(db, [STORE_RECORDS], 'readonly', async (s) => {
+    // (P06-S3-R4 / R4-A) Validate the manifest, the reclaiming marker, the overlay-chain
+    // dependencies AND read the records in ONE readonly transaction: the validation and the reads
+    // share a single consistent IndexedDB snapshot, so a GC pass cannot commit a reclamation marker
+    // plus a destructive batch *between* validation and read (the read-to-GC TOCTOU is closed).
+    return withTransaction(db, [STORE_MANIFESTS, STORE_RECORDS], 'readonly', async (s) => {
+      await this.assertRevisionReadableInTx(s, ref, revision);
+      const chain = await this.resolveChainInTx(s, ref, revision);
       for (const key of keys) {
         // Probe newest→oldest; the first revision that has a row decides.
         for (let i = 0; i < chain.length; i++) {
@@ -490,11 +612,22 @@ export class IdbStore {
   async countRecords(ref: DatasetRef, revision: DatasetRevision): Promise<number> {
     // ADR-015: the resolved count is the base's rows minus keys tombstoned (or absent) at any
     // overlay above the base. For a full base (no origin) this is a pure count (fast path).
-    await this.assertRevisionReadable(ref, revision);
-    const chain = await this.resolveChain(ref, revision);
+    // (P06-S3-R4 / R4-A) Resolve the chain and validate the manifest (incl. reclaiming marker and,
+    // for a full base, the row-count backstop) in ONE readonly transaction. A single-layer read
+    // counts within that SAME snapshot, so the full-base fast path no longer performs a separate
+    // validation transaction and then a distinct count transaction (which let GC delete rows between
+    // them and produce a partial-but-successful count).
+    const db = await this.open();
+    const chain = await withTransaction(db, [STORE_MANIFESTS, STORE_RECORDS], 'readonly', async (s) => {
+      await this.assertRevisionReadableInTx(s, ref, revision);
+      return this.resolveChainInTx(s, ref, revision);
+    });
     if (chain.length === 1) {
-      const db = await this.open();
-      return withTransaction(db, [STORE_RECORDS], 'readonly', async (s) => {
+      return withTransaction(db, [STORE_MANIFESTS, STORE_RECORDS], 'readonly', async (s) => {
+        // Re-validate + count in one snapshot. (The reclaiming marker is monotonic: once set it is
+        // only cleared by a completed reclamation which deletes the manifest; a re-validation here
+        // guarantees the count and its validity come from the same snapshot.)
+        await this.assertRevisionReadableInTx(s, ref, revision);
         const prefix = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
         const range = IDBKeyRange.bound(prefix, prefix + '\uffff');
         return s.count(STORE_RECORDS, range);
@@ -684,6 +817,9 @@ export class IdbStore {
         stats.layers = 1;
       }
       if (opts.onStats) opts.onStats(stats!.freeze());
+      // (P06-S3-R4 / R4-A) Result-boundary consistency check: if a reclamation began during this
+      // page's read, reject rather than return a partial page.
+      await this.assertChainStillReadable(ref, revision, chain);
       return {
         records: out,
         nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
@@ -774,6 +910,11 @@ export class IdbStore {
       stats.bufferedMax = buffers.reduce((m, b, i) => Math.max(m, b.length - headIdx[i]), 0);
     }
     if (opts.onStats) opts.onStats(stats!.freeze());
+    // (P06-S3-R4 / R4-A) Result-boundary consistency check for the multi-transaction merge: all
+    // produced pages must have been assembled over a chain that stayed readable. A reclamation that
+    // started mid-assembly (monotonic `reclaiming` marker set, or a dependency removed) rejects the
+    // page — a merge is never returned as a successful partial after a reclamation began.
+    await this.assertChainStillReadable(ref, revision, chain);
     return {
       records: page,
       nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
