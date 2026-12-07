@@ -1,0 +1,205 @@
+{
+  "generatedAt": "2026-12-07T08:31:07.887Z",
+  "node": "v24.14.1",
+  "isolation": "one fresh browser context (fresh origin storage) per (browser, case); two real tabs/context",
+  "timeoutMs": 120000,
+  "consoleErrors": [],
+  "results": {
+    "chromium": {
+      "browser": "chromium 147.0.7727.15",
+      "launched": true,
+      "cases": {
+        "leader-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 124,
+          "detail": {
+            "hasWebLocks": true,
+            "epoch": 1,
+            "valid": true,
+            "state": "leader"
+          }
+        },
+        "leader-contended": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 124,
+          "detail": {
+            "hasWebLocks": true,
+            "gotGrant": false,
+            "state": "follower"
+          }
+        },
+        "stale-leader-fenced": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 86,
+          "detail": {
+            "takeoverGc": {
+              "hasWebLocks": true,
+              "epoch": 2,
+              "gcOutcome": "ran",
+              "reclaimed": [
+                1
+              ],
+              "activeRevision": 2,
+              "activeIntact": true
+            },
+            "aAttemptsAction": {
+              "fenced": true,
+              "grantedEpoch": 1,
+              "currentEpoch": 2,
+              "errName": "StaleLeadershipError"
+            },
+            "aFenced": true
+          }
+        },
+        "frozen-tab-recovery": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 53,
+          "detail": {
+            "hasWebLocks": true,
+            "aEpoch": 1,
+            "bEpoch": 2,
+            "aResumed": false,
+            "aState": "follower",
+            "aFenced": true
+          }
+        }
+      }
+    },
+    "firefox": {
+      "browser": "firefox 148.0.2",
+      "launched": true,
+      "cases": {
+        "leader-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 653,
+          "detail": {
+            "hasWebLocks": true,
+            "epoch": 1,
+            "valid": true,
+            "state": "leader"
+          }
+        },
+        "leader-contended": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 300,
+          "detail": {
+            "hasWebLocks": true,
+            "gotGrant": false,
+            "state": "follower"
+          }
+        },
+        "stale-leader-fenced": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 302,
+          "detail": {
+            "takeoverGc": {
+              "hasWebLocks": true,
+              "epoch": 2,
+              "gcOutcome": "ran",
+              "reclaimed": [
+                1
+              ],
+              "activeRevision": 2,
+              "activeIntact": true
+            },
+            "aAttemptsAction": {
+              "fenced": true,
+              "grantedEpoch": 1,
+              "currentEpoch": 2,
+              "errName": "StaleLeadershipError"
+            },
+            "aFenced": true
+          }
+        },
+        "frozen-tab-recovery": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 175,
+          "detail": {
+            "hasWebLocks": true,
+            "aEpoch": 1,
+            "bEpoch": 2,
+            "aResumed": false,
+            "aState": "follower",
+            "aFenced": true
+          }
+        }
+      }
+    },
+    "webkit": {
+      "browser": "webkit 26.4",
+      "launched": true,
+      "cases": {
+        "leader-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 153,
+          "detail": {
+            "hasWebLocks": true,
+            "epoch": 1,
+            "valid": true,
+            "state": "leader"
+          }
+        },
+        "leader-contended": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 266,
+          "detail": {
+            "hasWebLocks": true,
+            "gotGrant": false,
+            "state": "follower"
+          }
+        },
+        "stale-leader-fenced": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 261,
+          "detail": {
+            "takeoverGc": {
+              "hasWebLocks": true,
+              "epoch": 2,
+              "gcOutcome": "ran",
+              "reclaimed": [
+                1
+              ],
+              "activeRevision": 2,
+              "activeIntact": true
+            },
+            "aAttemptsAction": {
+              "fenced": true,
+              "grantedEpoch": 1,
+              "currentEpoch": 2,
+              "errName": "StaleLeadershipError"
+            },
+            "aFenced": true
+          }
+        },
+        "frozen-tab-recovery": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 142,
+          "detail": {
+            "hasWebLocks": true,
+            "aEpoch": 1,
+            "bEpoch": 2,
+            "aResumed": false,
+            "aState": "follower",
+            "aFenced": true
+          }
+        }
+      }
+    }
+  },
+  "summary": {
+    "pass": 12,
+    "total": 12
+  }
+}

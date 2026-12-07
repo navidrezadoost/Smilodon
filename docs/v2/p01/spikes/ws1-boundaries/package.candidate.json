@@ -1,0 +1,41 @@
+{
+  "name": "@smilodon/data-hub",
+  "version": "0.0.0-experimental",
+  "description": "Optional, framework-free persistence, lazy-search and sync layer for Smilodon selects",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./search": {
+      "types": "./dist/types/search.d.ts",
+      "import": "./dist/search.js"
+    },
+    "./storage": {
+      "types": "./dist/types/storage.d.ts",
+      "import": "./dist/storage.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md"],
+  "dependencies": {},
+  "peerDependencies": {
+    "@smilodon/core": ">=1.24.0",
+    "minisearch": ">=6",
+    "flexsearch": ">=0.7"
+  },
+  "peerDependenciesMeta": {
+    "@smilodon/core": { "optional": true },
+    "minisearch": { "optional": true },
+    "flexsearch": { "optional": true }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

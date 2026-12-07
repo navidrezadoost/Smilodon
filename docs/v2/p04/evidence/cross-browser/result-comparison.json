@@ -1,0 +1,68 @@
+{
+  "comparable": true,
+  "engines": [
+    "chromium 147.0.7727.15",
+    "firefox 148.0.2",
+    "webkit 26.4"
+  ],
+  "logicalIdentitiesMatch": true,
+  "strictViolations": [],
+  "acceptedEngineLayoutDiffs": [
+    {
+      "vs": "firefox 148.0.2",
+      "totalHeightRelDeltaPct": 9.4
+    },
+    {
+      "vs": "webkit 26.4",
+      "totalHeightRelDeltaPct": 13.7
+    }
+  ],
+  "toleranceNote": "Absolute offsets/total height diverge with real per-engine font metrics (>= sampled rows differ by engine-native line box heights). Logical identity, kind, measured flags, rowAtOffset/offsetOfRow self-consistency and monotonicity are enforced exactly (subpixel DOM tolerance 1.5px).",
+  "engineSummaries": [
+    {
+      "engine": "chromium 147.0.7727.15",
+      "rows": 210,
+      "headers": 10,
+      "totalHeight": 5744,
+      "sampleOffsets": [
+        0,
+        36,
+        566,
+        602,
+        2729,
+        2752,
+        5463
+      ]
+    },
+    {
+      "engine": "firefox 148.0.2",
+      "rows": 210,
+      "headers": 10,
+      "totalHeight": 6286,
+      "sampleOffsets": [
+        0,
+        39,
+        619,
+        658,
+        2986,
+        3011,
+        5979
+      ]
+    },
+    {
+      "engine": "webkit 26.4",
+      "rows": 210,
+      "headers": 10,
+      "totalHeight": 6532,
+      "sampleOffsets": [
+        0,
+        38,
+        643,
+        681,
+        3102,
+        3128,
+        6212
+      ]
+    }
+  ]
+}

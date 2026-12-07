@@ -1,0 +1,39 @@
+P04-S4 W06 — Full legacy regression gate (P04 exit readiness)
+Run date: 2026-12-06 on v2/p00-baseline @ P04-S4 HEAD
+Node v24.13.1 | TS 5.9.3 | Vitest 4.1.12 | CPU AMD Ryzen 9 7845HX
+
+Command                                                                          | Result                        | Exit
+---------------------------------------------------------------------------------+-------------------------------+-----
+npx vitest run --config packages/core/vitest.config.ts                            | 1640 passed, 1 expected fail, 1 skipped (114 files) | 0
+npx vitest run --config packages/core/vitest.data-loading.config.ts               | 48 passed (3 files)           | 0
+npx vitest run --config tests/contracts/vitest.config.ts                          | 73 passed, 6 skipped (7 files) | 0
+npx vitest run --config packages/data-hub/vitest.config.ts                        | 166 passed (15 files)         | 0
+npx vitest run --config packages/core/vitest.ssr.config.ts                        | 10 passed (2 files)           | 0
+npx tsc --noEmit                                                                  | 0 errors                      | 0
+npm run typecheck (root + core + angular)                                         | 0 errors                      | 0
+npm run build (12 workspaces)                                                     | success                       | 0
+npm run lint                                                                      | 3 errors, 6 warnings          | 1
+
+Baseline comparison (vs project baseline 8801249):
+- core legacy: IDENTICAL (1640 / 1 expected-fail / 1 skipped)
+- data-loading: IDENTICAL (48)
+- contracts: IDENTICAL (73 pass / 6 skip)
+- data-hub: IDENTICAL (166)
+- ssr: IDENTICAL (10)
+- tsc / typecheck: 0 (matches W00 qualification)
+
+INTENTIONAL vs BASELINE DEVIATIONS:
+- `tsc --noEmit` at repo root now excludes docs evidence fixtures and build outputs
+  (root tsconfig.json "exclude": node_modules, dist, **/dist, docs/**/evidence/**).
+  This is W00's documented verification-exception closure: those fixtures are esbuild-
+  bundled, never typechecked as source; excluding them does NOT hide source errors.
+- transport.spec.ts TS2339 (W00.2) fixed in place (FakeWorker.received typed to include init).
+
+PRE-EXISTING, NOT INTRODUCED BY P04-S4:
+- lint 3 errors / 6 warnings, all in files untouched during S2..S4:
+    packages/data-hub-react/src/use-data-hub-select.ts (react-hooks rule definition missing)
+    packages/data-hub/src/transport/stream-downloader.ts (no-unsafe-finally)
+    scripts/benchmark.js (unused vars -> warnings)
+  Last touched at P03-S4 (4534df1). Device: KNOWN_BASELINE (lint debt), not a P04-S4 regression.
+
+VERDICT: W06 regression gate PASSES. No source/test regression introduced by P04-S2..S4.

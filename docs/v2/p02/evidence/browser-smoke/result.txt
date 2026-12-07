@@ -1,0 +1,6 @@
+SMOKE RESULT: {
+  "idb": true,
+  "resolve": true,
+  "worker": true,
+  "errors": []
+}

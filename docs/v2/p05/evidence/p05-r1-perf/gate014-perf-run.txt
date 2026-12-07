@@ -1,0 +1,54 @@
+
+ RUN  v2.1.9 /tmp/smilodon-p00-verify/packages/data-hub
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > cold install + warm validation + 20 successive publications + storage stabilization
+[PERF100K EXTRA] {"workload":"cold-install","N":100000,"elapsedMs":16233,"maxSyncBlockMs":531.4,"initialRows":100000,"initialApproxBytes":15155560,"mem":{"rssMB":564.3,"heapUsedMB":216.8}}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > cold install + warm validation + 20 successive publications + storage stabilization
+[PERF100K] {"op":"warmValidation","samples":30,"p50":51.65,"p95":53.74,"max":53.87,"mean":51.92,"extra":{"records":100000}}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > cold install + warm validation + 20 successive publications + storage stabilization
+[PERF100K EXTRA] {"workload":"twenty-publications","pubN":10000,"growthPerRevBytes":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"retainedRevisionCounts":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"finalRows":10000,"finalApproxBytes":1475560,"stabilized":true,"mem":{"rssMB":895.7,"heapUsedMB":230.6}}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > cold install + warm validation + 20 successive publications + storage stabilization
+[PERF100K] {"op":"navAfter20Updates","samples":30,"p50":2.76,"p95":3.78,"max":6.1,"mean":2.96,"extra":{"emitted":100}}
+[PERF100K EXTRA] {"workload":"memory","before":{"rssMB":83.1,"heapUsedMB":14.2},"after":{"rssMB":895.7,"heapUsedMB":185.4}}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > small / large / tombstone-heavy deltas (O(change) write cost)
+[PERF100K] {"op":"smallDelta(100)","samples":30,"p50":1.87,"p95":2.17,"max":4.12,"mean":1.92}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > small / large / tombstone-heavy deltas (O(change) write cost)
+[PERF100K] {"op":"largeDelta(20000)","samples":3,"p50":529.84,"p95":536.08,"max":536.77,"mean":531.79}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > small / large / tombstone-heavy deltas (O(change) write cost)
+[PERF100K] {"op":"tombstoneDelta(5000)","samples":10,"p50":63.94,"p95":66.36,"max":66.95,"mean":63.94}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > compaction (flatten) + GC + interrupted-GC recovery at representative TAIL_N
+[PERF100K EXTRA] {"op":"recovery-after-interrupted-gc","abortedDeletedRows":0,"afterAbortRows":6000,"resumedDeletedRows":0,"resumeMs":0,"afterResumeRows":6000,"converged":true}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > active sparse query during publication (concurrent read while a new revision publishes)
+[PERF100K] {"op":"sparse-query-during-publication","samples":365,"p50":0.37,"p95":0.46,"max":861.91,"mean":2.89,"extra":{"errors":0,"publishWallMs":1057}}
+
+stdout | tests/sync/perf-100k-gate014.spec.ts > P05-R1 A2 — 100k scalability closeout (N=100000) > summary
+
+[PERF100K SUMMARY] op | n | p50ms | p95ms | maxms | meanms | extra
+[PERF100K SUMMARY] warmValidation | 30 | 51.65 | 53.74 | 53.87 | 51.92 | {"records":100000}
+[PERF100K SUMMARY] navAfter20Updates | 30 | 2.76 | 3.78 | 6.1 | 2.96 | {"emitted":100}
+[PERF100K SUMMARY] smallDelta(100) | 30 | 1.87 | 2.17 | 4.12 | 1.92
+[PERF100K SUMMARY] largeDelta(20000) | 3 | 529.84 | 536.08 | 536.77 | 531.79
+[PERF100K SUMMARY] tombstoneDelta(5000) | 10 | 63.94 | 66.36 | 66.95 | 63.94
+[PERF100K SUMMARY] compaction(flatten)6k | 1 | 2704 | 2704 | 2704 | 2704 | {"maxSyncBlockMs":10.2,"txns":{"total":20,"rw":6,"ro":14}}
+[PERF100K SUMMARY] gc-reclaim6k | 1 | 6484 | 6484 | 6484 | 6484 | {"peakRows":24750,"peakApproxBytes":3586740,"postGcRows":6000,"postGcApproxBytes":883560,"recordsReclaimed":18750,"revisionsReclaimed":4,"maxSyncBlockMs":9.5,"txns":{"total":35,"rw":32,"ro":3}}
+[PERF100K SUMMARY] sparse-query-during-publication | 365 | 0.37 | 0.46 | 861.91 | 2.89 | {"errors":0,"publishWallMs":1057}
+
+ ✓ tests/sync/perf-100k-gate014.spec.ts (5 tests) 227433ms
+   ✓ P05-R1 A2 — 100k scalability closeout (N=100000) > cold install + warm validation + 20 successive publications + storage stabilization 178066ms
+   ✓ P05-R1 A2 — 100k scalability closeout (N=100000) > small / large / tombstone-heavy deltas (O(change) write cost) 22928ms
+   ✓ P05-R1 A2 — 100k scalability closeout (N=100000) > compaction (flatten) + GC + interrupted-GC recovery at representative TAIL_N 9612ms
+   ✓ P05-R1 A2 — 100k scalability closeout (N=100000) > active sparse query during publication (concurrent read while a new revision publishes) 16826ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  11:46:00
+   Duration  227.74s (transform 79ms, setup 22ms, collect 68ms, tests 227.43s, environment 0ms, prepare 57ms)
+

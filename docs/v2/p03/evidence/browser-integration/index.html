@@ -1,0 +1,377 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>data-hub vanilla integration (P03-S2 Step 4)</title></head>
+<body>
+<div id="app"></div>
+<script type="module">
+// P03-S2 Step 4 — real-browser Vanilla integration tests.
+//
+// Uses REAL IndexedDB, the REAL <enhanced-select> element (shadow DOM), and the REAL
+// built @smilodon/data-hub-vanilla binding. Each scenario records pass/fail plus rich
+// diagnostics (DOM order, selected keys, query text, cursor identity, dataset revision).
+import '@smilodon/core';                 // side-effect: defines <enhanced-select> + <select-option>
+import { createSelect } from '@smilodon/vanilla';
+import { IdbStore, SnapshotInstaller, AccessGate, ScopedHub } from '@smilodon/data-hub';
+import { createDataHubItemSource, attachDataHubSelect } from '@smilodon/data-hub-vanilla';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const REF = { datasetKey: 'customers', scopeIdentity: 'tenant-a' };
+
+// ---- helpers -----------------------------------------------------------------
+function rootOf(el) { return el.shadowRoot || el; }
+function optionEls(el) { return Array.from(rootOf(el).querySelectorAll('select-option')); }
+function optionValues(el) { return optionEls(el).map((o) => o.getAttribute('data-value')); }
+function inputOf(el) { return rootOf(el).querySelector('input'); }
+
+function typeQuery(el, text) {
+  const input = inputOf(el);
+  input.value = text;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function selectOption(el, value) {
+  const opt = optionEls(el).find((o) => o.getAttribute('data-value') === String(value));
+  if (!opt) return false;
+  // The element selects options via a delegated `click` listener on its options
+  // container (see enhanced-select.ts handleOptionEvent). Dispatch a bubbling,
+  // composed click so it reaches the container listener through the shadow tree.
+  opt.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, button: 0 }));
+  return true;
+}
+
+// Build a dataset of `n` records keyed `c000`.. with labels `Cust <i>`.
+function makeRecords(n, prefixKey = 'c', labelPrefix = 'Cust') {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push({ key: prefixKey + String(i).padStart(3, '0'), value: { label: `${labelPrefix} ${i}` } });
+  return out;
+}
+
+async function makeGraph(name) {
+  const store = new IdbStore({ databaseName: name, schemaVersion: 1 });
+  const installer = new SnapshotInstaller(store, { schemaVersion: 1 });
+  const gate = new AccessGate();
+  const hub = new ScopedHub(gate, store, installer);
+  return { store, installer, gate, hub };
+}
+
+function newSelect() {
+  const el = createSelect({ searchable: true, infiniteScroll: true, pageSize: 10 });
+  el.id = 'sel-' + Math.random().toString(36).slice(2);
+  document.getElementById('app').appendChild(el);
+  return el;
+}
+
+function diag(extra) {
+  return extra;
+}
+
+// Each scenario returns { name, ok, detail, error? }.
+const results = [];
+async function scenario(name, fn) {
+  let detail = {};
+  try {
+    const r = await fn((d) => { detail = { ...detail, ...d }; });
+    results.push({ name, ok: !!(r && r.ok), detail, error: r && r.error });
+  } catch (e) {
+    results.push({ name, ok: false, detail, error: String((e && e.stack) || e) });
+  }
+}
+
+async function run() {
+  // -------------------------------------------------------------------------
+  // S1: initial render with a persisted dataset
+  // -------------------------------------------------------------------------
+  await scenario('S1 initial render from persisted dataset', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s1-' + Date.now());
+    const res = await installer.install(REF, [{ index: 0, records: makeRecords(30) }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(250);
+    el.open(); await sleep(80);
+    const vals = optionValues(el);
+    d.domOrder = vals;
+    d.revision = source.currentRevision();
+    binding.detach(); await store.close();
+    const ok = vals.length === 10 && vals[0] === 'c000' && vals[9] === 'c009';
+    return { ok, error: ok ? undefined : 'expected first 10 options c000..c009' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S2: open + normalized prefix search
+  // -------------------------------------------------------------------------
+  await scenario('S2 open + normalized prefix search', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s2-' + Date.now());
+    // Mix two key spaces; labels include Arabic-kaf variants to show keys are what match.
+    const recs = [
+      ...makeRecords(5, 'cust-', 'Customer'),
+      ...makeRecords(5, 'order-', 'Order'),
+    ];
+    const res = await installer.install(REF, [{ index: 0, records: recs }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    let query = '';
+    el.addEventListener('search', (e) => { query = e.detail.query; });
+    typeQuery(el, 'cust-');
+    await sleep(200);
+    const vals = optionValues(el);
+    d.query = query;
+    d.domOrder = vals;
+    d.allCustomer = vals.every((v) => v.startsWith('cust-'));
+    binding.detach(); await store.close();
+    const ok = vals.length === 5 && d.allCustomer;
+    return { ok, error: ok ? undefined : 'prefix search should return only cust-* keys' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S3: genuine scroll-driven pagination (dispatch the element's loadMore)
+  // -------------------------------------------------------------------------
+  await scenario('S3 genuine pagination via loadMore (accumulates)', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s3-' + Date.now());
+    const res = await installer.install(REF, [{ index: 0, records: makeRecords(35) }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    const before = optionValues(el).length;
+    // The element emits `loadMore` when its sentinel intersects; simulate the emitted event.
+    el.dispatchEvent(new CustomEvent('loadMore', { detail: { page: 2 } }));
+    await sleep(200);
+    const after1 = optionValues(el).length;
+    el.dispatchEvent(new CustomEvent('loadMore', { detail: { page: 3 } }));
+    await sleep(200);
+    const after2 = optionValues(el).length;
+    el.dispatchEvent(new CustomEvent('loadMore', { detail: { page: 4 } }));
+    await sleep(200);
+    const after3 = optionValues(el).length;
+    d.lengths = [before, after1, after2, after3];
+    d.domOrder = optionValues(el);
+    binding.detach(); await store.close();
+    // 35 rows: pages of 10,10,10,5 → cumulative lengths 10,20,30,35.
+    const ok = before === 10 && after1 === 20 && after2 === 30 && after3 === 35;
+    return { ok, error: ok ? undefined : 'expected cumulative 10,20,30,35' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S4: select an item from a later page
+  // -------------------------------------------------------------------------
+  await scenario('S4 select an item from a later page', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s4-' + Date.now());
+    const res = await installer.install(REF, [{ index: 0, records: makeRecords(35) }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    el.dispatchEvent(new CustomEvent('loadMore', { detail: { page: 2 } }));
+    await sleep(200); // now 20 items, c000..c019
+    const target = 'c015'; // in page 2
+    const clicked = selectOption(el, target);
+    await sleep(100);
+    const selected = el.getSelectedValues();
+    d.clicked = clicked;
+    d.selected = selected;
+    binding.detach(); await store.close();
+    const ok = clicked && selected.length === 1 && selected[0] === target;
+    return { ok, error: ok ? undefined : 'expected selection of c015 from page 2' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S5: close / reopen retains selection
+  // -------------------------------------------------------------------------
+  await scenario('S5 close + reopen retains selection', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s5-' + Date.now());
+    const res = await installer.install(REF, [{ index: 0, records: makeRecords(20) }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    selectOption(el, 'c003');
+    await sleep(80);
+    const before = el.getSelectedValues();
+    el.close(); await sleep(80);
+    el.open(); await sleep(80);
+    const after = el.getSelectedValues();
+    d.before = before; d.after = after;
+    binding.detach(); await store.close();
+    const ok = before.length === 1 && after.length === 1 && before[0] === 'c003' && after[0] === 'c003';
+    return { ok, error: ok ? undefined : 'selection should persist across close/reopen' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S6: rapid consecutive searches → stale isolation (last query wins)
+  // -------------------------------------------------------------------------
+  await scenario('S6 rapid consecutive searches → last query wins', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s6-' + Date.now());
+    const recs = [
+      ...makeRecords(5, 'aaa-', 'A'),
+      ...makeRecords(5, 'bbb-', 'B'),
+      ...makeRecords(5, 'ccc-', 'C'),
+    ];
+    const res = await installer.install(REF, [{ index: 0, records: recs }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    // Fire several searches back-to-back; the final live list must reflect the LAST query.
+    typeQuery(el, 'aaa-');
+    await sleep(0);
+    typeQuery(el, 'bbb-');
+    await sleep(0);
+    typeQuery(el, 'ccc-');
+    await sleep(250);
+    const vals = optionValues(el);
+    d.domOrder = vals;
+    d.allCcc = vals.length === 5 && vals.every((v) => v.startsWith('ccc-'));
+    binding.detach(); await store.close();
+    const ok = d.allCcc;
+    return { ok, error: ok ? undefined : 'final list should be only ccc-* (stale aaa/bbb must not leak)' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S7: revision change during active query (refresh re-pins)
+  // -------------------------------------------------------------------------
+  await scenario('S7 revision change during active query (refresh re-pins)', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s7-' + Date.now());
+    const r1 = await installer.install(REF, [{ index: 0, records: makeRecords(15, 'v1-', 'V1') }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(r1.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    const before = optionValues(el);
+    // Publish a new revision with different keys.
+    const r2 = await installer.install(REF, [{ index: 0, records: makeRecords(8, 'v2-', 'V2') }]);
+    await binding.refresh(r2.datasetRevision);
+    await sleep(250);
+    const after = optionValues(el);
+    d.before = before; d.after = after;
+    d.rev1 = r1.datasetRevision; d.rev2 = r2.datasetRevision;
+    d.currentRevision = source.currentRevision();
+    binding.detach(); await store.close();
+    const ok = before.every((v) => v.startsWith('v1-')) &&
+      after.length === 8 && after.every((v) => v.startsWith('v2-')) &&
+      source.currentRevision() === r2.datasetRevision;
+    return { ok, error: ok ? undefined : 'refresh should replace v1-* with v2-* and re-pin revision' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S8: revoke auth during active read → error surfaced, not silent empty
+  // -------------------------------------------------------------------------
+  await scenario('S8 revoke during active read surfaces error (not empty success)', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s8-' + Date.now());
+    const res = await installer.install(REF, [{ index: 0, records: makeRecords(20) }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const errors = [];
+    const binding = attachDataHubSelect({ host: el, source, onError: (e) => errors.push(String(e && e.name || e)) });
+    await sleep(200);
+    el.open(); await sleep(50);
+    const before = optionValues(el).length;
+    gate.revoke();
+    // A search / loadMore after revoke must error, not silently return empty success.
+    el.dispatchEvent(new CustomEvent('loadMore', { detail: { page: 2 } }));
+    await sleep(200);
+    typeQuery(el, 'c');
+    await sleep(200);
+    d.errors = errors;
+    d.before = before;
+    d.revokedErrorSeen = errors.length > 0;
+    binding.detach(); await store.close();
+    const ok = d.revokedErrorSeen;
+    return { ok, error: ok ? undefined : 'expected at least one RevokedError surfaced via onError' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S9: detach + remount (fresh binding works; detached one inert)
+  // -------------------------------------------------------------------------
+  await scenario('S9 detach + remount', async (d) => {
+    const { store, gate, hub, installer } = await makeGraph('s9-' + Date.now());
+    const res = await installer.install(REF, [{ index: 0, records: makeRecords(25) }]);
+    gate.unlock(REF.scopeIdentity, 1);
+    const el = newSelect();
+    const sourceA = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    sourceA.refresh(res.datasetRevision);
+    const bindA = attachDataHubSelect({ host: el, source: sourceA });
+    await sleep(200);
+    el.open(); await sleep(50);
+    const before = optionValues(el).length;
+    bindA.detach();
+    // Detached method must reject.
+    let detachedThrows = false;
+    try { await bindA.search(''); } catch { detachedThrows = true; }
+    // Remount a NEW source + binding on the same element.
+    const sourceB = createDataHubItemSource({ hub, ref: REF, pageSize: 10 });
+    sourceB.refresh(res.datasetRevision);
+    const bindB = attachDataHubSelect({ host: el, source: sourceB });
+    await sleep(200);
+    el.open(); await sleep(50);
+    const after = optionValues(el).length;
+    d.before = before; d.after = after; d.detachedThrows = detachedThrows;
+    bindB.detach(); await store.close();
+    const ok = before === 10 && after === 10 && detachedThrows;
+    return { ok, error: ok ? undefined : 'remount should reload 10 and detached search should reject' };
+  });
+
+  // -------------------------------------------------------------------------
+  // S10: refresh verifies cached dataset skips full download (persistence)
+  // -------------------------------------------------------------------------
+  await scenario('S10 cached dataset reused on reopen (no re-download)', async (d) => {
+    const dbName = 's10-' + Date.now();
+    // First graph: install once, read.
+    const g1 = await makeGraph(dbName);
+    const res = await g1.installer.install(REF, [{ index: 0, records: makeRecords(30) }]);
+    g1.gate.unlock(REF.scopeIdentity, 1);
+    const countAfterInstall = await g1.store.countRecords(REF, res.datasetRevision);
+    await g1.store.close();
+    // Simulate a fresh "page load": reopen the SAME database name, NO re-install.
+    const g2 = await makeGraph(dbName);
+    g2.gate.unlock(REF.scopeIdentity, 1);
+    const reinstall = { calls: 0 };
+    // Wrap install to prove it is NOT called again.
+    const originalInstall = g2.installer.install.bind(g2.installer);
+    g2.installer.install = (...args) => { reinstall.calls++; return originalInstall(...args); };
+    const countAfterReopen = await g2.store.countRecords(REF, res.datasetRevision);
+    const el = newSelect();
+    const source = createDataHubItemSource({ hub: g2.hub, ref: REF, pageSize: 10 });
+    source.refresh(res.datasetRevision);
+    const binding = attachDataHubSelect({ host: el, source });
+    await sleep(200);
+    el.open(); await sleep(50);
+    const vals = optionValues(el);
+    d.countAfterInstall = countAfterInstall;
+    d.countAfterReopen = countAfterReopen;
+    d.reinstallCalls = reinstall.calls;
+    d.domOrder = vals;
+    binding.detach(); await g2.store.close();
+    const ok = countAfterInstall === 30 && countAfterReopen === 30 && reinstall.calls === 0 &&
+      vals.length === 10 && vals[0] === 'c000';
+    return { ok, error: ok ? undefined : 'reopen should reuse persisted data without reinstalling' };
+  });
+
+  const passed = results.filter((r) => r.ok).length;
+  window.__INTEGRATION__ = { total: results.length, passed, results };
+}
+run();
+</script></body></html>

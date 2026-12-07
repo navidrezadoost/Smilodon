@@ -1,0 +1,30 @@
+P05-W08.6 cross-engine sync qualification — 2026-12-06T11:17:24.538Z
+Node v24.14.1
+
+### chromium 147.0.7727.15 — PASS (reported chromium)
+  PASS  E1 install-publishes: rev=1(want 1) rows=300
+  PASS  E2 delta-atomic: rev 1->2; upsert/delete verified
+  PASS  E3 delta-conflict: rejected=true active 2->2
+  PASS  E4 generation-fence: rejected=true
+  PASS  E5 partial-not-active: rejected=true active=1(prior 1) recover=0
+  PASS  E6 recovery-idempotent: recover=0,0 active=1
+  PASS  E7 delete-tombstone: rev=2 rows=0 deleted=15
+
+### firefox 148.0.2 — PASS (reported firefox)
+  PASS  E1 install-publishes: rev=1(want 1) rows=300
+  PASS  E2 delta-atomic: rev 1->2; upsert/delete verified
+  PASS  E3 delta-conflict: rejected=true active 2->2
+  PASS  E4 generation-fence: rejected=true
+  PASS  E5 partial-not-active: rejected=true active=1(prior 1) recover=0
+  PASS  E6 recovery-idempotent: recover=0,0 active=1
+  PASS  E7 delete-tombstone: rev=2 rows=0 deleted=15
+
+### webkit 26.4 — PASS (reported webkit)
+  PASS  E1 install-publishes: rev=1(want 1) rows=300
+  PASS  E2 delta-atomic: rev 1->2; upsert/delete verified
+  PASS  E3 delta-conflict: rejected=true active 2->2
+  PASS  E4 generation-fence: rejected=true
+  PASS  E5 partial-not-active: rejected=true active=1(prior 1) recover=0
+  PASS  E6 recovery-idempotent: recover=0,0 active=1
+  PASS  E7 delete-tombstone: rev=2 rows=0 deleted=15
+

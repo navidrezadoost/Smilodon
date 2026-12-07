@@ -1,0 +1,9 @@
+P04-S4 W05 cross-browser performance — 2026-12-06T08:00:52.555Z
+Engine: firefox 148.0.2
+perf.memory exposed: false; mountedDom=14 (constant=true)
+Longest single op (100k init) max long task: 0ms
+
+size | init(ms) | update p50/p95(ms) | offset p50/p95(us) | inverse p50/p95(us) | anchor p50/p95(us) | measured | deepSeekOk | heapMB
+5000 | 0 | 0/0 | 0/0 | 0/0 | 0/0 | 1175 | true | NOT_MEASURABLE
+50000 | 7 | 0/0 | 0/0 | 0/0 | 0/0 | 1202 | true | NOT_MEASURABLE
+100000 | 14 | 0/0 | 0/0 | 0/0 | 0/0 | 1202 | true | NOT_MEASURABLE

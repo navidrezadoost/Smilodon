@@ -1,0 +1,24 @@
+P06-S2 leader failover cross-browser qualification
+generated: 2026-12-07T08:31:07.887Z
+node: v24.14.1
+isolation: one fresh browser context (fresh origin storage) per (browser, case); two real tabs/context
+consoleErrors: 0
+SUMMARY: 12/12 PASS
+
+== chromium 147.0.7727.15 ==
+  leader-acquire: PASS (124ms) locks=true
+  leader-contended: PASS (124ms) locks=true
+  stale-leader-fenced: PASS (86ms) locks=true
+  frozen-tab-recovery: PASS (53ms) locks=true
+
+== firefox 148.0.2 ==
+  leader-acquire: PASS (653ms) locks=true
+  leader-contended: PASS (300ms) locks=true
+  stale-leader-fenced: PASS (302ms) locks=true
+  frozen-tab-recovery: PASS (175ms) locks=true
+
+== webkit 26.4 ==
+  leader-acquire: PASS (153ms) locks=true
+  leader-contended: PASS (266ms) locks=true
+  stale-leader-fenced: PASS (261ms) locks=true
+  frozen-tab-recovery: PASS (142ms) locks=true

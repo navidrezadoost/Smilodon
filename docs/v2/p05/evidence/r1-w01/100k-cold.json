@@ -1,0 +1,86 @@
+{
+  "generatedAt": "2026-12-06T11:45:02.503Z",
+  "browser": "Chromium 147.0.7727.15",
+  "node": "v24.13.1",
+  "isolation": "one fresh browser context (fresh DB) per (size, workload)",
+  "timeoutMs": 300000,
+  "consoleErrors": [],
+  "samples": [
+    {
+      "size": 100000,
+      "workload": "cold",
+      "ok": true,
+      "totalMs": 85845,
+      "stages": {
+        "acquire": 32,
+        "validate": 0,
+        "staging": 32161,
+        "materialize": 0,
+        "delta": 0,
+        "publish": 53540,
+        "nav": 0,
+        "total": 85845
+      },
+      "probe": {
+        "txCount": 204,
+        "requestCount": 300010,
+        "byStore": {
+          "meta": 5,
+          "manifests": 4,
+          "staging": 200001,
+          "records": 100000
+        },
+        "byMode": {
+          "readwrite": 204
+        },
+        "rowsWritten": 200006,
+        "getAllRows": 100000,
+        "cursorSteps": 0,
+        "txDurMs": {
+          "n": 204,
+          "p50": 160,
+          "p95": 307,
+          "max": 53539,
+          "sum": 85692
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 1,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 1,
+            "requests": 3
+          },
+          "staging:readwrite": {
+            "count": 200,
+            "totalMs": 32151,
+            "requests": 100000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 53539,
+            "requests": 200005
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 36952048,
+        "usageDelta": 36952048,
+        "rowsRecords": 100000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 1
+        },
+        "retiredRevisions": 0,
+        "retiredRecordRows": 0
+      },
+      "activeRevision": 1,
+      "recordCount": 100000,
+      "wallMs": 86135
+    }
+  ]
+}

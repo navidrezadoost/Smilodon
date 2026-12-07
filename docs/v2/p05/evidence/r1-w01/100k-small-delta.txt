@@ -1,0 +1,18 @@
+P05-R1-W01 root-cause profiling — 2026-12-06T11:54:36.974Z
+Browser: Chromium 147.0.7727.15; Node v24.13.1; isolation: one fresh browser context (fresh DB) per (size, workload); timeout=300000ms
+consoleErrors=0
+
+Stage ms (this sample): acquire=chunk build, staging=stageRows, materialize=streamOrdered drain,
+  delta=in-memory op application (remainder), publish=publish tx (getAll staging + N puts + N dels).
+Probe: tx / request counts, getAllRows=rows materialized by getAll() (staging scan = O(N) publish cost),
+  cursorSteps=records walked by openCursor (streamOrdered / readPage).
+Storage: rows=physical `records` rows (all revisions), retiredRows=records rows of superseded revisions.
+
+### size=100000 small-delta  total=231330ms wall=231700ms
+  stages(ms): acquire=0 staging=73595 materialize=921 delta=125 publish=70586
+  probe: tx=155 req=300063 rowsWritten=200006 getAllRows=100000 cursorSteps=100098 txMax=70586ms
+  byStore: {"meta":6,"manifests":6,"records":100050,"staging":200001}
+  txByShape: {"meta:readwrite":{"count":1,"totalMs":1,"requests":2},"meta,manifests:readonly":{"count":1,"totalMs":0,"requests":2},"manifests:readwrite":{"count":2,"totalMs":0,"requests":3},"records:readonly":{"count":50,"totalMs":856,"requests":50},"staging:readwrite":{"count":100,"totalMs":73588,"requests":100000},"meta,manifests,records,staging:readwrite":{"count":1,"totalMs":70586,"requests":200006}}
+  storage: rows=200000 stagingRows=0 retiredRows=100000 retiredRevisions=1 usageDelta=52794651 manifests={"published":2}
+  activeRevision=2 recordCount=100000
+

@@ -1,0 +1,18 @@
+[PERF100K] install N=100000 cold once: 16183ms
+[PERF100K] {"op":"firstPage","samples":30,"p50":12.44,"p95":14.02,"max":15.21,"mean":12.65,"extra":{"emitted":100}}
+[PERF100K] {"op":"pageDeep","samples":30,"p50":3.77,"p95":6.24,"max":6.53,"mean":4.06}
+[PERF100K] {"op":"fullScan","samples":2,"p50":108855.44,"p95":109168.08,"max":109202.81,"mean":108855.44,"extra":{"records":97500}}
+[PERF100K] {"op":"pointLookup50","samples":50,"p50":1.33,"p95":1.43,"max":5.06,"mean":1.44}
+[PERF100K] {"op":"prefixSearch","samples":30,"p50":6.09,"p95":10.46,"max":16.69,"mean":6.81}
+[PERF100K] {"op":"deltaApply1k","samples":10,"p50":14.52,"p95":25651.56,"max":46625.78,"mean":4675.45}
+[PERF100K] {"op":"flatten20k","samples":3,"p50":0.03,"p95":21849.98,"max":24277.75,"mean":8092.6}
+[PERF100K] {"op":"reclaim20k","samples":1,"p50":54079.43,"p95":54079.43,"max":54079.43,"mean":54079.43,"extra":{"reclaimed":4,"deletedRows":62500}}
+[PERF100K SUMMARY] op | n | p50ms | p95ms | maxms | meanms
+[PERF100K SUMMARY] firstPage | 30 | 12.44 | 14.02 | 15.21 | 12.65 | {"emitted":100}
+[PERF100K SUMMARY] pageDeep | 30 | 3.77 | 6.24 | 6.53 | 4.06
+[PERF100K SUMMARY] fullScan | 2 | 108855.44 | 109168.08 | 109202.81 | 108855.44 | {"records":97500}
+[PERF100K SUMMARY] pointLookup50 | 50 | 1.33 | 1.43 | 5.06 | 1.44
+[PERF100K SUMMARY] prefixSearch | 30 | 6.09 | 10.46 | 16.69 | 6.81
+[PERF100K SUMMARY] deltaApply1k | 10 | 14.52 | 25651.56 | 46625.78 | 4675.45
+[PERF100K SUMMARY] flatten20k | 3 | 0.03 | 21849.98 | 24277.75 | 8092.6
+[PERF100K SUMMARY] reclaim20k | 1 | 54079.43 | 54079.43 | 54079.43 | 54079.43 | {"reclaimed":4,"deletedRows":62500}

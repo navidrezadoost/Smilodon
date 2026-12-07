@@ -1,0 +1,97 @@
+{
+  "generatedAt": "2026-12-06T11:54:36.974Z",
+  "browser": "Chromium 147.0.7727.15",
+  "node": "v24.13.1",
+  "isolation": "one fresh browser context (fresh DB) per (size, workload)",
+  "timeoutMs": 300000,
+  "consoleErrors": [],
+  "samples": [
+    {
+      "size": 100000,
+      "workload": "small-delta",
+      "ok": true,
+      "totalMs": 231330,
+      "stages": {
+        "acquire": 0,
+        "validate": 0,
+        "staging": 73595,
+        "materialize": 921,
+        "delta": 125,
+        "publish": 70586,
+        "nav": 0,
+        "total": 231330
+      },
+      "probe": {
+        "txCount": 155,
+        "requestCount": 300063,
+        "byStore": {
+          "meta": 6,
+          "manifests": 6,
+          "records": 100050,
+          "staging": 200001
+        },
+        "byMode": {
+          "readwrite": 104,
+          "readonly": 51
+        },
+        "rowsWritten": 200006,
+        "getAllRows": 100000,
+        "cursorSteps": 100098,
+        "txDurMs": {
+          "n": 155,
+          "p50": 583,
+          "p95": 973,
+          "max": 70586,
+          "sum": 145032
+        },
+        "txByStore": {
+          "meta:readwrite": {
+            "count": 1,
+            "totalMs": 1,
+            "requests": 2
+          },
+          "meta,manifests:readonly": {
+            "count": 1,
+            "totalMs": 0,
+            "requests": 2
+          },
+          "manifests:readwrite": {
+            "count": 2,
+            "totalMs": 0,
+            "requests": 3
+          },
+          "records:readonly": {
+            "count": 50,
+            "totalMs": 856,
+            "requests": 50
+          },
+          "staging:readwrite": {
+            "count": 100,
+            "totalMs": 73588,
+            "requests": 100000
+          },
+          "meta,manifests,records,staging:readwrite": {
+            "count": 1,
+            "totalMs": 70586,
+            "requests": 200006
+          }
+        }
+      },
+      "storage": {
+        "usageBefore": 0,
+        "usageAfter": 52794651,
+        "usageDelta": 52794651,
+        "rowsRecords": 200000,
+        "rowsStaging": 0,
+        "manifestsByStatus": {
+          "published": 2
+        },
+        "retiredRevisions": 1,
+        "retiredRecordRows": 100000
+      },
+      "activeRevision": 2,
+      "recordCount": 100000,
+      "wallMs": 231700
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+P03-S4 React browser integration — 2026-12-06T04:59:29.274Z
+Browser: Chromium 147.0.7727.15
+Result: 10/10 passed; consoleErrors=0
+
+PASS RB-01 initial mount with persisted dataset
+PASS RB-02 prefix search (key prefix, labels embed key)
+PASS RB-03 infinite scroll across pages
+PASS RB-04 select later-page item; reopen preserves (single + multiple)
+PASS RB-05 rapid successive searches last-wins
+PASS RB-06 revision change during pagination
+PASS RB-07 revocation prevents newly delivered results
+PASS RB-08 two selects share dataset independently
+PASS RB-09 unmount/remount under StrictMode is clean
+PASS RB-10 SSR import does not touch browser-only resources

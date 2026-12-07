@@ -1,0 +1,264 @@
+{
+  "generatedAt": "2026-12-06T17:09:23.418Z",
+  "node": "v24.14.1",
+  "isolation": "one fresh browser context (fresh origin storage) per (browser, case)",
+  "timeoutMs": 120000,
+  "consoleErrors": [],
+  "results": {
+    "chromium": {
+      "browser": "chromium 147.0.7727.15",
+      "launched": true,
+      "cases": {
+        "gc-active-preserved": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 141,
+          "detail": {
+            "reclaimed": 0,
+            "deferredByPolicy": 0,
+            "protectedAncestorsRetained": true,
+            "activeRows": 403,
+            "viewIntact": true
+          }
+        },
+        "gc-resumable": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 123,
+          "detail": {
+            "abortedDeleted": 0,
+            "afterAbortRows": 600,
+            "pass2Reclaimed": 1,
+            "afterPass2Rows": 300
+          }
+        },
+        "recover-staging": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 47,
+          "detail": {
+            "beforeStaging": 1,
+            "recovered": 1,
+            "afterStaging": 0,
+            "activeRev": 1,
+            "activeIntact": true
+          }
+        },
+        "pinned-reclaimed": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 59,
+          "detail": {
+            "reclaimed": 1,
+            "threwRevisionUnavailable": true
+          }
+        },
+        "cross-tab-lock": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 64,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimedA": 1,
+            "reclaimedB": 0,
+            "totalReclaimed": 1,
+            "activeIsR2": true,
+            "activeResolves": true,
+            "r1": 1
+          }
+        },
+        "cross-tab-two-pages": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 132,
+          "detail": {
+            "setup": {
+              "r1": 1,
+              "r2": 2
+            },
+            "reclaim": {
+              "hasWebLocks": true,
+              "reclaimed": 1,
+              "active": 2
+            },
+            "verifyActiveIntact": {
+              "active": 2,
+              "resolvesUntouched": true
+            },
+            "twoDistinctConnections": true
+          }
+        }
+      }
+    },
+    "firefox": {
+      "browser": "firefox 148.0.2",
+      "launched": true,
+      "cases": {
+        "gc-active-preserved": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 593,
+          "detail": {
+            "reclaimed": 0,
+            "deferredByPolicy": 0,
+            "protectedAncestorsRetained": true,
+            "activeRows": 403,
+            "viewIntact": true
+          }
+        },
+        "gc-resumable": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 197,
+          "detail": {
+            "abortedDeleted": 0,
+            "afterAbortRows": 600,
+            "pass2Reclaimed": 1,
+            "afterPass2Rows": 300
+          }
+        },
+        "recover-staging": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 136,
+          "detail": {
+            "beforeStaging": 1,
+            "recovered": 1,
+            "afterStaging": 0,
+            "activeRev": 1,
+            "activeIntact": true
+          }
+        },
+        "pinned-reclaimed": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 153,
+          "detail": {
+            "reclaimed": 1,
+            "threwRevisionUnavailable": true
+          }
+        },
+        "cross-tab-lock": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 148,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimedA": 1,
+            "reclaimedB": 0,
+            "totalReclaimed": 1,
+            "activeIsR2": true,
+            "activeResolves": true,
+            "r1": 1
+          }
+        },
+        "cross-tab-two-pages": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 288,
+          "detail": {
+            "setup": {
+              "r1": 1,
+              "r2": 2
+            },
+            "reclaim": {
+              "hasWebLocks": true,
+              "reclaimed": 1,
+              "active": 2
+            },
+            "verifyActiveIntact": {
+              "active": 2,
+              "resolvesUntouched": true
+            },
+            "twoDistinctConnections": true
+          }
+        }
+      }
+    },
+    "webkit": {
+      "browser": "webkit 26.4",
+      "launched": true,
+      "cases": {
+        "gc-active-preserved": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 152,
+          "detail": {
+            "reclaimed": 0,
+            "deferredByPolicy": 0,
+            "protectedAncestorsRetained": true,
+            "activeRows": 403,
+            "viewIntact": true
+          }
+        },
+        "gc-resumable": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 188,
+          "detail": {
+            "abortedDeleted": 0,
+            "afterAbortRows": 600,
+            "pass2Reclaimed": 1,
+            "afterPass2Rows": 300
+          }
+        },
+        "recover-staging": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 128,
+          "detail": {
+            "beforeStaging": 1,
+            "recovered": 1,
+            "afterStaging": 0,
+            "activeRev": 1,
+            "activeIntact": true
+          }
+        },
+        "pinned-reclaimed": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 148,
+          "detail": {
+            "reclaimed": 1,
+            "threwRevisionUnavailable": true
+          }
+        },
+        "cross-tab-lock": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 138,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimedA": 1,
+            "reclaimedB": 0,
+            "totalReclaimed": 1,
+            "activeIsR2": true,
+            "activeResolves": true,
+            "r1": 1
+          }
+        },
+        "cross-tab-two-pages": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 254,
+          "detail": {
+            "setup": {
+              "r1": 1,
+              "r2": 2
+            },
+            "reclaim": {
+              "hasWebLocks": true,
+              "reclaimed": 1,
+              "active": 2
+            },
+            "verifyActiveIntact": {
+              "active": 2,
+              "resolvesUntouched": true
+            },
+            "twoDistinctConnections": true
+          }
+        }
+      }
+    }
+  }
+}

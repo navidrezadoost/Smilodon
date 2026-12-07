@@ -1,0 +1,74 @@
+[
+  {
+    "impl": "fenwick",
+    "n": 10000,
+    "buildMs": 0.51,
+    "offsetUs": 0.3941,
+    "indexAtOffsetUs": 0.0892,
+    "setUs": 0.0395
+  },
+  {
+    "impl": "segmented",
+    "n": 10000,
+    "buildMs": 0.23,
+    "offsetUs": 0.1089,
+    "indexAtOffsetUs": 0.1687,
+    "setUs": 0.0379
+  },
+  {
+    "impl": "fixed",
+    "n": 10000,
+    "buildMs": 0.02,
+    "offsetUs": 0.0199,
+    "indexAtOffsetUs": 0.024,
+    "setUs": 0.0127
+  },
+  {
+    "impl": "fenwick",
+    "n": 100000,
+    "buildMs": 0.94,
+    "offsetUs": 0.0305,
+    "indexAtOffsetUs": 0.1423,
+    "setUs": 0.0195
+  },
+  {
+    "impl": "segmented",
+    "n": 100000,
+    "buildMs": 0.5,
+    "offsetUs": 0.1842,
+    "indexAtOffsetUs": 0.2747,
+    "setUs": 0.0063
+  },
+  {
+    "impl": "fixed",
+    "n": 100000,
+    "buildMs": 0,
+    "offsetUs": 0.0054,
+    "indexAtOffsetUs": 0.0054,
+    "setUs": 0.005
+  },
+  {
+    "impl": "fenwick",
+    "n": 1000000,
+    "buildMs": 3.94,
+    "offsetUs": 0.0166,
+    "indexAtOffsetUs": 0.1472,
+    "setUs": 0.0209
+  },
+  {
+    "impl": "segmented",
+    "n": 1000000,
+    "buildMs": 3.57,
+    "offsetUs": 0.5595,
+    "indexAtOffsetUs": 0.4613,
+    "setUs": 0.0062
+  },
+  {
+    "impl": "fixed",
+    "n": 1000000,
+    "buildMs": 0,
+    "offsetUs": 0.0053,
+    "indexAtOffsetUs": 0.0053,
+    "setUs": 0.0049
+  }
+]

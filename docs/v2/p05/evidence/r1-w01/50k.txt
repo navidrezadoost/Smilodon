@@ -1,0 +1,50 @@
+P05-R1-W01 root-cause profiling — 2026-12-06T11:42:39.566Z
+Browser: Chromium 147.0.7727.15; Node v24.13.1; isolation: one fresh browser context (fresh DB) per (size, workload); timeout=300000ms
+consoleErrors=0
+
+Stage ms (this sample): acquire=chunk build, staging=stageRows, materialize=streamOrdered drain,
+  delta=in-memory op application (remainder), publish=publish tx (getAll staging + N puts + N dels).
+Probe: tx / request counts, getAllRows=rows materialized by getAll() (staging scan = O(N) publish cost),
+  cursorSteps=records walked by openCursor (streamOrdered / readPage).
+Storage: rows=physical `records` rows (all revisions), retiredRows=records rows of superseded revisions.
+
+### size=50000 cold  total=31970ms wall=32154ms
+  stages(ms): acquire=17 staging=8351 materialize=0 delta=0 publish=23544
+  probe: tx=104 req=150010 rowsWritten=100006 getAllRows=50000 cursorSteps=0 txMax=23544ms
+  byStore: {"meta":5,"manifests":4,"staging":100001,"records":50000}
+  txByShape: {"meta:readwrite":{"count":1,"totalMs":1,"requests":2},"manifests:readwrite":{"count":2,"totalMs":0,"requests":3},"staging:readwrite":{"count":100,"totalMs":8348,"requests":50000},"meta,manifests,records,staging:readwrite":{"count":1,"totalMs":23544,"requests":100005}}
+  storage: rows=50000 stagingRows=0 retiredRows=0 retiredRevisions=0 usageDelta=15223841 manifests={"published":1}
+  activeRevision=1 recordCount=50000
+
+### size=50000 warm  total=78984ms wall=79200ms
+  stages(ms): acquire=28 staging=18534 materialize=0 delta=0 publish=26249
+  probe: tx=104 req=150011 rowsWritten=100006 getAllRows=50000 cursorSteps=0 txMax=26249ms
+  byStore: {"meta":5,"manifests":5,"staging":100001,"records":50000}
+  txByShape: {"meta:readwrite":{"count":1,"totalMs":18,"requests":2},"manifests:readwrite":{"count":2,"totalMs":2,"requests":3},"staging:readwrite":{"count":100,"totalMs":18528,"requests":50000},"meta,manifests,records,staging:readwrite":{"count":1,"totalMs":26249,"requests":100006}}
+  storage: rows=100000 stagingRows=0 retiredRows=50000 retiredRevisions=1 usageDelta=27732788 manifests={"published":2}
+  activeRevision=2 recordCount=50000
+
+### size=50000 small-delta  total=62880ms wall=63097ms
+  stages(ms): acquire=0 staging=8957 materialize=707 delta=63 publish=28183
+  probe: tx=80 req=150038 rowsWritten=100006 getAllRows=50000 cursorSteps=50048 txMax=28182ms
+  byStore: {"meta":6,"manifests":6,"records":50025,"staging":100001}
+  txByShape: {"meta:readwrite":{"count":1,"totalMs":0,"requests":2},"meta,manifests:readonly":{"count":1,"totalMs":0,"requests":2},"manifests:readwrite":{"count":2,"totalMs":1,"requests":3},"records:readonly":{"count":25,"totalMs":658,"requests":25},"staging:readwrite":{"count":50,"totalMs":8953,"requests":50000},"meta,manifests,records,staging:readwrite":{"count":1,"totalMs":28182,"requests":100006}}
+  storage: rows=100000 stagingRows=0 retiredRows=50000 retiredRevisions=1 usageDelta=24861059 manifests={"published":2}
+  activeRevision=2 recordCount=50000
+
+### size=50000 medium-delta  total=76764ms wall=76962ms
+  stages(ms): acquire=0 staging=15324 materialize=474 delta=60 publish=27859
+  probe: tx=80 req=150038 rowsWritten=100006 getAllRows=50000 cursorSteps=50048 txMax=27859ms
+  byStore: {"meta":6,"manifests":6,"records":50025,"staging":100001}
+  txByShape: {"meta:readwrite":{"count":1,"totalMs":0,"requests":2},"meta,manifests:readonly":{"count":1,"totalMs":0,"requests":2},"manifests:readwrite":{"count":2,"totalMs":2,"requests":3},"records:readonly":{"count":25,"totalMs":436,"requests":25},"staging:readwrite":{"count":50,"totalMs":15320,"requests":50000},"meta,manifests,records,staging:readwrite":{"count":1,"totalMs":27859,"requests":100006}}
+  storage: rows=100000 stagingRows=0 retiredRows=50000 retiredRevisions=1 usageDelta=24488696 manifests={"published":2}
+  activeRevision=2 recordCount=50000
+
+### size=50000 large-delta  total=79469ms wall=79698ms
+  stages(ms): acquire=0 staging=8440 materialize=478 delta=102 publish=37031
+  probe: tx=80 req=150038 rowsWritten=100006 getAllRows=50000 cursorSteps=50048 txMax=37030ms
+  byStore: {"meta":6,"manifests":6,"records":50025,"staging":100001}
+  txByShape: {"meta:readwrite":{"count":1,"totalMs":30,"requests":2},"meta,manifests:readonly":{"count":1,"totalMs":0,"requests":2},"manifests:readwrite":{"count":2,"totalMs":1,"requests":3},"records:readonly":{"count":25,"totalMs":437,"requests":25},"staging:readwrite":{"count":50,"totalMs":8437,"requests":50000},"meta,manifests,records,staging:readwrite":{"count":1,"totalMs":37030,"requests":100006}}
+  storage: rows=100000 stagingRows=0 retiredRows=50000 retiredRevisions=1 usageDelta=29342484 manifests={"published":2}
+  activeRevision=2 recordCount=50000
+

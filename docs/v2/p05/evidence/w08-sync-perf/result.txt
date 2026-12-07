@@ -1,0 +1,18 @@
+P05-W08.5 sync performance evidence — 2026-12-06T11:05:23.885Z
+Browser: Chromium 147.0.7727.15; Node v24.13.1; samples/op=3; consoleErrors=0
+Isolation: one fresh browser context (fresh DB) per (size, op, sample)
+
+Cold = first full-snapshot install (empty DB); Warm = full re-install over an existing revision;
+Delta = 1% upserts + 10 deletes applied onto the active revision. All ms, wall-clock to publish
+ack (D12: resolves only after the publish transaction commits).
+
+### size=5000  finalRecordCount=4990  coldRev=1 warmRev=2 deltaRev=2
+  cold : median=673ms p95=673ms max=783ms (n=3) raw=783,673,673
+  warm : median=767ms p95=767ms max=780ms (n=3) raw=767,707,780
+  delta: median=694ms p95=694ms max=701ms (n=3) raw=694,701,679
+
+### size=50000  finalRecordCount=49990  coldRev=1 warmRev=2 deltaRev=2
+  cold : median=33713ms p95=33713ms max=34787ms (n=3) raw=34787,33699,33713
+  warm : median=49328ms p95=49328ms max=71304ms (n=3) raw=47019,49328,71304
+  delta: median=55547ms p95=55547ms max=56672ms (n=3) raw=56672,45416,55547
+

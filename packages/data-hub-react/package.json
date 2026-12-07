@@ -1,0 +1,60 @@
+{
+  "name": "@smilodon/data-hub-react",
+  "version": "0.0.0-v2-alpha.0",
+  "description": "React binding: back a Smilodon React Select with @smilodon/data-hub (gated, cursor-paged, prefix search).",
+  "type": "module",
+  "private": true,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "vite build && esbuild src/index.ts --bundle --format=cjs --platform=neutral --external:@smilodon/* --external:react --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@smilodon/data-hub": "0.0.0-v2-alpha.0",
+    "@smilodon/react": "^1.16.0",
+    "react": ">=16.8.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.0.0",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^24.1.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.6.2",
+    "vite": "6.4.6"
+  },
+  "keywords": [
+    "smilodon",
+    "select",
+    "data-hub",
+    "react",
+    "indexeddb",
+    "virtualization"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/navidrezadoost/smilodon.git",
+    "directory": "packages/data-hub-react"
+  },
+  "author": "Navid Rezadoost <navidrezadoost07@gmail.com>",
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  }
+}

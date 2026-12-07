@@ -1,0 +1,16 @@
+P04-S2 data-hub provider navigation browser evidence — 2026-12-06T05:50:23.966Z
+Browser: Chromium 147.0.7727.15
+Result: 12/12 passed; consoleErrors=0
+
+PASS NI-01 open snapshot + first window (option 0) from real IDB
+PASS NI-02 deep seek to ~50000-equivalent row: bounded window + bounded hydrate
+PASS NI-03 seek to last row materializes the tail window
+PASS NI-04 Home/End skip disabled edges (first/last selectable)
+PASS NI-05 next/prev selectable cross groups; headers never selected
+PASS NI-06 group headers are structural rows (no optionKey)
+PASS NI-07 two consumers, different selected-first → independent projections
+PASS NI-08 revision advance makes the open snapshot stale (loud)
+PASS NI-09 release mid-use rejects further reads (StaleSnapshotError)
+PASS NI-10 repeated mount/dispose cycles release IDB + snapshot cleanly
+PASS NI-11 new tab: open is lazy; no eager projection build
+PASS NI-12 deep seek = O(1) getRows + bounded hydrate (no predecessor paging)

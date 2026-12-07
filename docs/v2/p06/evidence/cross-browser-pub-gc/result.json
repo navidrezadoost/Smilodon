@@ -1,0 +1,466 @@
+{
+  "generatedAt": "2026-12-07T12:54:03.955Z",
+  "node": "v24.14.1",
+  "isolation": "one fresh browser context (fresh origin storage) per (browser, case); real tabs sharing one origin",
+  "timeoutMs": 120000,
+  "consoleErrors": [],
+  "results": {
+    "chromium": {
+      "browser": "chromium 147.0.7727.15",
+      "launched": true,
+      "cases": {
+        "pub-then-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 103,
+          "detail": {
+            "hasWebLocks": true,
+            "r1": 1,
+            "r2": 2,
+            "lastGc": "ran",
+            "activeRevision": 2,
+            "retiredAfterGc": 0,
+            "liveRecords": 40,
+            "published": 1
+          }
+        },
+        "follower-no-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 129,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "retiredPresent": 2
+          }
+        },
+        "handoff-pub-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 85,
+          "detail": {
+            "takeoverPublishGc": {
+              "hasWebLocks": true,
+              "lastGc": "ran",
+              "activeRevision": 2,
+              "retired": 0
+            },
+            "aFenced": {
+              "fenced": true,
+              "grantedEpoch": 1,
+              "currentEpoch": 2
+            },
+            "aFencedOk": true
+          }
+        },
+        "burst-coalesce": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 73,
+          "detail": {
+            "hasWebLocks": true,
+            "passesWhileBlocked": 1,
+            "passesTotal": 2
+          }
+        },
+        "follower-released-lock-no-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 41,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "epochAfterA": 1,
+            "epochAfterB": 1,
+            "leaderBIsLeader": false,
+            "retiredPresent": 1
+          }
+        },
+        "disposal-cancellation": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 49,
+          "detail": {
+            "hasWebLocks": true,
+            "disposed": true,
+            "usedCoordinatorSignal": true,
+            "realSignalAbortedAtEntry": true,
+            "reclaimOutcome": "cancelled",
+            "retiredBefore": 1,
+            "retiredAfter": 2,
+            "r1StillPresent": true,
+            "r1RowsAfter": 40
+          }
+        },
+        "boundary-authorization": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 54,
+          "detail": {
+            "hasWebLocks": true,
+            "fencedMidPass": true,
+            "passError": null,
+            "deletedBeforeFence": 10,
+            "interrupted": true,
+            "markerPresent": true,
+            "midReadRejected": true,
+            "reclaimedByCurrent": true,
+            "goneAfter": true
+          }
+        },
+        "pinned-read-race": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 52,
+          "detail": {
+            "hasWebLocks": true,
+            "manifestGone": true,
+            "readThrew": true,
+            "readRejectedUnavailable": true,
+            "readCode": "REVISION_UNAVAILABLE"
+          }
+        },
+        "gc-outcome-visible": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 47,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimPass": {
+              "outcome": "ran",
+              "attempted": true,
+              "completed": true,
+              "reclaimed": true,
+              "status": "complete",
+              "stats": {
+                "reclaimedRevisions": 1,
+                "deletedRecordRows": 35,
+                "deletedNavRows": 0,
+                "deferred": 0,
+                "interruptedRevisions": 0
+              }
+            },
+            "noopHook": {
+              "completed": true,
+              "reclaimed": false
+            },
+            "noopPass": {
+              "outcome": "ran",
+              "status": "complete",
+              "reclaimedRevisions": 0,
+              "deletedRows": 0
+            },
+            "activeRevision": 2,
+            "retiredAfterGc": 0
+          }
+        }
+      }
+    },
+    "firefox": {
+      "browser": "firefox 148.0.2",
+      "launched": true,
+      "cases": {
+        "pub-then-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 548,
+          "detail": {
+            "hasWebLocks": true,
+            "r1": 1,
+            "r2": 2,
+            "lastGc": "ran",
+            "activeRevision": 2,
+            "retiredAfterGc": 0,
+            "liveRecords": 40,
+            "published": 1
+          }
+        },
+        "follower-no-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 323,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "retiredPresent": 2
+          }
+        },
+        "handoff-pub-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 262,
+          "detail": {
+            "takeoverPublishGc": {
+              "hasWebLocks": true,
+              "lastGc": "ran",
+              "activeRevision": 2,
+              "retired": 0
+            },
+            "aFenced": {
+              "fenced": true,
+              "grantedEpoch": 1,
+              "currentEpoch": 2
+            },
+            "aFencedOk": true
+          }
+        },
+        "burst-coalesce": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 157,
+          "detail": {
+            "hasWebLocks": true,
+            "passesWhileBlocked": 1,
+            "passesTotal": 2
+          }
+        },
+        "follower-released-lock-no-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 136,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "epochAfterA": 1,
+            "epochAfterB": 1,
+            "leaderBIsLeader": false,
+            "retiredPresent": 1
+          }
+        },
+        "disposal-cancellation": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 149,
+          "detail": {
+            "hasWebLocks": true,
+            "disposed": true,
+            "usedCoordinatorSignal": true,
+            "realSignalAbortedAtEntry": true,
+            "reclaimOutcome": "cancelled",
+            "retiredBefore": 1,
+            "retiredAfter": 2,
+            "r1StillPresent": true,
+            "r1RowsAfter": 40
+          }
+        },
+        "boundary-authorization": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 142,
+          "detail": {
+            "hasWebLocks": true,
+            "fencedMidPass": true,
+            "passError": null,
+            "deletedBeforeFence": 10,
+            "interrupted": true,
+            "markerPresent": true,
+            "midReadRejected": true,
+            "reclaimedByCurrent": true,
+            "goneAfter": true
+          }
+        },
+        "pinned-read-race": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 160,
+          "detail": {
+            "hasWebLocks": true,
+            "manifestGone": true,
+            "readThrew": true,
+            "readRejectedUnavailable": true,
+            "readCode": "REVISION_UNAVAILABLE"
+          }
+        },
+        "gc-outcome-visible": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 160,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimPass": {
+              "outcome": "ran",
+              "attempted": true,
+              "completed": true,
+              "reclaimed": true,
+              "status": "complete",
+              "stats": {
+                "reclaimedRevisions": 1,
+                "deletedRecordRows": 35,
+                "deletedNavRows": 0,
+                "deferred": 0,
+                "interruptedRevisions": 0
+              }
+            },
+            "noopHook": {
+              "completed": true,
+              "reclaimed": false
+            },
+            "noopPass": {
+              "outcome": "ran",
+              "status": "complete",
+              "reclaimedRevisions": 0,
+              "deletedRows": 0
+            },
+            "activeRevision": 2,
+            "retiredAfterGc": 0
+          }
+        }
+      }
+    },
+    "webkit": {
+      "browser": "webkit 26.4",
+      "launched": true,
+      "cases": {
+        "pub-then-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 340,
+          "detail": {
+            "hasWebLocks": true,
+            "r1": 1,
+            "r2": 2,
+            "lastGc": "ran",
+            "activeRevision": 2,
+            "retiredAfterGc": 0,
+            "liveRecords": 40,
+            "published": 1
+          }
+        },
+        "follower-no-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 256,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "retiredPresent": 2
+          }
+        },
+        "handoff-pub-gc": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 248,
+          "detail": {
+            "takeoverPublishGc": {
+              "hasWebLocks": true,
+              "lastGc": "ran",
+              "activeRevision": 2,
+              "retired": 0
+            },
+            "aFenced": {
+              "fenced": true,
+              "grantedEpoch": 1,
+              "currentEpoch": 2
+            },
+            "aFencedOk": true
+          }
+        },
+        "burst-coalesce": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 151,
+          "detail": {
+            "hasWebLocks": true,
+            "passesWhileBlocked": 1,
+            "passesTotal": 2
+          }
+        },
+        "follower-released-lock-no-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 124,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "epochAfterA": 1,
+            "epochAfterB": 1,
+            "leaderBIsLeader": false,
+            "retiredPresent": 1
+          }
+        },
+        "disposal-cancellation": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 131,
+          "detail": {
+            "hasWebLocks": true,
+            "disposed": true,
+            "usedCoordinatorSignal": true,
+            "realSignalAbortedAtEntry": true,
+            "reclaimOutcome": "cancelled",
+            "retiredBefore": 1,
+            "retiredAfter": 2,
+            "r1StillPresent": true,
+            "r1RowsAfter": 40
+          }
+        },
+        "boundary-authorization": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 137,
+          "detail": {
+            "hasWebLocks": true,
+            "fencedMidPass": true,
+            "passError": null,
+            "deletedBeforeFence": 10,
+            "interrupted": true,
+            "markerPresent": true,
+            "midReadRejected": true,
+            "reclaimedByCurrent": true,
+            "goneAfter": true
+          }
+        },
+        "pinned-read-race": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 126,
+          "detail": {
+            "hasWebLocks": true,
+            "manifestGone": true,
+            "readThrew": true,
+            "readRejectedUnavailable": true,
+            "readCode": "REVISION_UNAVAILABLE"
+          }
+        },
+        "gc-outcome-visible": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 131,
+          "detail": {
+            "hasWebLocks": true,
+            "reclaimPass": {
+              "outcome": "ran",
+              "attempted": true,
+              "completed": true,
+              "reclaimed": true,
+              "status": "complete",
+              "stats": {
+                "reclaimedRevisions": 1,
+                "deletedRecordRows": 35,
+                "deletedNavRows": 0,
+                "deferred": 0,
+                "interruptedRevisions": 0
+              }
+            },
+            "noopHook": {
+              "completed": true,
+              "reclaimed": false
+            },
+            "noopPass": {
+              "outcome": "ran",
+              "status": "complete",
+              "reclaimedRevisions": 0,
+              "deletedRows": 0
+            },
+            "activeRevision": 2,
+            "retiredAfterGc": 0
+          }
+        }
+      }
+    }
+  },
+  "summary": {
+    "pass": 27,
+    "total": 27
+  }
+}

@@ -63,7 +63,29 @@ export function resolveWorkspaces(root = ROOT) {
   return [...directories.entries()]
     .map(([dir, group]) => {
       const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
-      return { name: manifest.name, dir, build: manifest.scripts?.build, group };
+      // Build dependencies are the local `@smilodon/*` packages this workspace
+      // resolves at BUILD time. A workspace's emitted declarations are resolved
+      // by its tsconfig through node_modules -> `<dep>/package.json#types`, i.e.
+      // the dependency's `dist`. Therefore any local package listed in
+      // `dependencies` or `peerDependencies` must be built first.
+      //
+      // `devDependencies` are deliberately excluded: they are test-only and do
+      // not contribute to the published `.d.ts` surface, so they must not force
+      // a build-order edge (they would otherwise create a cycle once two
+      // packages devDepend on each other for tests). tsconfig `paths` also does
+      // not create build edges, because build configs may clear `paths` to force
+      // resolution through the dependency's built `dist` (see data-hub-vanilla).
+      const runtimeDeps = {
+        ...(manifest.dependencies || {}),
+        ...(manifest.peerDependencies || {}),
+      };
+      return {
+        name: manifest.name,
+        dir,
+        build: manifest.scripts?.build,
+        group,
+        buildDeps: Object.keys(runtimeDeps),
+      };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -74,12 +96,23 @@ function readDirNames(dir) {
 
 /**
  * Order workspaces by build dependency, so every consumer builds after what it
- * imports:
- *   1. @smilodon/core first
- *   2. adapter packages (`packages/*`) next, in deterministic name order
- *   3. leaf apps (e.g. playground) last, since they import the adapters
+ * resolves at build time:
+ *   1. @smilodon/core has no local dependencies and builds first.
+ *   2. Every other workspace builds after any *local* workspace listed in its
+ *      `dependencies`/`peerDependencies` (its emitted `.d.ts` resolves those
+ *      through their `dist`).
+ *   3. Ties are broken alphabetically so the order is fully deterministic.
+ *   4. Leaf apps (workspace group `app`, e.g. playground) always build last: they
+ *      bundle every adapter's `dist` (via Vite resolution) even when their
+ *      manifest only declares a subset as dependencies.
  *
- * @param {Array<{name: string, group?: string}>} workspaces
+ * This is a topological sort (Kahn's algorithm). Build edges are derived from
+ * each manifest's runtime/peer deps, NOT from naming order, so the result does
+ * not depend on how packages happen to sort (e.g. `data-hub` before
+ * `data-hub-vanilla`) and a cycle in declared build deps fails loudly instead of
+ * silently producing a wrong order.
+ *
+ * @param {Array<{name: string, group?: string, buildDeps?: string[], build?: string}>} workspaces
  * @returns {Array<{name: string}>}
  */
 export function orderForBuild(workspaces) {
@@ -87,10 +120,66 @@ export function orderForBuild(workspaces) {
   if (core.length !== 1) {
     throw new Error(`Expected exactly one ${CORE_NAME} workspace, found ${core.length}`);
   }
-  const rest = workspaces.filter((w) => w.name !== CORE_NAME);
-  const adapters = rest.filter((w) => w.group !== 'app');
-  const apps = rest.filter((w) => w.group === 'app');
-  return [...core, ...adapters, ...apps];
+
+  const byName = new Map(workspaces.map((w) => [w.name, w]));
+  // Only edges between workspaces that are actually part of the build matter.
+  const buildable = new Set(workspaces.filter((w) => typeof w.build === 'string').map((w) => w.name));
+
+  // deps[name] = set of local build dependencies that must precede `name`.
+  const deps = new Map();
+  // dependents[dep] = set of workspaces that must build after `dep`.
+  const dependents = new Map();
+  for (const name of buildable) dependents.set(name, new Set());
+
+  for (const w of workspaces) {
+    if (!buildable.has(w.name)) continue;
+    const localDeps = (w.buildDeps || []).filter((d) => d !== w.name && buildable.has(d));
+    deps.set(w.name, new Set(localDeps));
+    // Leaf apps build after EVERY non-app buildable workspace: they bundle the
+    // adapters' dist even when the manifest under-declares dependencies.
+    if (w.group === 'app') {
+      for (const other of workspaces) {
+        if (other.group !== 'app' && other.name !== w.name && buildable.has(other.name)) {
+          deps.get(w.name).add(other.name);
+        }
+      }
+    }
+    for (const d of deps.get(w.name)) {
+      if (!byName.has(d)) continue;
+      dependents.get(d).add(w.name);
+    }
+  }
+
+  const remaining = new Map([...deps].map(([name, set]) => [name, new Set(set)]));
+  const ready = [...remaining.keys()]
+    .filter((name) => remaining.get(name).size === 0)
+    .sort((a, b) => a.localeCompare(b));
+  const ordered = [];
+
+  while (ready.length > 0) {
+    const name = ready.shift();
+    remaining.delete(name);
+    ordered.push(name);
+    for (const dependent of dependents.get(name) || []) {
+      const set = remaining.get(dependent);
+      if (!set) continue;
+      set.delete(name);
+      if (set.size === 0) {
+        // Insert keeping alphabetical order among currently-ready nodes.
+        const insertAt = ready.findIndex((n) => n.localeCompare(dependent) > 0);
+        if (insertAt === -1) ready.push(dependent);
+        else ready.splice(insertAt, 0, dependent);
+      }
+    }
+  }
+
+  if (remaining.size > 0) {
+    const cyc = [...remaining.keys()].join(', ');
+    throw new Error(`Build dependency cycle detected among workspaces: ${cyc}`);
+  }
+
+  // Preserve full entries (dir/build/group) for each ordered name.
+  return ordered.map((name) => byName.get(name));
 }
 
 function runNpmBuild(root, name) {

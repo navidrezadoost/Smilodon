@@ -1,0 +1,64 @@
+P04-S2 provider benchmarks — Node v24.13.1 — 2026-12-06T05:52:57.621Z
+Environment: Node fake-indexeddb (deterministic in-memory IDB); single process; measured wall-clock.
+
+size | installMs | coldBuildMs | warmLoadMs | deepSeekMs | hydrateMs | streamOrders | resolveBatches | navReads | navWrites | projBytes | keyBytes | repeatSnapMs
+-----|-----------|-------------|------------|------------|-----------|--------------|----------------|----------|-----------|-----------|----------|-------------
+5000 | 134.555 | 1381.248 | 0.866 | 0.284 | 0.248 | 0 | 1 | 2 | 1 | 65000 | 180000 | 0.028
+50000 | 4305.732 | 18746.675 | 5.174 | 0.321 | 0.267 | 0 | 1 | 2 | 1 | 650000 | 1800000 | 0.025
+100000 | 16079.556 | 39936.347 | 18.3 | 0.451 | 0.579 | 0 | 1 | 2 | 1 | 1300000 | 3600000 | 0.038
+
+Raw JSON:
+{
+  "node": "v24.13.1",
+  "ts": "2026-12-06T05:52:57.621Z",
+  "metrics": [
+    {
+      "size": 5000,
+      "installMs": 134.555,
+      "coldBuildMs": 1381.248,
+      "warmLoadMs": 0.866,
+      "deepSeekMs": 0.284,
+      "hydrateMs": 0.248,
+      "streamOrderedPages": 0,
+      "resolveByKeysBatches": 1,
+      "navReads": 2,
+      "navWrites": 1,
+      "retainedProjectionBytes": 65000,
+      "retainedKeyBytes": 180000,
+      "peakBuildRecords": 5000,
+      "repeatSnapshotCreateDisposeMs": 0.028
+    },
+    {
+      "size": 50000,
+      "installMs": 4305.732,
+      "coldBuildMs": 18746.675,
+      "warmLoadMs": 5.174,
+      "deepSeekMs": 0.321,
+      "hydrateMs": 0.267,
+      "streamOrderedPages": 0,
+      "resolveByKeysBatches": 1,
+      "navReads": 2,
+      "navWrites": 1,
+      "retainedProjectionBytes": 650000,
+      "retainedKeyBytes": 1800000,
+      "peakBuildRecords": 50000,
+      "repeatSnapshotCreateDisposeMs": 0.025
+    },
+    {
+      "size": 100000,
+      "installMs": 16079.556,
+      "coldBuildMs": 39936.347,
+      "warmLoadMs": 18.3,
+      "deepSeekMs": 0.451,
+      "hydrateMs": 0.579,
+      "streamOrderedPages": 0,
+      "resolveByKeysBatches": 1,
+      "navReads": 2,
+      "navWrites": 1,
+      "retainedProjectionBytes": 1300000,
+      "retainedKeyBytes": 3600000,
+      "peakBuildRecords": 100000,
+      "repeatSnapshotCreateDisposeMs": 0.038
+    }
+  ]
+}

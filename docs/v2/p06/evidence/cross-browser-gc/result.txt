@@ -1,0 +1,48 @@
+P05-R1 Task 6 — cross-browser real-IndexedDB GC/recovery — 2026-12-06T17:09:23.418Z
+Node v24.14.1; isolation: one fresh browser context (fresh origin storage) per (browser, case); timeout=120000ms; consoleErrors=0
+
+## chromium 
+  chromium 147.0.7727.15
+  - gc-active-preserved: PASS (141ms) webLocks=true
+      detail: {"reclaimed":0,"deferredByPolicy":0,"protectedAncestorsRetained":true,"activeRows":403,"viewIntact":true}
+  - gc-resumable: PASS (123ms) webLocks=true
+      detail: {"abortedDeleted":0,"afterAbortRows":600,"pass2Reclaimed":1,"afterPass2Rows":300}
+  - recover-staging: PASS (47ms) webLocks=true
+      detail: {"beforeStaging":1,"recovered":1,"afterStaging":0,"activeRev":1,"activeIntact":true}
+  - pinned-reclaimed: PASS (59ms) webLocks=true
+      detail: {"reclaimed":1,"threwRevisionUnavailable":true}
+  - cross-tab-lock: PASS (64ms) webLocks=true
+      detail: {"hasWebLocks":true,"reclaimedA":1,"reclaimedB":0,"totalReclaimed":1,"activeIsR2":true,"activeResolves":true,"r1":1}
+  - cross-tab-two-pages: PASS (132ms) webLocks=true
+      detail: {"setup":{"r1":1,"r2":2},"reclaim":{"hasWebLocks":true,"reclaimed":1,"active":2},"verifyActiveIntact":{"active":2,"resolvesUntouched":true},"twoDistinctConnections":true}
+
+## firefox 
+  firefox 148.0.2
+  - gc-active-preserved: PASS (593ms) webLocks=true
+      detail: {"reclaimed":0,"deferredByPolicy":0,"protectedAncestorsRetained":true,"activeRows":403,"viewIntact":true}
+  - gc-resumable: PASS (197ms) webLocks=true
+      detail: {"abortedDeleted":0,"afterAbortRows":600,"pass2Reclaimed":1,"afterPass2Rows":300}
+  - recover-staging: PASS (136ms) webLocks=true
+      detail: {"beforeStaging":1,"recovered":1,"afterStaging":0,"activeRev":1,"activeIntact":true}
+  - pinned-reclaimed: PASS (153ms) webLocks=true
+      detail: {"reclaimed":1,"threwRevisionUnavailable":true}
+  - cross-tab-lock: PASS (148ms) webLocks=true
+      detail: {"hasWebLocks":true,"reclaimedA":1,"reclaimedB":0,"totalReclaimed":1,"activeIsR2":true,"activeResolves":true,"r1":1}
+  - cross-tab-two-pages: PASS (288ms) webLocks=true
+      detail: {"setup":{"r1":1,"r2":2},"reclaim":{"hasWebLocks":true,"reclaimed":1,"active":2},"verifyActiveIntact":{"active":2,"resolvesUntouched":true},"twoDistinctConnections":true}
+
+## webkit 
+  webkit 26.4
+  - gc-active-preserved: PASS (152ms) webLocks=true
+      detail: {"reclaimed":0,"deferredByPolicy":0,"protectedAncestorsRetained":true,"activeRows":403,"viewIntact":true}
+  - gc-resumable: PASS (188ms) webLocks=true
+      detail: {"abortedDeleted":0,"afterAbortRows":600,"pass2Reclaimed":1,"afterPass2Rows":300}
+  - recover-staging: PASS (128ms) webLocks=true
+      detail: {"beforeStaging":1,"recovered":1,"afterStaging":0,"activeRev":1,"activeIntact":true}
+  - pinned-reclaimed: PASS (148ms) webLocks=true
+      detail: {"reclaimed":1,"threwRevisionUnavailable":true}
+  - cross-tab-lock: PASS (138ms) webLocks=true
+      detail: {"hasWebLocks":true,"reclaimedA":1,"reclaimedB":0,"totalReclaimed":1,"activeIsR2":true,"activeResolves":true,"r1":1}
+  - cross-tab-two-pages: PASS (254ms) webLocks=true
+      detail: {"setup":{"r1":1,"r2":2},"reclaim":{"hasWebLocks":true,"reclaimed":1,"active":2},"verifyActiveIntact":{"active":2,"resolvesUntouched":true},"twoDistinctConnections":true}
+

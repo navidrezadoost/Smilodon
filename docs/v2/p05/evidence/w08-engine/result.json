@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-06T11:17:24.538Z",
+  "node": "v24.14.1",
+  "isolation": "each engine: fresh context, native IndexedDB; E1..E7 assert result AND committed state",
+  "results": [
+    {
+      "engine": "chromium",
+      "version": "147.0.7727.15",
+      "reportedEngine": "chromium",
+      "status": "pass",
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "E1 install-publishes",
+          "ok": true,
+          "detail": "rev=1(want 1) rows=300"
+        },
+        {
+          "name": "E2 delta-atomic",
+          "ok": true,
+          "detail": "rev 1->2; upsert/delete verified"
+        },
+        {
+          "name": "E3 delta-conflict",
+          "ok": true,
+          "detail": "rejected=true active 2->2"
+        },
+        {
+          "name": "E4 generation-fence",
+          "ok": true,
+          "detail": "rejected=true"
+        },
+        {
+          "name": "E5 partial-not-active",
+          "ok": true,
+          "detail": "rejected=true active=1(prior 1) recover=0"
+        },
+        {
+          "name": "E6 recovery-idempotent",
+          "ok": true,
+          "detail": "recover=0,0 active=1"
+        },
+        {
+          "name": "E7 delete-tombstone",
+          "ok": true,
+          "detail": "rev=2 rows=0 deleted=15"
+        }
+      ]
+    },
+    {
+      "engine": "firefox",
+      "version": "148.0.2",
+      "reportedEngine": "firefox",
+      "status": "pass",
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "E1 install-publishes",
+          "ok": true,
+          "detail": "rev=1(want 1) rows=300"
+        },
+        {
+          "name": "E2 delta-atomic",
+          "ok": true,
+          "detail": "rev 1->2; upsert/delete verified"
+        },
+        {
+          "name": "E3 delta-conflict",
+          "ok": true,
+          "detail": "rejected=true active 2->2"
+        },
+        {
+          "name": "E4 generation-fence",
+          "ok": true,
+          "detail": "rejected=true"
+        },
+        {
+          "name": "E5 partial-not-active",
+          "ok": true,
+          "detail": "rejected=true active=1(prior 1) recover=0"
+        },
+        {
+          "name": "E6 recovery-idempotent",
+          "ok": true,
+          "detail": "recover=0,0 active=1"
+        },
+        {
+          "name": "E7 delete-tombstone",
+          "ok": true,
+          "detail": "rev=2 rows=0 deleted=15"
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "version": "26.4",
+      "reportedEngine": "webkit",
+      "status": "pass",
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "E1 install-publishes",
+          "ok": true,
+          "detail": "rev=1(want 1) rows=300"
+        },
+        {
+          "name": "E2 delta-atomic",
+          "ok": true,
+          "detail": "rev 1->2; upsert/delete verified"
+        },
+        {
+          "name": "E3 delta-conflict",
+          "ok": true,
+          "detail": "rejected=true active 2->2"
+        },
+        {
+          "name": "E4 generation-fence",
+          "ok": true,
+          "detail": "rejected=true"
+        },
+        {
+          "name": "E5 partial-not-active",
+          "ok": true,
+          "detail": "rejected=true active=1(prior 1) recover=0"
+        },
+        {
+          "name": "E6 recovery-idempotent",
+          "ok": true,
+          "detail": "recover=0,0 active=1"
+        },
+        {
+          "name": "E7 delete-tombstone",
+          "ok": true,
+          "detail": "rev=2 rows=0 deleted=15"
+        }
+      ]
+    }
+  ]
+}

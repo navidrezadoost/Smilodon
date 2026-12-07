@@ -1,0 +1,36 @@
+P04-S4 cross-browser CB matrix — 2026-12-06T07:59:50.870Z
+Engine: firefox 148.0.2
+Result: 30/30 passed; consoleErrors=0
+
+PASS CB-01 initial sparse mount and first window
+PASS CB-02 direct deep seek near logical row 50,000
+PASS CB-03 Home and End with disabled options
+PASS CB-04 arrow navigation across group boundaries
+PASS CB-05 group headers remain nonselectable
+PASS CB-06 selected-first ordering stable within groups
+PASS CB-07 two selects share dataset, independent projections
+PASS CB-08 dataset revision invalidates stale requests
+PASS CB-09 access revocation prevents protected delivery
+PASS CB-10 variable-height rows measured correctly
+PASS CB-11 height change above viewport preserves anchor
+PASS CB-12 height change below viewport does not scroll
+PASS CB-13 font/container resize updates geometry
+PASS CB-14 DOM recycling does not reuse stale measurement
+PASS CB-15 repeated mount/unmount releases resources
+PASS CB-16 RTL positioning and keyboard navigation
+PASS CB-17 fractional pixel heights / scaling
+PASS CB-18 scroll position valid after filtering/regrouping
+PASS CB-19 scrollToSelected reveal/preserve/align
+PASS CB-20 no unexpected console errors/rejections
+PASS W04-01 rapid repeated scrollbar drags (anchor holds)
+PASS W04-02 deep seeks while measurements are pending
+PASS W04-03 repeated dropdown width reflow churn
+PASS W04-04 font-size / font-family updates re-measure
+PASS W04-05 consecutive ResizeObserver notifications coalesce
+PASS W04-06 open/close during unresolved measurement (no leak)
+PASS W04-07 selection change during anchor restoration
+PASS W04-08 dataset revision change while scrolled near end
+PASS W04-09 repeated snapshot reset/dispose churn
+PASS W04-10 browser zoom / scale change offsets stay finite
+
+W03 geometry: total=210 headers=10 totalHeight=6286.0px(dom 6286)

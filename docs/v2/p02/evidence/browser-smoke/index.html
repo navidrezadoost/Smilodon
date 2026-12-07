@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>data-hub smoke</title></head>
+<body><script type="module">
+import { IdbStore, SnapshotInstaller, AccessGate, ScopedHub, WorkerBridge } from "/dist/index.mjs";
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function run() {
+  const result = { idb: false, resolve: false, worker: false, errors: [] };
+  try {
+    const ref = { datasetKey: "customers", scopeIdentity: "tenant-a" };
+    const store = new IdbStore({ databaseName: "smoke-" + Date.now(), schemaVersion: 1 });
+    const installer = new SnapshotInstaller(store, { schemaVersion: 1 });
+    const chunks = [];
+    for (let c = 0; c < 5; c++) {
+      const recs = [];
+      for (let i = 0; i < 100; i++) { const n = c * 100 + i; recs.push({ key: "r" + String(n).padStart(6, "0"), value: { n } }); }
+      chunks.push({ index: c, records: recs });
+    }
+    const res = await installer.install(ref, chunks);
+    result.idb = (await store.countRecords(ref, res.datasetRevision)) === 500;
+
+    const gate = new AccessGate(); gate.unlock("tenant-a", 1);
+    const hub = new ScopedHub(gate, store, installer);
+    const map = await hub.resolveByKeys(ref, res.datasetRevision, ["r000000", "r000250", "r000499"]);
+    result.resolve = map.size === 3 && map.get("r000250").n === 250;
+
+    // Worker round-trip (real module worker).
+    const bridge = new WorkerBridge({ workerUrl: "/dist/worker.mjs", databaseName: "smoke-" + Date.now(), schemaVersion: 1 });
+    try { const pong = await Promise.race([bridge.ping(), sleep(3000).then(() => { throw new Error("worker timeout"); })]); result.worker = pong === "pong"; }
+    catch (e) { result.errors.push("worker: " + e.message); }
+    finally { bridge.terminate(); }
+    await store.close();
+  } catch (e) { result.errors.push("run: " + (e && e.stack || e)); }
+  window.__SMOKE__ = result;
+}
+run();
+</script></body></html>
