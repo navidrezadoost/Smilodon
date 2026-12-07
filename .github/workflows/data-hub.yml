@@ -18,7 +18,7 @@ on:
 
 jobs:
   data-hub:
-    name: @smilodon/data-hub — typecheck, test, build & package
+    name: "@smilodon/data-hub — typecheck, test, build & package"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
         run: node packages/data-hub/qualification/verify-package.mjs
 
   qualification-100k:
-    name: @smilodon/data-hub — native-browser 100k qualification (WP D)
+    name: "@smilodon/data-hub — native-browser 100k qualification (WP D)"
     runs-on: ubuntu-latest
     # Manual/nightly only: a real-browser 100k workload is heavier and not needed on every PR.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
