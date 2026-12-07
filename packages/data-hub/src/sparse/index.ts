@@ -72,11 +72,13 @@ export {
   deserializeConfig,
 } from './offthread-build';
 
-export type { NavProjectionRecord } from './nav-store';
+export type { NavProjectionRecord, NavWriteVerdict } from './nav-store';
 export {
   projectionId,
   readNavProjection,
   writeNavProjection,
+  writeNavProjectionIfLive,
+  classifyNavWrite,
   gcNavProjections,
 } from './nav-store';
 

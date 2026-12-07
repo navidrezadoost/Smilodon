@@ -418,7 +418,7 @@ export class IdbStore {
    *
    * Returns the manifest row (so the caller can resolve the overlay chain within the same snapshot).
    */
-  private async assertRevisionReadableInTx(
+  async assertRevisionReadableInTx(
     s: StoreScope,
     ref: DatasetRef,
     revision: DatasetRevision,
@@ -1035,5 +1035,5 @@ export class IdbStore {
 }
 
 // Re-export a couple of key builders used by callers/tests.
-export { recordKey, recordKeyPrefix } from './schema';
+export { recordKey, recordKeyPrefix, manifestKey } from './schema';
 export type { StoredRecord };

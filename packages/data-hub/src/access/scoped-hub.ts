@@ -25,6 +25,7 @@ import type { NavProjectionRecord } from '../sparse/nav-store';
 import {
   readNavProjection,
   writeNavProjection as writeNavProjectionStore,
+  writeNavProjectionIfLive,
   gcNavProjections,
   projectionId,
   toRecord,
@@ -157,8 +158,32 @@ export class ScopedHub {
     return readNavProjection(db, ref, revision, fingerprint);
   }
 
-  /** Persist a navigation projection (gated). */
+  /**
+   * Persist a navigation projection (gated). B3: guarded — the projection is only written while its
+   * pinned revision is still LIVE (active, or a readable retired revision). A late/obsolete build
+   * for a superseded-and-reclaimed revision is skipped (returns `false`) rather than persisting dead
+   * data, and cannot race a `gcNavProjections` sweep. Returns `true` when written.
+   */
   async writeNavProjection(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    fingerprint: string,
+    data: NavProjectionData,
+  ): Promise<boolean> {
+    this.guard(ref);
+    return writeNavProjectionIfLive(
+      this.store,
+      ref,
+      revision,
+      toRecord(projectionId(ref, revision, fingerprint), data),
+    );
+  }
+
+  /**
+   * Persist a navigation projection WITHOUT the B3 liveness guard (gated). Exposed for internal
+   * maintenance / migration only; production callers should use {@link writeNavProjection}.
+   */
+  async writeNavProjectionUnchecked(
     ref: DatasetRef,
     revision: DatasetRevision,
     fingerprint: string,
