@@ -3,15 +3,15 @@
   "id": "@smilodon/data-hub@1.0.0",
   "name": "@smilodon/data-hub",
   "version": "1.0.0",
-  "size": 658220,
-  "unpackedSize": 2588667,
-  "shasum": "fe1f334386ed70253f93b62d305a15e74d074545",
-  "integrity": "sha512-VZ4SrQ+OJ8AEiyKu+OHVX6PEGlRRI5hUqIhZtq1VUM1KP2ELiSRtnWBTLCy7NnqPPNSVH2xKl3Ry33h3EwEl0w==",
+  "size": 664110,
+  "unpackedSize": 2606191,
+  "shasum": "03914b1ad6834c1bf7edfef315599ccb549ff442",
+  "integrity": "sha512-2cw9L+fB4XeVbw6eBEy9d37QbvQY2WfgVteHe6SxS2bN0/k2BtICGpEFsZklY7aB17eVT+1YghV5GRqo4tZWJg==",
   "filename": "smilodon-data-hub-1.0.0.tgz",
   "files": [
     {
       "path": "README.md",
-      "size": 9318,
+      "size": 26842,
       "mode": 420
     },
     {

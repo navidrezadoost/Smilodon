@@ -155,6 +155,96 @@ import { workerUrlBundler } from './consumer.js';
 void workerUrlBundler;
 `);
 
+  // README examples (non-sparse subset) — prove the documented snippets in
+  // packages/data-hub/README.md compile against the PACKED .d.ts. This mirrors
+  // examples/readme-examples.ts minus the §11 sparse example, which imports
+  // `@smilodon/core/sparse` that a published @smilodon/core does not export (§3/§24).
+  await writeFile(join(fixture, 'src', 'readme-examples.ts'), `
+import {
+  AccessGate, IdbStore, SnapshotInstaller, ScopedHub, CURRENT_SCHEMA_VERSION,
+  bootstrap, resolveConfig, createHubSearch, createWorkerScanEngine,
+  createModuleScanWorkerFactory, SyncCoordinator, HostTransportBackend,
+  type HostTransport, type DatasetRef, type DatasetRevision, type SnapshotProvider,
+  type SyncStrategy,
+} from '@smilodon/data-hub';
+import { createDataHubItemSource } from '@smilodon/data-hub-vanilla';
+import { useDataHubSelect } from '@smilodon/data-hub-react';
+
+// §6 Quick start
+export async function quickStart(): Promise<void> {
+  const store = new IdbStore({ databaseName: 'app-data', schemaVersion: CURRENT_SCHEMA_VERSION });
+  const installer = new SnapshotInstaller(store, { schemaVersion: 1 });
+  const gate = new AccessGate();
+  const hub = new ScopedHub(gate, store, installer);
+  const ref: DatasetRef = { datasetKey: 'customers', scopeIdentity: 'tenant-42' };
+  gate.unlock(ref.scopeIdentity, 1);
+  const chunks = [
+    { index: 0, records: [{ key: 'a', value: { name: 'A' } }] },
+    { index: 1, records: [{ key: 'b', value: { name: 'B' } }] },
+  ];
+  const { datasetRevision } = await hub.installSnapshot(ref, chunks);
+  const page = await hub.readPage(ref, datasetRevision, { limit: 50, prefix: 'a' });
+  void page.records; void page.nextCursor;
+}
+
+// §7 The access gate
+export function gateLifecycle(gate: AccessGate, ref: DatasetRef): void {
+  gate.unlock(ref.scopeIdentity, 1); gate.lock(); gate.revoke(); gate.rearm(ref.scopeIdentity, 2);
+}
+
+// §8 Installing a snapshot
+export async function installSnapshot(hub: ScopedHub, ref: DatasetRef): Promise<void> {
+  const result = await hub.installSnapshot(ref, [{ index: 0, records: [{ key: 'a', value: {} }] }]);
+  void result.datasetRevision;
+}
+
+// §9 Reading pages
+export async function readingPages(hub: ScopedHub, ref: DatasetRef): Promise<void> {
+  const revision: DatasetRevision = (await hub.getActiveManifest(ref))?.datasetRevision ?? 0;
+  const page = await hub.readPage(ref, revision, { limit: 50, afterKey: undefined, prefix: 'ac' });
+  for (const row of page.records) void (row.optionKey, row.value);
+  for await (const _r of hub.streamOrdered(ref, revision, 500)) { void _r; }
+}
+
+// §10 Search
+export async function search(hub: ScopedHub, ref: DatasetRef, revision: DatasetRevision): Promise<void> {
+  const workerScan = createWorkerScanEngine({
+    workerFactory: createModuleScanWorkerFactory(new URL('@smilodon/data-hub/worker', import.meta.url)),
+  });
+  const s = createHubSearch(hub, { engines: [workerScan], defaultEngine: 'worker-scan' });
+  const identity = s.identityFor(ref, revision);
+  const hits = await s.registry.query(identity, { query: 'acme', limit: 20, match: 'prefix' });
+  void hits;
+}
+
+// §12 Worker URL strategies
+export function workerUrls(): void {
+  const bundler: URL = new URL('@smilodon/data-hub/worker', import.meta.url); void bundler;
+  void import('@smilodon/data-hub').then(({ dataHubWorkerUrl }) => { const u: URL | null = dataHubWorkerUrl(); void u; });
+}
+
+// §13 Bootstrap
+export async function bootstrapLoad(hub: ScopedHub, ref: DatasetRef, transport?: HostTransport, provider?: SnapshotProvider): Promise<void> {
+  const config = resolveConfig({ offlinePolicy: 'bounded-offline', maxStalenessMs: 5 * 60_000 });
+  const { decision, revision } = await bootstrap(ref, { hub, config, transport, provider }, { refresh: false });
+  void decision.outcome; void revision;
+}
+
+// §14 Synchronization
+export function createSync(gate: AccessGate, transport: HostTransport, strategy: SyncStrategy): SyncCoordinator {
+  void new HostTransportBackend({ transport, definitionVersion: 'v3', baseUrl: 'https://api.example.com' });
+  return new SyncCoordinator({ gate, resolveStrategy: (identity) => { void identity; return strategy; } });
+}
+
+// §16 React & vanilla adapters
+export function vanillaAdapter(hub: ScopedHub, ref: DatasetRef, revision: DatasetRevision): void {
+  const source = createDataHubItemSource({ hub, ref, pageSize: 50 });
+  source.refresh(revision);
+  void source.first('ac').then((page) => { if (page.nextCursor !== null) void source.more(page.nextCursor); });
+}
+export type _UseDataHubSelect = typeof useDataHubSelect;
+`);
+
   await writeFile(join(fixture, 'tsconfig.nodenext.json'), `${JSON.stringify({
     compilerOptions: {
       target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true,
@@ -272,7 +362,8 @@ Installed via \`file:\` tarball refs (no monorepo sources visible):
 
 ${Object.entries(deps).map(([n, r]) => `- \`${n}\` ← \`${r}\``).join('\n')}
 
-Checks executed: strict tsc (NodeNext + Bundler) against packed .d.ts; Vite bundle;
+Checks executed: strict tsc (NodeNext + Bundler) against packed .d.ts — including the
+README examples (\`src/readme-examples.ts\`, non-sparse subset); Vite bundle;
 Webpack bundle; Node ESM smoke (static worker path exists); Node CJS smoke
 (\`dataHubWorkerUrl() === null\`). Worker URL strategies covered:
 

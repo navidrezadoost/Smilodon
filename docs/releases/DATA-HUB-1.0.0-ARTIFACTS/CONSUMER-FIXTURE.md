@@ -11,7 +11,8 @@ Installed via `file:` tarball refs (no monorepo sources visible):
 - `@smilodon/react` ← `file:../pack/smilodon-react-1.16.0.tgz`
 - `@smilodon/vanilla` ← `file:../pack/smilodon-vanilla-1.13.0.tgz`
 
-Checks executed: strict tsc (NodeNext + Bundler) against packed .d.ts; Vite bundle;
+Checks executed: strict tsc (NodeNext + Bundler) against packed .d.ts — including the
+README examples (`src/readme-examples.ts`, non-sparse subset); Vite bundle;
 Webpack bundle; Node ESM smoke (static worker path exists); Node CJS smoke
 (`dataHubWorkerUrl() === null`). Worker URL strategies covered:
 
