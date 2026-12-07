@@ -18,7 +18,7 @@
 // Bundled from source by esbuild in run.mjs; driven by run.mjs through window.__SP6S3__.
 import { IdbStore, SnapshotInstaller } from './packages/data-hub/src/index';
 import { SyncCoordinator } from './packages/data-hub/src/sync/coordinator';
-import type { SyncStrategy } from './packages/data-hub/src/sync/coordinator';
+import type { SyncStrategy, SyncCoordinatorOptions, PostPublishGcEvent } from './packages/data-hub/src/sync/coordinator';
 import type { SyncIdentity } from './packages/data-hub/src/sync/types';
 import {
   LeaderCoordinator,
@@ -29,7 +29,8 @@ import {
 import { TabLocks, RevisionChannel } from './packages/data-hub/src/sync/cross-tab';
 import { AccessGate } from './packages/data-hub/src/access/access-gate';
 import { ScopedHub } from './packages/data-hub/src/access/scoped-hub';
-import type { DatasetRef, SnapshotChunk, StoredRecord } from './packages/data-hub/src/types';
+import { recordKeyPrefix, withTransaction } from './packages/data-hub/src/storage/schema';
+import type { DatasetRef, DatasetRevision, SnapshotChunk, StoredRecord } from './packages/data-hub/src/types';
 
 const REF: DatasetRef = { datasetKey: 'customers', scopeIdentity: 'tenant-a' };
 const ID: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: REF.datasetKey, definitionVersion: 'v1' };
@@ -99,11 +100,16 @@ function revStrategy(tab: Tab, size: () => number): SyncStrategy {
     },
   };
 }
-function makeCoord(tab: Tab, strategy: SyncStrategy, postPublishGc?: () => Promise<unknown>, onPostPublishGc?: (e: unknown) => void): SyncCoordinator {
+function makeCoord(
+  tab: Tab,
+  strategy: SyncStrategy,
+  postPublishGc?: SyncCoordinatorOptions['postPublishGc'],
+  onPostPublishGc?: (e: PostPublishGcEvent) => void,
+): SyncCoordinator {
   return new SyncCoordinator({ gate: tab.gate, resolveStrategy: () => strategy, postPublishGc, onPostPublishGc });
 }
-function gcHook(tab: Tab, leader: LeaderCoordinator, out: PostPublishGcOutcome[]) {
-  return createLeaderGatedGcHook(
+function gcHook(tab: Tab, leader: LeaderCoordinator, out: PostPublishGcOutcome[]): SyncCoordinatorOptions['postPublishGc'] {
+  const hook = createLeaderGatedGcHook(
     leader,
     // F01/F03: forward the authoritative authorization and the coordinator disposal signal.
     (call) =>
@@ -114,6 +120,68 @@ function gcHook(tab: Tab, leader: LeaderCoordinator, out: PostPublishGcOutcome[]
       }),
     (o) => out.push(o),
   );
+  // Adapt the leader-gated hook (returns PostPublishGcOutcome) to the coordinator's postPublishGc
+  // contract (`=> Promise<void>`), discarding the outcome (already recorded via `out`).
+  return async (ctx, signal) => {
+    await hook(ctx, signal);
+  };
+}
+
+/**
+ * (R3) Park reclamation at an EXACT between-batch boundary in the REAL browser. Replaces
+ * `store.deleteRevisionRecords` with a faithful re-implementation of `IdbStore.deleteRangeBatched`
+ * that, after `pauseAfter` committed batches, awaits a case-controlled barrier BETWEEN batches
+ * (outside any open IndexedDB transaction) before issuing the next batch. This reproduces the
+ * production batching contract (one bounded guarded `readwrite` txn per batch, then a yield) but
+ * with a deterministic barrier in place of the scheduler yield — so a mid-pass takeover can be
+ * injected at a real destructive boundary (a genuine mid-mutation fence, not a preflight check).
+ */
+function parkAtBatch(store: IdbStore, pauseAfter: number) {
+  const origRecords = store.deleteRevisionRecords.bind(store);
+  let reachedResolve!: () => void;
+  let resumeResolve!: () => void;
+  const reached = new Promise<void>((r) => (reachedResolve = r));
+  const resume = new Promise<void>((r) => (resumeResolve = r));
+  let committed = 0;
+  let committedRowsAtPause = 0;
+  let paused = false;
+  (store as any).deleteRevisionRecords = async (ref: DatasetRef, revision: DatasetRevision, opts: any) => {
+    const prefix = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
+    const batchSize = Math.max(1, Math.floor(opts?.batchSize ?? 512));
+    const db = await store.getDb();
+    let deleted = 0;
+    for (;;) {
+      if (opts?.signal?.aborted) return deleted;
+      const n = await withTransaction(db, ['records', 'meta'], 'readwrite', async (s: any) => {
+        if (opts?.signal?.aborted) return 0;
+        if (opts?.guard) await opts.guard(s);
+        const entries = await s.page('records', IDBKeyRange.bound(prefix, prefix + '\uffff'), batchSize);
+        if (entries.length === 0) return 0;
+        await Promise.all(entries.map((e: { key: IDBValidKey }) => s.del('records', e.key)));
+        return entries.length;
+      });
+      if (n === 0) return deleted;
+      deleted += n;
+      committed += 1;
+      if (committed >= pauseAfter && !paused) {
+        paused = true;
+        committedRowsAtPause = deleted; // rows actually committed to storage BEFORE the fence
+        reachedResolve();
+        await resume;
+      } else {
+        await new Promise<void>((r) => setTimeout(r, 0));
+      }
+    }
+  };
+  return {
+    reached,
+    resume: () => resumeResolve(),
+    // Rows committed to storage before the between-batch pause (the real mid-mutation deletion).
+    deletedBeforePause: () => committedRowsAtPause,
+    restore: () => {
+      (store as any).deleteRevisionRecords = origRecords;
+    },
+  };
 }
 
 interface CaseResult {
@@ -330,7 +398,10 @@ async function followerReleasedLockNoAcquire(seedV: string): Promise<CaseResult>
   const outcomes: PostPublishGcOutcome[] = [];
   const hook = gcHook(tab, leaderB, outcomes);
   try {
-    const out = await hook({}, new AbortController().signal);
+    // gcHook adapts to the optional `postPublishGc` type; it is always defined here.
+    const call = hook as NonNullable<typeof hook>;
+    await call({} as unknown as Parameters<typeof call>[0], new AbortController().signal);
+    const lastGc = outcomes.at(-1)?.outcome;
     const epochAfterB = await leaderB.currentEpoch();
     const isLeaderB = leaderB.isLeader();
     const revs = await tab.hub.listRevisions(REF);
@@ -339,13 +410,13 @@ async function followerReleasedLockNoAcquire(seedV: string): Promise<CaseResult>
       id: 'follower-released-lock-no-acquire',
       ok:
         grantA !== null &&
-        out.outcome === 'not-leader' &&
+        lastGc === 'not-leader' &&
         epochAfterB === epochAfterA && // B never acquired (no epoch bump)
         isLeaderB === false &&
         retiredPresent > 0, // nothing reclaimed by the follower
       detail: {
         hasWebLocks: hasWebLocks(),
-        lastGc: out.outcome,
+        lastGc,
         epochAfterA,
         epochAfterB,
         leaderBIsLeader: isLeaderB,
@@ -359,38 +430,95 @@ async function followerReleasedLockNoAcquire(seedV: string): Promise<CaseResult>
   }
 }
 
-// F03 (corrected): a leader whose coordinator is DISPOSED (before any publication drains) must not
-// reclaim; the disposed coordinator's GC signal is aborted and the retired revision survives.
+// F03 (corrected / R3 — TRUE end-to-end disposal): a leader whose coordinator is DISPOSED while a
+// post-publish GC pass is in flight. Unlike the R2 version (which hand-built an AbortController and
+// invoked reclaimRetired directly), this drives disposal THROUGH the real coordinator: a committed
+// publication schedules the GC drainer, which passes the coordinator's OWN `gcController.signal` to
+// the leader-gated hook → reclaimRetired. We park the pass at the hook's reclaim entry (a genuine
+// await point inside the drainer), call coord.dispose() (which aborts the real gcController), then
+// release. reclaimRetired observes the real aborted signal at entry and cancels with zero deletions.
 async function disposalCancellation(seedV: string): Promise<CaseResult> {
   const tab = makeTab(seedV);
   const leader = makeLeader(tab, 'tab-A');
   await leader.tryAcquireLeadership();
-  // Retire a revision directly.
-  await tab.installer.install(REF, chunks(records(40)));
+  // Retire a revision directly (r1 becomes RETIRED once r2 is published).
+  const r1 = await tab.installer.install(REF, chunks(records(40)));
   await tab.installer.install(REF, chunks(records(40)));
   let n = 50;
-  const outcomes: PostPublishGcOutcome[] = [];
-  const coord = makeCoord(tab, revStrategy(tab, () => (n += 5)), gcHook(tab, leader, outcomes));
+
+  // One-shot barrier: the wrapped reclaim callback signals "I am parked at reclaim entry" and waits
+  // until the test releases it (after disposing the coordinator).
+  let reachedResolve!: () => void;
+  const reached = new Promise<void>((r) => (reachedResolve = r));
+  let releaseResolve!: () => void;
+  const release = new Promise<void>((r) => (releaseResolve = r));
+
+  // A reclaim callback that parks BEFORE calling the real reclaim, while still receiving the REAL
+  // coordinator signal (forwarded by createLeaderGatedGcHook). This is the end-to-end disposal path.
+  let hasRealSignal = false;
+  let realSignalAbortedAtEntry: boolean | null = null;
+  let reclaimOutcome: string | null = null;
+  const parkedHook = createLeaderGatedGcHook(
+    leader,
+    async (call) => {
+      hasRealSignal = !!call?.signal;
+      reachedResolve(); // signal the test: we are inside the drainer, before mutating
+      await release; // park until the test has disposed the coordinator
+      realSignalAbortedAtEntry = !!call?.signal?.aborted;
+      const res = await tab.hub.reclaimRetired(REF, {
+        retentionMs: 0,
+        authorize: call?.authorize,
+        signal: call?.signal, // the coordinator's REAL gcController signal (now aborted)
+      });
+      reclaimOutcome = res.status;
+      return res;
+    },
+  );
+
+  const coord = makeCoord(tab, revStrategy(tab, () => (n += 5)), async (ctx, signal) => {
+    await parkedHook(ctx, signal);
+  });
   try {
-    // Dispose before running a GC-triggering publication.
-    coord.dispose();
     const retiredBefore = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
-    // Directly invoke the leader-gated pass with an aborted signal (what a disposed coordinator
-    // would hand to its GC signal). Nothing may be deleted.
-    const controller = new AbortController();
-    controller.abort();
-    const auth = await leader.grantForReclaim();
-    let cancelled = false;
-    try {
-      await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: auth, signal: controller.signal });
-    } catch (e) {
-      cancelled = (e as Error)?.name === 'ReclaimCancelledError';
-    }
+    // Trigger a committed publication; its post-publish GC drainer will park inside the reclaim hook.
+    const r = await coord.sync(ID);
+    if (r.kind !== 'committed') return { id: 'disposal-cancellation', ok: false, detail: {}, error: `sync ${r.kind}` };
+    await reached; // the GC pass is now parked inside the drainer, before any mutation
+    // Dispose the coordinator while the pass is in flight: aborts the REAL gcController signal.
+    coord.dispose();
+    releaseResolve(); // let the pass proceed into reclaimRetired with the (now-aborted) real signal
+    await coord.whenGcIdle();
+
     const retiredAfter = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
+    // The retired revision r1 must survive (nothing deleted by the aborted pass).
+    const r1StillPresent = (await tab.store.getManifest(REF, r1.datasetRevision)) !== null;
+    // r1's rows must be intact — the aborted pass deleted nothing of the retiree.
+    const r1RowsAfter = r1StillPresent ? await tab.store.countRecords(REF, r1.datasetRevision) : -1;
     return {
       id: 'disposal-cancellation',
-      ok: coord.isDisposed && retiredAfter === retiredBefore && retiredBefore > 0,
-      detail: { hasWebLocks: hasWebLocks(), disposed: coord.isDisposed, cancelledOrNoop: cancelled, retiredBefore, retiredAfter },
+      ok:
+        coord.isDisposed &&
+        hasRealSignal &&
+        realSignalAbortedAtEntry === true && // the coordinator's OWN signal was already aborted
+        reclaimOutcome === 'cancelled' &&
+        // The cancelled pass deleted nothing: r1 survives with ALL its rows, and the retired set
+        // never SHRANK (the coordinator's own publication may legitimately retire one more revision,
+        // so retiredAfter >= retiredBefore; the abort itself deleted nothing).
+        retiredAfter >= retiredBefore &&
+        retiredBefore > 0 &&
+        r1StillPresent &&
+        r1RowsAfter === 40,
+      detail: {
+        hasWebLocks: hasWebLocks(),
+        disposed: coord.isDisposed,
+        usedCoordinatorSignal: hasRealSignal,
+        realSignalAbortedAtEntry,
+        reclaimOutcome,
+        retiredBefore,
+        retiredAfter,
+        r1StillPresent,
+        r1RowsAfter,
+      },
     };
   } catch (e) {
     return err('disposal-cancellation', e);
@@ -399,49 +527,91 @@ async function disposalCancellation(seedV: string): Promise<CaseResult> {
   }
 }
 
-// F01 (corrected): after B takes over (epoch bump), a STALE authorization captured before the
-// takeover is rejected at the destructive boundary and the retiree survives; B's current
-// authorization succeeds.
+// F01 (corrected / R3 — GENUINE mid-mutation fence): prove the leader-epoch fence fires at a REAL
+// destructive transaction boundary, not merely at preflight. A leader (tab B at epoch E) starts a
+// reclaim pass; we park it after ONE committed destructive batch (between batches, outside any open
+// transaction via parkAtBatch); a second coordinator (tab B2) then takes over (bumps E → E+1); we
+// resume — the very next batch's in-transaction guard re-reads the persisted epoch, sees E+1 ≠ E and
+// throws StaleLeadershipError. The pass reports `stale-leader`, the retiree keeps its `reclaiming`
+// marker (partial, never exposed as complete), and the current leader (B2) then reclaims it fully.
 async function boundaryAuthorization(seedV: string): Promise<CaseResult> {
   const tab = makeTab(seedV);
   const leaderB = makeLeader(tab, 'tab-B');
-  await leaderB.tryAcquireLeadership();
-  const staleAuth = await leaderB.grantForReclaim(); // captured at epoch E
-  // Take over: bump the epoch (B re-acquires after a gap models authority loss; here we force a
-  // fresh acquisition by a second coordinator on the same DB to bump the persisted epoch).
-  const leaderB2 = makeLeader(tab, 'tab-B2');
-  const grantB2 = await leaderB2.tryAcquireLeadership();
-  await tab.installer.install(REF, chunks(records(40)));
-  await tab.installer.install(REF, chunks(records(40)));
+  const gB = await leaderB.tryAcquireLeadership();
+  if (gB === null) return { id: 'boundary-authorization', ok: false, detail: { hasWebLocks: hasWebLocks() }, error: 'B failed to acquire' };
+  const authB = await leaderB.grantForReclaim(); // authorized at epoch E
+
+  const r1 = await tab.installer.install(REF, chunks(records(60)));
+  await tab.installer.install(REF, chunks(records(60)));
+
+  const park = parkAtBatch(tab.store, 1);
+  let passResult: any;
+  let passError: string | null = null;
   try {
-    let staleRejected = false;
-    try {
-      await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: staleAuth });
-    } catch (e) {
-      staleRejected = e instanceof StaleLeadershipError;
+    // Run the reclaim with B's auth; it will park after the first committed batch.
+    const passP = tab.hub
+      .reclaimRetired(REF, { retentionMs: 0, batchSize: 10, authorize: authB })
+      .then((res) => (passResult = res))
+      .catch((e) => (passError = String((e as Error)?.message ?? e)));
+    await park.reached; // mid-pass: ≥1 destructive batch committed, parked between batches
+    // Rows already committed to storage BEFORE the fence — the genuine mid-mutation deletion.
+    const rowsCommittedBeforeFence = park.deletedBeforePause();
+    // GENUINE takeover at the mutation boundary: a second coordinator on the same DB bumps the epoch.
+    const leaderB2 = makeLeader(tab, 'tab-B2');
+    const gB2 = await leaderB2.tryAcquireLeadership();
+    if (gB2 === null) {
+      park.restore();
+      return { id: 'boundary-authorization', ok: false, detail: { hasWebLocks: hasWebLocks() }, error: 'B2 failed to take over' };
     }
-    const retiredAfterStale = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
-    // B2 (current leader) reclaims with its own authorization.
-    const b2Auth = await leaderB2.grantForReclaim();
-    const res = await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: b2Auth });
-    const retiredAfterCurrent = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
+    park.resume(); // resume: the next batch's guard must reject the now-stale epoch
+    await passP;
+    park.restore();
+
+    const fencedMidPass = !!passResult && passResult.status === 'stale-leader';
+    const interrupted = !!passResult && passResult.interruptedRevisions.includes(r1.datasetRevision);
+    // The failing pass reports deletedRecordRows only for a completed pass; for a fenced partial pass
+    // the real pre-fence deletion is what parkAtBatch committed before the barrier.
+    const deletedBeforeFence = rowsCommittedBeforeFence;
+    // The retiree is preserved (marked reclaiming) — a partial pass is never reported complete.
+    const mid = await tab.store.getManifest(REF, r1.datasetRevision);
+    const markerPresent = mid !== null && (mid as { reclaiming?: boolean }).reclaiming === true;
+    // The partial revision is NOT exposed as a valid pinned read.
+    let midReadRejected = false;
+    try {
+      await tab.store.countRecords(REF, r1.datasetRevision);
+    } catch (e) {
+      midReadRejected = (e as { code?: string })?.code === 'REVISION_UNAVAILABLE';
+    }
+    // The CURRENT leader (B2 at the newer epoch) reclaims it fully.
+    const authB2 = await leaderB2.grantForReclaim();
+    const done = await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: authB2 });
+    const reclaimedByCurrent = done.reclaimedRevisions.includes(r1.datasetRevision);
+    const goneAfter = (await tab.store.getManifest(REF, r1.datasetRevision)) === null;
+
     return {
       id: 'boundary-authorization',
       ok:
-        grantB2 !== null &&
-        staleRejected &&
-        retiredAfterStale > 0 && // stale authorization did NOT delete
-        res.reclaimedRevisions.length > 0 &&
-        retiredAfterCurrent === 0, // current leader reclaimed successfully
+        fencedMidPass &&
+        deletedBeforeFence > 0 && // a real batch committed BEFORE the fence (genuine mid-mutation)
+        interrupted &&
+        markerPresent &&
+        midReadRejected &&
+        reclaimedByCurrent &&
+        goneAfter,
       detail: {
         hasWebLocks: hasWebLocks(),
-        staleRejected,
-        retiredAfterStale,
-        reclaimedByCurrent: res.reclaimedRevisions.length,
-        retiredAfterCurrent,
+        fencedMidPass,
+        passError,
+        deletedBeforeFence,
+        interrupted,
+        markerPresent,
+        midReadRejected,
+        reclaimedByCurrent,
+        goneAfter,
       },
     };
   } catch (e) {
+    park.restore();
     return err('boundary-authorization', e);
   } finally {
     await tab.store.close();

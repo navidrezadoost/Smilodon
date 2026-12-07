@@ -50,8 +50,8 @@ publication boundary.
 | `handoff-pub-gc` | A acquires leadership; B **deliberately takes over** (`tryAcquireLeadership`, epoch bump) then publishes — its post-publish GC reclaims the retiree (`ran`, retired=0, active intact). A, still believing it leads, is fenced by `authorizeLeadership` (`StaleLeadershipError`, granted 1 vs current 2). *(P06-S3-R2: B now takes over explicitly — under the corrected F02 semantics a follower no longer seizes leadership merely to GC, so the handoff must be a real takeover.)* |
 | `burst-coalesce` | Many committed syncs on one coordinator coalesce: `passesWhileBlocked === 1` and `passesTotal ≤ 2` (per-identity coalescing; a queued re-run after the blocked pass completes). |
 | `follower-released-lock-no-acquire` *(R2/F02)* | A leads, then its acquisition Web Lock is released (leadership persists via epoch). B — a follower with no lock held — runs the post-publish hook → `not-leader`; epoch unchanged (B did NOT acquire), B not leader, retiree NOT reclaimed. |
-| `disposal-cancellation` *(R2/F03)* | A disposed `SyncCoordinator`'s GC signal is aborted; a leader-gated pass with that signal deletes nothing (retired count unchanged). Confirms disposal cancellation is forwarded, not discarded. |
-| `boundary-authorization` *(R2/F01)* | After an epoch bump, a **stale** authorization is rejected at the destructive boundary (`StaleLeadershipError`), retiree survives; the current leader's authorization then reclaims it. |
+| `disposal-cancellation` *(R3/F03 — end-to-end)* | Drives disposal THROUGH the real coordinator: a committed publication schedules the GC drainer, which passes the coordinator's OWN `gcController.signal` to the leader-gated hook → `reclaimRetired`. The pass is parked at reclaim entry (inside the drainer); `coord.dispose()` aborts the real signal; on release `reclaimRetired` observes the aborted signal and cancels (`reclaimOutcome:"cancelled"`) with **zero deletions** — the retiree `r1` survives with **all 40 rows** (`r1StillPresent:true`, `r1RowsAfter:40`, `usedCoordinatorSignal:true`, `realSignalAbortedAtEntry:true`). Previously (R2) the case hand-built an `AbortController` and called `reclaimRetired` directly. |
+| `boundary-authorization` *(R3/F01 — genuine mid-mutation)* | A leader (epoch E) starts a reclaim pass; `parkAtBatch` replaces `deleteRevisionRecords` with a faithful re-implementation of the production batched delete (one bounded guarded `readwrite` txn per batch) that **parks between batches after ONE committed batch** (`deletedBeforeFence:10`, `batchSize:10`). A second coordinator then takes over (bumps E→E+1); on resume the *next* batch's in-transaction epoch guard throws `StaleLeadershipError`. The pass reports `status:"stale-leader"` (`fencedMidPass:true`), the retiree keeps its `reclaiming` marker (`markerPresent:true`) and is NOT a valid pinned read (`midReadRejected:true`); the current leader (B2) then reclaims it fully (`reclaimedByCurrent:true`, `goneAfter:true`). This fires the fence at a REAL destructive transaction boundary, not at preflight. |
 
 ## Suspension / authority-loss mechanism & limitations
 
@@ -66,15 +66,18 @@ separately by P06-S2 `frozen-tab-recovery` (`docs/v2/p06/evidence/cross-browser-
 
 ## Outcome
 
-- **21/21 PASS** (7 cases × 3 engines, incl. three P06-S3-R2 correction cases); `webLocks=true`
-  everywhere; `consoleErrors:0`.
+- **21/21 PASS** (7 cases × 3 engines); `webLocks=true` everywhere; `consoleErrors:0`.
 - Every engine: `pub-then-gc` `lastGc:"ran"`, `retiredAfterGc:0`, `activeRevision:2`,
   `liveRecords:40`; `follower-no-gc` `lastGc:"not-leader"`, `retiredPresent:2`;
   `handoff-pub-gc` B `lastGc:"ran"`, `retired:0`, A fenced `grantedEpoch:1`, `currentEpoch:2`;
   `burst-coalesce` `passesWhileBlocked:1`, `passesTotal:2`;
   `follower-released-lock-no-acquire` `lastGc:"not-leader"`, `epochAfterA:1`, `epochAfterB:1`,
-  `leaderBIsLeader:false`, `retiredPresent:1`; `disposal-cancellation` `disposed:true`,
-  `retiredBefore:1`, `retiredAfter:1`; `boundary-authorization` `staleRejected:true`,
-  `retiredAfterStale:1`, `reclaimedByCurrent:1`, `retiredAfterCurrent:0`.
+  `leaderBIsLeader:false`, `retiredPresent:1`.
+- *(R3 strengthened)* `disposal-cancellation` `disposed:true`, `usedCoordinatorSignal:true`,
+  `realSignalAbortedAtEntry:true`, `reclaimOutcome:"cancelled"`, `r1StillPresent:true`,
+  `r1RowsAfter:40` (nothing deleted, driven through the coordinator's own signal);
+  `boundary-authorization` `deletedBeforeFence:10` (a real batch committed BEFORE the fence —
+  genuine mid-mutation), `fencedMidPass:true`, `markerPresent:true`, `midReadRejected:true`,
+  `reclaimedByCurrent:true`, `goneAfter:true`.
 
 Full machine-readable results: `result.json` / `result.txt`.

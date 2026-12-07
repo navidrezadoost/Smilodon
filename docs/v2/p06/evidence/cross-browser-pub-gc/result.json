@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T09:51:51.270Z",
+  "generatedAt": "2026-12-07T11:25:39.012Z",
   "node": "v24.14.1",
   "isolation": "one fresh browser context (fresh origin storage) per (browser, case); real tabs sharing one origin",
   "timeoutMs": 120000,
@@ -12,7 +12,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 52,
+          "wallMs": 59,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -27,7 +27,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 125,
+          "wallMs": 135,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -37,7 +37,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 79,
+          "wallMs": 87,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -56,7 +56,7 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 67,
+          "wallMs": 71,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
@@ -66,7 +66,7 @@
         "follower-released-lock-no-acquire": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 39,
+          "wallMs": 42,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -79,25 +79,33 @@
         "disposal-cancellation": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 40,
+          "wallMs": 49,
           "detail": {
             "hasWebLocks": true,
             "disposed": true,
-            "cancelledOrNoop": false,
+            "usedCoordinatorSignal": true,
+            "realSignalAbortedAtEntry": true,
+            "reclaimOutcome": "cancelled",
             "retiredBefore": 1,
-            "retiredAfter": 1
+            "retiredAfter": 2,
+            "r1StillPresent": true,
+            "r1RowsAfter": 40
           }
         },
         "boundary-authorization": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 43,
+          "wallMs": 56,
           "detail": {
             "hasWebLocks": true,
-            "staleRejected": true,
-            "retiredAfterStale": 1,
-            "reclaimedByCurrent": 1,
-            "retiredAfterCurrent": 0
+            "fencedMidPass": true,
+            "passError": null,
+            "deletedBeforeFence": 10,
+            "interrupted": true,
+            "markerPresent": true,
+            "midReadRejected": true,
+            "reclaimedByCurrent": true,
+            "goneAfter": true
           }
         }
       }
@@ -109,7 +117,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 931,
+          "wallMs": 478,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -124,7 +132,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 371,
+          "wallMs": 302,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -134,7 +142,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 407,
+          "wallMs": 267,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -153,7 +161,7 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 250,
+          "wallMs": 170,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
@@ -163,7 +171,7 @@
         "follower-released-lock-no-acquire": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 231,
+          "wallMs": 137,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -176,25 +184,33 @@
         "disposal-cancellation": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 235,
+          "wallMs": 156,
           "detail": {
             "hasWebLocks": true,
             "disposed": true,
-            "cancelledOrNoop": false,
+            "usedCoordinatorSignal": true,
+            "realSignalAbortedAtEntry": true,
+            "reclaimOutcome": "cancelled",
             "retiredBefore": 1,
-            "retiredAfter": 1
+            "retiredAfter": 2,
+            "r1StillPresent": true,
+            "r1RowsAfter": 40
           }
         },
         "boundary-authorization": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 234,
+          "wallMs": 166,
           "detail": {
             "hasWebLocks": true,
-            "staleRejected": true,
-            "retiredAfterStale": 1,
-            "reclaimedByCurrent": 1,
-            "retiredAfterCurrent": 0
+            "fencedMidPass": true,
+            "passError": null,
+            "deletedBeforeFence": 10,
+            "interrupted": true,
+            "markerPresent": true,
+            "midReadRejected": true,
+            "reclaimedByCurrent": true,
+            "goneAfter": true
           }
         }
       }
@@ -206,7 +222,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 143,
+          "wallMs": 146,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -221,7 +237,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 241,
+          "wallMs": 251,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -231,7 +247,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 239,
+          "wallMs": 261,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -250,7 +266,7 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 150,
+          "wallMs": 171,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
@@ -260,7 +276,7 @@
         "follower-released-lock-no-acquire": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 123,
+          "wallMs": 125,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -273,25 +289,33 @@
         "disposal-cancellation": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 124,
+          "wallMs": 132,
           "detail": {
             "hasWebLocks": true,
             "disposed": true,
-            "cancelledOrNoop": false,
+            "usedCoordinatorSignal": true,
+            "realSignalAbortedAtEntry": true,
+            "reclaimOutcome": "cancelled",
             "retiredBefore": 1,
-            "retiredAfter": 1
+            "retiredAfter": 2,
+            "r1StillPresent": true,
+            "r1RowsAfter": 40
           }
         },
         "boundary-authorization": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 128,
+          "wallMs": 140,
           "detail": {
             "hasWebLocks": true,
-            "staleRejected": true,
-            "retiredAfterStale": 1,
-            "reclaimedByCurrent": 1,
-            "retiredAfterCurrent": 0
+            "fencedMidPass": true,
+            "passError": null,
+            "deletedBeforeFence": 10,
+            "interrupted": true,
+            "markerPresent": true,
+            "midReadRejected": true,
+            "reclaimedByCurrent": true,
+            "goneAfter": true
           }
         }
       }
