@@ -39,6 +39,7 @@ import {
   type ReclaimCallContext,
 } from './leader';
 import type { SyncIdentity } from './types';
+import type { OperationAuthorization } from '../access/operation-authorization';
 
 /** One identity the idle scheduler may reclaim for. */
 export interface IdleGcTarget {
@@ -70,6 +71,14 @@ export interface IdleGcSchedulerOptions {
   readonly resolveLeader: (identity: SyncIdentity) => {
     readonly coordinator: LeaderCoordinator;
     readonly reclaim: (call?: ReclaimCallContext) => Promise<unknown>;
+    /**
+     * (DH-GA-SEC-01 / background ownership) Optional provider of the access-authorization lifecycle
+     * for an idle pass. When supplied, each idle pass captures it at start and threads it into the
+     * reclaim's destructive transactions: a revoke/lock/re-auth while the background pass runs aborts
+     * the remaining destructive work (`status: 'access-obsolete'`) instead of deleting data under an
+     * obsolete grant. Omit when the host already threads `call.authorization` inside `reclaim`.
+     */
+    readonly authorization?: () => OperationAuthorization | undefined;
   };
   /** The identities to reclaim on the idle cadence. */
   readonly targets: readonly IdleGcTarget[];
@@ -258,7 +267,15 @@ export class IdleGcScheduler {
     } catch {
       return null;
     }
-    const hook = createLeaderGatedGcHook(resolved.coordinator, resolved.reclaim);
+    // (SEC-01 / background ownership) Forward the per-pass authorization provider (when the host
+    // supplies one) so an idle pass that outlives its grant aborts destructive work instead of
+    // deleting data under an obsolete grant.
+    const hook = createLeaderGatedGcHook(
+      resolved.coordinator,
+      resolved.reclaim,
+      undefined,
+      resolved.authorization,
+    );
     this.hooks.set(k, hook);
     return hook;
   }

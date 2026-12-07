@@ -23,7 +23,10 @@
  */
 
 import {
+  AccessDeniedError,
   DataHubError,
+  PublicationAbortedError,
+  RevokedError,
   SyncAccessBlockedError,
   SyncBackoffExhaustedError,
   SyncCancelledError,
@@ -31,6 +34,10 @@ import {
 } from '../errors';
 import type { DatasetRef, DatasetRevision } from '../types';
 import type { AccessGate } from '../access/access-gate';
+import {
+  captureAuthorization,
+  type OperationAuthorization,
+} from '../access/operation-authorization';
 import { SyncStateMachine, type SyncState, type TransitionEvent } from './state-machine';
 import {
   syncIdentityKey,
@@ -71,6 +78,15 @@ export interface StrategyRunContext {
   checkAccess(): void;
   /** The authorization epoch captured when this attempt began. */
   readonly epoch: number;
+  /**
+   * SEC-01: the authorization lifecycle captured when this attempt began. Pass this into the
+   * installer (`install` / `applyDelta`) so that publication re-validates it *inside* the atomic
+   * publish transaction — closing the TOCTOU window between `checkAccess()` (a pre-await check) and
+   * the actual commit. A `revoke()` / lock / newer-epoch re-authorization that lands mid-install
+   * therefore aborts the publish instead of being committed and only detected afterwards (at which
+   * point an already-committed transaction cannot be rolled back).
+   */
+  readonly authorization: OperationAuthorization;
 }
 
 /** What a strategy did. */
@@ -153,6 +169,23 @@ interface RegistryRec {
 function isRetryable(e: unknown): boolean {
   if (e instanceof SyncCancelledError || e instanceof SyncAccessBlockedError) return false;
   if (e instanceof DataHubError) return e.code === 'SYNC_NETWORK' || e.code === 'TRANSPORT_FAILED';
+  return false;
+}
+
+/**
+ * (DH-GA-SEC-01) True when `e` represents an obsolete authorization at a publication / read
+ * boundary. The installer aborts the atomic publish transaction and wraps the underlying
+ * authorization error (`RevokedError` / `AccessDeniedError`) as the `cause` of a
+ * `PublicationAbortedError`; a read delivery-unit rejection throws the authorization error directly.
+ * Either way the sync attempt must settle as `access-blocked` (NOT a generic strategy failure) so the
+ * caller sees the "access changed" cause, consistent with the pre-publish `checkAccess` path.
+ */
+function isAccessObsolete(e: unknown): boolean {
+  if (e instanceof RevokedError || e instanceof AccessDeniedError) return true;
+  if (e instanceof PublicationAbortedError) {
+    const cause = (e as { cause?: unknown }).cause;
+    return cause instanceof RevokedError || cause instanceof AccessDeniedError;
+  }
   return false;
 }
 
@@ -471,6 +504,18 @@ export class SyncCoordinator {
           this.machine.reset('access-blocked-settled');
           return { kind: 'access-blocked', reason: e.message, at };
         }
+        if (isAccessObsolete(e)) {
+          // (DH-GA-SEC-01) The atomic publish was aborted because the grant went obsolete (revoked /
+          // locked / replaced / expired) between the pre-publish check and the commit — the durable
+          // publication did NOT commit. Settle as access-blocked (consistent with the pre-publish
+          // path), never a generic strategy failure and never a committed result.
+          this.machine.transition('access-blocked', 'access-obsolete-at-publish');
+          const at = this.now();
+          const msg = e instanceof Error ? e.message : String(e);
+          rec.lastError = { code: 'SYNC_ACCESS_BLOCKED', message: msg };
+          this.machine.reset('access-blocked-settled');
+          return { kind: 'access-blocked', reason: 'access-obsolete-at-publish', at };
+        }
         if (isRetryable(e)) {
           if (attempt > this.maxRetries) {
             return this.fail(
@@ -506,6 +551,11 @@ export class SyncCoordinator {
     rec: RegistryRec,
   ): StrategyRunContext {
     const machine = this.machine;
+    // SEC-01: capture the authorization lifecycle for THIS attempt. The strategies thread this into
+    // the installer so the atomic publish transaction re-validates it (not just `checkAccess()`,
+    // which is a pre-await check). Captured here at attempt start, so a retry observes a fresh
+    // lifecycle.
+    const authorization = captureAuthorization(this.gate, identity.scopeIdentity);
     return {
       request: {
         ref,
@@ -517,6 +567,7 @@ export class SyncCoordinator {
       },
       signal,
       epoch,
+      authorization,
       checkAccess: () => {
         if (signal.aborted) throw new SyncCancelledError();
         if (!this.gate.allows(identity.scopeIdentity) || this.epochChanged(epoch)) {

@@ -21,7 +21,16 @@ export type {
   PageScanStats,
 } from './storage/idb-store';
 export { SnapshotInstaller } from './storage/installer';
-export type { InstallResult, InstallerOptions } from './storage/installer';
+export type {
+  InstallResult,
+  InstallerOptions,
+  ApplyDeltaOptions,
+  DeltaApplyResult,
+  DeltaOp,
+  ReclaimStatus,
+  ReclaimOptions,
+  ReclaimResult,
+} from './storage/installer';
 export { CURRENT_SCHEMA_VERSION } from './storage/schema';
 export {
   fnv1a32,
@@ -34,6 +43,12 @@ export {
 export { AccessGate } from './access/access-gate';
 export type { AccessGrant, AccessState, AccessGateOptions } from './access/access-gate';
 export { ScopedHub } from './access/scoped-hub';
+// SEC-01 — operation authorization capture (long-running async ops re-validate inside txn)
+export { captureAuthorization } from './access/operation-authorization';
+export type {
+  OperationAuthorization,
+  OperationAuthorizationSnapshot,
+} from './access/operation-authorization';
 
 // W05 — transport + worker
 export { ByteBudget } from './transport/transport';

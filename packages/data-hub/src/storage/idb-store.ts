@@ -14,12 +14,15 @@
  */
 
 import {
+  AccessDeniedError,
   RevisionUnavailableError,
+  RevokedError,
   ScanBudgetExceededError,
   StorageBlockedError,
   StorageCorruptError,
   StorageVersionError,
 } from '../errors';
+import type { OperationAuthorization } from '../access/operation-authorization';
 import type {
   DatasetKey,
   DatasetManifest,
@@ -132,6 +135,16 @@ export interface PageReadOptions {
   readonly scanBudget?: number;
   /** Optional observer for per-call work metrics. */
   readonly onStats?: (stats: PageScanStats) => void;
+  /**
+   * (DH-GA-SEC-01) Read-result ownership. When supplied, this read is bound to the authorization
+   * lifecycle it was begun under and is RE-VALIDATED before the page result is delivered: if the
+   * owning grant was replaced/revoked/expired/scope-changed while the (multi-transaction) page was
+   * being assembled, the result is REJECTED with {@link AccessDeniedError} / {@link RevokedError}
+   * rather than delivered as if it belonged to the current lifecycle. Data already handed to a
+   * caller on a previous call cannot be withdrawn; this only ensures the operation does not deliver
+   * an obsolete result *now*.
+   */
+  readonly authorization?: OperationAuthorization;
 }
 
 /** Result of {@link IdbStore.readPage}. */
@@ -789,6 +802,16 @@ export class IdbStore {
     // Always accumulate stats when a budget is set (the budget is enforced against it), or when the
     // caller asked for metrics.
     const stats = opts.onStats || budget !== undefined ? new MutableScanStats() : undefined;
+    // (DH-GA-SEC-01) Read-result ownership: the delivery-unit check run immediately before a page is
+    // handed back. The entry guard already ran in ScopedHub; this binds THIS page's delivery to the
+    // lifecycle it began under, so a revoke/replacement during the multi-transaction assembly
+    // rejects the page instead of delivering it under a superseded grant.
+    const deliveryCheck = () => {
+      if (opts.authorization && !opts.authorization.isCurrent()) {
+        throw obsoleteReadResult(opts.authorization, 'readPage');
+      }
+    };
+    deliveryCheck();
     await this.assertRevisionReadable(ref, revision);
     const chain = await this.resolveChain(ref, revision);
 
@@ -820,6 +843,8 @@ export class IdbStore {
       // (P06-S3-R4 / R4-A) Result-boundary consistency check: if a reclamation began during this
       // page's read, reject rather than return a partial page.
       await this.assertChainStillReadable(ref, revision, chain);
+      // (DH-GA-SEC-01) Read-result ownership: reject if the owning grant was superseded mid-read.
+      deliveryCheck();
       return {
         records: out,
         nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
@@ -915,6 +940,8 @@ export class IdbStore {
     // started mid-assembly (monotonic `reclaiming` marker set, or a dependency removed) rejects the
     // page — a merge is never returned as a successful partial after a reclamation began.
     await this.assertChainStillReadable(ref, revision, chain);
+    // (DH-GA-SEC-01) Read-result ownership: reject if the owning grant was superseded mid-assembly.
+    deliveryCheck();
     return {
       records: page,
       nextCursor: hasMore && page.length > 0 ? page[page.length - 1].optionKey : null,
@@ -975,6 +1002,7 @@ export class IdbStore {
     ref: DatasetRef,
     revision: DatasetRevision,
     pageSize = 2000,
+    authorization?: OperationAuthorization,
   ): AsyncGenerator<{ optionKey: OptionKey; value: unknown }, void, void> {
     const limit = Math.max(1, Math.floor(pageSize));
     let afterKey: OptionKey | undefined = undefined;
@@ -982,8 +1010,17 @@ export class IdbStore {
       const page = await this.readPage(ref, revision, {
         limit,
         afterKey,
+        ...(authorization ? { authorization } : {}),
       });
-      for (const r of page.records) yield r;
+      for (const r of page.records) {
+        // (DH-GA-SEC-01) Stream delivery is bound to the owning lifecycle at EACH yielded record:
+        // once the grant is superseded the stream stops delivering rather than feeding an obsolete
+        // reader. Already-yielded records cannot be withdrawn (the consumer holds them).
+        if (authorization && !authorization.isCurrent()) {
+          throw obsoleteReadResult(authorization, 'streamOrdered');
+        }
+        yield r;
+      }
       if (page.nextCursor === null) return;
       // Defensive: the incremental merge never returns a non-null cursor without progress, but a
       // guard here prevents a runaway loop if a future change violates that invariant.
@@ -1037,3 +1074,26 @@ export class IdbStore {
 // Re-export a couple of key builders used by callers/tests.
 export { recordKey, recordKeyPrefix, manifestKey } from './schema';
 export type { StoredRecord };
+
+/**
+ * (DH-GA-SEC-01) Build the rejection raised when a read/stream would deliver a result assembled
+ * under an authorization lifecycle that is no longer current. A revocation surfaces as
+ * {@link RevokedError}; any other supersede (lock / newer epoch / scope change) as
+ * {@link AccessDeniedError} carrying the captured vs current lifecycle for diagnostics.
+ */
+function obsoleteReadResult(authorization: OperationAuthorization, phase: string): Error {
+  const snap = authorization.snapshot;
+  const details = {
+    phase,
+    capturedScope: snap.scopeIdentity,
+    capturedEpoch: snap.epoch,
+  };
+  // Distinguish a hard revocation; otherwise a generic denial (lock / newer epoch / scope change).
+  if (authorization.currentState() === 'revoked') {
+    return new RevokedError(`authorization revoked: ${phase} result rejected`);
+  }
+  return new AccessDeniedError(
+    `authorization is no longer current: ${phase} result rejected`,
+    details,
+  );
+}

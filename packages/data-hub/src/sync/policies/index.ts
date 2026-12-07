@@ -5,7 +5,10 @@
  * how they obtain a new revision from the backend; ALL of them persist through the SAME atomic
  * `SnapshotInstaller.install` / `applyDelta` path, so the P05 invariants hold uniformly:
  *  - a partially-applied sync never becomes active (installer staged→publish transaction);
- *  - authorization is re-checked immediately before the atomic publish (`ctx.checkAccess()`);
+ *  - authorization is re-checked before staging (`ctx.checkAccess()`) AND re-validated *inside* the
+ *    atomic publish transaction by threading `ctx.authorization` into the installer (SEC-01 — the
+ *    pre-publish `checkAccess()` alone is a pre-await check and cannot stop a commit that races a
+ *    revoke/lock/re-auth landing during staging);
  *  - the checkpoint/etag commits atomically with the revision.
  *
  * Policies:
@@ -75,9 +78,13 @@ async function installSnapshot(
   // Verify authorization again immediately before the atomic publish.
   ctx.checkAccess();
   ctx.enter('publishing', 'snapshot');
+  // SEC-01: thread the attempt's captured authorization into the installer so the atomic publish
+  // transaction re-validates it *inside* the txn. `ctx.checkAccess()` above is a pre-await check; a
+  // revoke/lock/re-auth landing during chunk staging is still caught at the commit boundary.
   const result = await installer.install(ref, response.chunks, {
     checkpoint: response.checkpoint,
     etag: response.etag,
+    authorization: ctx.authorization,
   });
   return { kind: 'committed', via: 'full-snapshot', datasetRevision: result.datasetRevision };
 }
@@ -114,10 +121,12 @@ async function applyDeltaOrResync(
   ctx.enter('applying', 'delta');
   ctx.checkAccess();
   ctx.enter('publishing', 'delta');
+  // SEC-01: authorization re-validated inside the delta publish transaction.
   const result = await deps.installer.applyDelta(ref, response.ops, {
     baseRevision: committed.revision,
     checkpoint: response.checkpoint,
     etag: response.etag,
+    authorization: ctx.authorization,
   });
   return {
     kind: 'committed',
@@ -369,10 +378,12 @@ export class IncrementalSincePolicy implements SyncStrategy {
     ctx.enter('applying', 'incremental-changes');
     ctx.checkAccess();
     ctx.enter('publishing', 'incremental-changes');
+    // SEC-01: authorization re-validated inside the delta publish transaction.
     const result = await this.deps.installer.applyDelta(ref, ops, {
       baseRevision: committed.revision!,
       checkpoint: page.toCheckpoint,
       etag: page.etag,
+      authorization: ctx.authorization,
     });
     return {
       kind: 'committed',

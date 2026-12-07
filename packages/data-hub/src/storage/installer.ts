@@ -40,6 +40,7 @@ import type {
   SnapshotGeneration,
 } from '../types';
 import type { IdbStore, ManifestRecord } from './idb-store';
+import type { OperationAuthorization } from '../access/operation-authorization';
 import { digestChunk, digestChunks, digestDelta } from './integrity';
 import {
   STORE_MANIFESTS,
@@ -150,6 +151,13 @@ export interface ApplyDeltaOptions {
   readonly etag?: string;
   /** Called after the publish transaction commits (never before the ack). */
   readonly onPublished?: (result: InstallResult) => void;
+  /**
+   * (DH-GA-SEC-01) Authorization the delta was begun under. When supplied, it is re-validated
+   * INSIDE the atomic publish transaction (before the pointer flip): if the owning grant was revoked
+   * /replaced/expired/scope-changed while the delta was computed, the transaction is ABORTED and no
+   * overlay is published. This closes the TOCTOU between an entry check and the durable publish.
+   */
+  readonly authorization?: OperationAuthorization;
 }
 
 export interface DeltaApplyResult extends InstallResult {
@@ -223,8 +231,14 @@ export interface RevisionDescriptor {
  *                      preserved (marked reclaiming) and resumable. Not complete.
  *  - `stale-leader`  — a leader-gated pass was fenced at a destructive transaction boundary (F01); the
  *                      mutation was rejected and the revision is preserved for the current leader.
+ *  - `access-obsolete` — (DH-GA-SEC-01) the access grant the pass began under was revoked/locked/
+ *                      replaced/scope-changed before a destructive transaction. The remaining
+ *                      destructive work was ABORTED; already-committed batches stay committed and the
+ *                      revision keeps its `reclaiming` marker (resumable by the current grant holder).
+ *                      Not complete. Distinct from `cancelled` (cooperative cancellation) so the
+ *                      pass is never reported as a successful or a plain-cancelled reclamation.
  */
-export type ReclaimStatus = 'complete' | 'cancelled' | 'interrupted' | 'stale-leader';
+export type ReclaimStatus = 'complete' | 'cancelled' | 'interrupted' | 'stale-leader' | 'access-obsolete';
 
 /**
  * The lifecycle stage at which a non-complete pass stopped (B3 — distinguishes the documented
@@ -343,6 +357,16 @@ export interface ReclaimOptions {
    * {@link StaleLeadershipError} if a newer leader took over. Omit for manual / non-leader GC.
    */
   readonly authorize?: ReclaimAuthorization;
+  /**
+   * (DH-GA-SEC-01) Access authorization the pass was begun under. When supplied, it is re-validated
+   * INSIDE every destructive transaction (the same guarded `STORE_META` transaction that deletes
+   * rows / removes the manifest): a revoke/lock/epoch-change during the pass ABORTS the remaining
+   * destructive work rather than continuing to delete data under an obsolete grant. Already-committed
+   * batches stay committed (a committed IndexedDB transaction cannot be rolled back); the marker
+   * keeps the revision resumable by the current grant holder. A pass stopped this way reports
+   * `status: 'access-obsolete'` (never `complete`).
+   */
+  readonly authorization?: OperationAuthorization;
   /** Override the clock (tests inject a controllable `now()`). */
   readonly now?: () => number;
 }
@@ -373,7 +397,17 @@ export class SnapshotInstaller {
   async install(
     ref: DatasetRef,
     chunks: AsyncIterable<SnapshotChunk> | Iterable<SnapshotChunk>,
-    opts: { readonly checkpoint?: unknown; readonly etag?: string } = {},
+    opts: {
+      readonly checkpoint?: unknown;
+      readonly etag?: string;
+      /**
+       * (DH-GA-SEC-01) Authorization the snapshot install was begun under. When supplied, it is
+       * re-validated INSIDE the atomic publish transaction just before the pointer flip: if the
+       * owning grant was revoked/replaced/expired/scope-changed during download or staging, the
+       * publish is ABORTED (staged rows abandoned) and the previous revision stays active.
+       */
+      readonly authorization?: OperationAuthorization;
+    } = {},
   ): Promise<InstallResult> {
     const generation = await this.store.allocateGeneration(ref);
     const stagingId = stagingIdFor(ref, generation);
@@ -462,7 +496,7 @@ export class SnapshotInstaller {
       await this.updateStagedIntegrity(stagedManifest, integrityMetadata);
 
       // (5) atomic publish.
-      await this.publish(ref, revision, generation, stagedManifest, integrityMetadata);
+      await this.publish(ref, revision, generation, stagedManifest, integrityMetadata, opts.authorization);
 
       return {
         datasetKey: ref.datasetKey,
@@ -557,7 +591,10 @@ export class SnapshotInstaller {
     let deltaCount = priorDeltaCount + 1;
     let fenceBase = opts.baseRevision;
     if (active && priorDeltaCount >= maxDeltas) {
-      const flat = await this.flatten(ref, active.datasetRevision);
+      // (DH-GA-SEC-01) A flatten triggered inside this delta is part of the SAME authorized
+      // operation: thread the authorization through so the flatten's pointer flip is also rejected
+      // once the owning grant is obsolete (a revoke during flatten must not publish a new base).
+      const flat = await this.flatten(ref, active.datasetRevision, { authorization: opts.authorization });
       writeOrigin = flat.datasetRevision;
       fenceBase = flat.datasetRevision;
       deltaCount = 1;
@@ -641,8 +678,21 @@ export class SnapshotInstaller {
     };
 
     try {
+      // (DH-GA-SEC-01) A client-cancel/abort of the delta is not itself an authorization boundary,
+      // but if the owning grant was replaced while the delta was computed, we must not even begin
+      // the publish transaction. The load-bearing check is inside the transaction (below); this is a
+      // cheap fast-fail so a clearly-obsolete delta never reaches the txn.
+      opts.authorization?.assertCurrent('delta apply (pre-publish)');
       // Atomic publish: put only the changed overlay rows + tombstone rows + manifest in ONE txn.
-      await this.publishDeltaOverlay(ref, revision, generation, stagedManifest, fenceBase, changed);
+      await this.publishDeltaOverlay(
+        ref,
+        revision,
+        generation,
+        stagedManifest,
+        fenceBase,
+        changed,
+        opts.authorization,
+      );
 
       const result: DeltaApplyResult = {
         datasetKey: ref.datasetKey,
@@ -690,6 +740,7 @@ export class SnapshotInstaller {
     stagedManifest: StagedManifestRow,
     baseRevision: DatasetRevision,
     changed: ReadonlyMap<string, { value: unknown; deleted: boolean }>,
+    authorization?: OperationAuthorization,
   ): Promise<void> {
     const db = await this.store.getDb();
     await withTransaction(
@@ -697,6 +748,11 @@ export class SnapshotInstaller {
       [STORE_META, STORE_MANIFESTS, STORE_RECORDS],
       'readwrite',
       async (s) => {
+        // (DH-GA-SEC-01) Re-validate authorization INSIDE the delta publish transaction, BEFORE any
+        // overlay write or pointer flip. A revoke/lock/epoch-change during delta computation throws
+        // here and ABORTS the transaction: no overlay is published. (An already-committed tx cannot
+        // be rolled back; the guarantee is that this one is never allowed to commit.)
+        authorization?.assertCurrent('delta publish');
         const activeMeta = await s.get<MetaRow>(
           STORE_META,
           metaActiveKey(ref.datasetKey, ref.scopeIdentity),
@@ -783,7 +839,7 @@ export class SnapshotInstaller {
   async flatten(
     ref: DatasetRef,
     revision: DatasetRevision,
-    opts: { readonly pageSize?: number } = {},
+    opts: { readonly pageSize?: number; readonly authorization?: OperationAuthorization } = {},
   ): Promise<{ readonly datasetRevision: DatasetRevision }> {
     const manifest = await this.store.getManifest(ref, revision);
     if (!manifest) {
@@ -884,6 +940,7 @@ export class SnapshotInstaller {
           integrityMetadata: finalizedIntegrity,
         },
         manifest.datasetRevision,
+        opts.authorization,
       );
       return { datasetRevision: newRevision };
     } catch (e) {
@@ -918,6 +975,7 @@ export class SnapshotInstaller {
     generation: SnapshotGeneration,
     stagedManifest: StagedManifestRow,
     flattenedFrom: DatasetRevision,
+    authorization?: OperationAuthorization,
   ): Promise<void> {
     const db = await this.store.getDb();
     await withTransaction(
@@ -925,6 +983,12 @@ export class SnapshotInstaller {
       [STORE_META, STORE_MANIFESTS],
       'readwrite',
       async (s) => {
+        // (DH-GA-SEC-01) Re-validate authorization INSIDE the flatten publish transaction, before
+        // the active-pointer flip. A revoke during a long flatten aborts the pointer advance: the
+        // partial base is abandoned (its rows GC'd by the caller's catch), the old chain stays
+        // active. A committed transaction cannot be rolled back — this transaction is simply never
+        // allowed to commit once its grant is obsolete.
+        authorization?.assertCurrent('flatten publish');
         const activeMeta = await s.get<MetaRow>(
           STORE_META,
           metaActiveKey(ref.datasetKey, ref.scopeIdentity),
@@ -1012,6 +1076,7 @@ export class SnapshotInstaller {
     generation: SnapshotGeneration,
     stagedManifest: StagedManifestRow,
     integrityMetadata: IntegrityMetadata,
+    authorization?: OperationAuthorization,
   ): Promise<void> {
     const db = await this.store.getDb();
     await withTransaction(
@@ -1019,6 +1084,12 @@ export class SnapshotInstaller {
       [STORE_META, STORE_MANIFESTS, STORE_RECORDS, STORE_STAGING],
       'readwrite',
       async (s) => {
+        // (DH-GA-SEC-01) Re-validate authorization INSIDE the publish transaction, BEFORE any
+        // pointer flip or row write. If the owning grant was revoked/replaced/expired/scope-changed
+        // during download or staging, throwing here ABORTS this transaction: nothing publishes and
+        // the caller's catch abandons the staged rows. This is the load-bearing boundary check
+        // (the entry guard in ScopedHub is necessary but not sufficient — it runs before many awaits).
+        authorization?.assertCurrent('snapshot publish');
         // Generation CAS: refuse to publish if a newer generation already advanced active.
         const activeMeta = await s.get<MetaRow>(
           STORE_META,
@@ -1261,6 +1332,20 @@ export class SnapshotInstaller {
       await this.assertLeaderEpoch(ref, authorize);
     }
 
+    // (DH-GA-SEC-01) Fast-fail a pass whose access grant is already obsolete at entry: issue NO
+    // destructive work at all (nothing to resume — no marker, no batch). The in-transaction guard
+    // below is the load-bearing fence for a grant that goes obsolete *during* the pass.
+    if (opts.authorization && !opts.authorization.isCurrent()) {
+      return {
+        reclaimedRevisions: [],
+        deletedRecordRows: 0,
+        deletedNavRows: 0,
+        deferred: 0,
+        status: 'access-obsolete',
+        interruptedRevisions: [],
+      };
+    }
+
     // (B3) Truthful cancellation: the accumulator records whether/when the pass stopped short of a
     // full, successful reclamation. `aborted(stage)` finalizes a non-`complete` result. A pass that
     // completes with no cancellation is the only one that reports `status: 'complete'`.
@@ -1339,6 +1424,13 @@ export class SnapshotInstaller {
       // Both are checked inside the same `STORE_META` transaction that deletes rows, so neither can
       // be bypassed by a race between the check and the mutation.
       const guard = async (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => {
+        // (DH-GA-SEC-01) The access grant this pass began under must still be current. A revoke/
+        // lock/epoch-change during the pass throws here and ABORTS this destructive transaction:
+        // the remaining rows are not deleted under an obsolete grant. Already-committed batches
+        // stay committed; the marker keeps the revision resumable by the current grant holder.
+        if (opts.authorization && !opts.authorization.isCurrent()) {
+          throw new AccessObsoleteError(opts.authorization);
+        }
         if (authorize) {
           const leaderRow = await s.get<{ value: unknown }>(STORE_META, authorize.metaKey);
           const curEpoch = leaderRow ? Number(leaderRow.value) || 0 : 0;
@@ -1369,6 +1461,9 @@ export class SnapshotInstaller {
       try {
         marked = await this.markReclaiming(ref, rev, guard, now(), opts.signal);
       } catch (e) {
+        // (DH-GA-SEC-01) The access grant was revoked/locked/replaced before the marker write:
+        // stop the pass — nothing was marked or deleted for this revision. Truthful, non-complete.
+        if (e instanceof AccessObsoleteError) return finish('access-obsolete');
         if (authorize && isStaleLeadership(e, authorize)) return finish('stale-leader');
         // (P06-S3-LC-03) ReclaimAbortedBeforeMutation (raised after the marker txn's getDb boundary)
         // is a ReclaimCancelledError, so isCancellation classifies it as the pre-mutation cancellation
@@ -1407,6 +1502,14 @@ export class SnapshotInstaller {
         });
         deletedNavRows += navRows;
       } catch (e) {
+        // (DH-GA-SEC-01) The access grant went obsolete mid-pass: a prior atomic batch committed,
+        // but no further rows are deleted. Stop; the revision keeps its marker (resumable by the
+        // current grant holder). Reported truthfully as `access-obsolete` (never `complete`/
+        // `cancelled`). Checked BEFORE isCancellation so a coincident abort never masks it.
+        if (e instanceof AccessObsoleteError) {
+          interruptedRevisions.push(rev);
+          return finish('access-obsolete');
+        }
         // Cancellation: an in-flight atomic batch completed; stop the whole pass. The manifest is
         // preserved (marked reclaiming), so the revision is never exposed as complete and stays
         // recoverable by a later resumable pass. Reported truthfully as `cancelled`, never complete.
@@ -1450,6 +1553,13 @@ export class SnapshotInstaller {
       try {
         removed = await this.deleteRetiredManifest(ref, rev, guard, opts.signal);
       } catch (e) {
+        // (DH-GA-SEC-01) Obsolete grant at the final-manifest-delete boundary: do NOT remove the
+        // manifest. All rows are already gone but the marker is retained so the revision stays
+        // visible to the resumable GC and is never exposed as a valid complete view.
+        if (e instanceof AccessObsoleteError) {
+          interruptedRevisions.push(rev);
+          return finish('access-obsolete');
+        }
         if (isCancellation(e, opts.signal)) {
           interruptedRevisions.push(rev);
           return finish('cancelled', 'before-manifest-delete');
@@ -1588,6 +1698,19 @@ class RevisionBecameActive extends Error {
   constructor(readonly revision: DatasetRevision) {
     super(`revision ${revision} became active during reclamation`);
     this.name = 'RevisionBecameActive';
+  }
+}
+
+/**
+ * (DH-GA-SEC-01) Internal control-flow signal: the access authorization a reclamation pass began
+ * under is no longer current at a destructive transaction boundary. Raised from the in-transaction
+ * `guard` so the enclosing `readwrite` transaction ABORTS; `reclaimRetired` then finalizes a truthful
+ * `access-obsolete` result (never `complete`). Distinguished from cooperative cancellation on purpose.
+ */
+class AccessObsoleteError extends Error {
+  constructor(readonly authorization: OperationAuthorization) {
+    super(`access authorization is no longer current: destructive reclamation aborted`);
+    this.name = 'AccessObsoleteError';
   }
 }
 

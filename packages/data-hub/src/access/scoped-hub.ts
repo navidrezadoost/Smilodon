@@ -12,6 +12,7 @@
 
 import type { DatasetRef, DatasetRevision, OptionKey, SnapshotChunk } from '../types';
 import type { AccessGate } from './access-gate';
+import { captureAuthorization, type OperationAuthorization } from './operation-authorization';
 import type { IdbStore, ManifestRecord } from '../storage/idb-store';
 import type {
   SnapshotInstaller,
@@ -41,6 +42,17 @@ export class ScopedHub {
   /** Assert access for a ref's scope (throws if locked/revoked/mismatched). */
   private guard(ref: DatasetRef): void {
     this.gate.assertAccess(ref.scopeIdentity);
+  }
+
+  /**
+   * (DH-GA-SEC-01) Capture the authorization lifecycle an async operation begins under, so the
+   * operation can be rejected at its durable publication / destructive-mutation boundary if that
+   * grant is replaced/revoked while it runs (the entry guard alone is a TOCTOU). MUST be called
+   * AFTER {@link guard} so an operation never begins under a grant it did not pass the entry check
+   * for. Returns undefined only when there is no active grant (which `guard` would already reject).
+   */
+  private capture(ref: DatasetRef): OperationAuthorization {
+    return captureAuthorization(this.gate, ref.scopeIdentity);
   }
 
   /** Read the active published manifest (gated). */
@@ -75,7 +87,9 @@ export class ScopedHub {
     opts: { readonly limit: number; readonly afterKey?: OptionKey; readonly prefix?: string },
   ): Promise<{ readonly records: ReadonlyArray<{ optionKey: OptionKey; value: unknown }>; readonly nextCursor: OptionKey | null }> {
     this.guard(ref);
-    return this.store.readPage(ref, revision, opts);
+    // (DH-GA-SEC-01) Bind the page's delivery to the lifecycle it began under.
+    const authorization = this.capture(ref);
+    return this.store.readPage(ref, revision, { ...opts, authorization });
   }
 
   /**
@@ -98,16 +112,24 @@ export class ScopedHub {
     readonly nextCursor: OptionKey | null;
   }> {
     this.guard(ref);
-    return this.store.readPage(ref, revision, opts);
+    // (DH-GA-SEC-01) Bind the page's delivery to the lifecycle it began under.
+    const authorization = this.capture(ref);
+    return this.store.readPage(ref, revision, { ...opts, authorization });
   }
 
-  /** Install/publish a snapshot (gated at every step boundary via the guard up front). */
+  /**
+   * Install/publish a snapshot (gated). (DH-GA-SEC-01) The authorization is captured at entry and
+   * re-validated INSIDE the atomic publish transaction: a revoke/lock/epoch-change during download
+   * or staging aborts the publish (staged rows abandoned, previous revision stays active) rather
+   * than publishing a superseded operation's data.
+   */
   async installSnapshot(
     ref: DatasetRef,
     chunks: AsyncIterable<SnapshotChunk> | Iterable<SnapshotChunk>,
   ): Promise<InstallResult> {
     this.guard(ref);
-    return this.installer.install(ref, chunks);
+    const authorization = this.capture(ref);
+    return this.installer.install(ref, chunks, { authorization });
   }
 
   /** Recover staged snapshots after a crash (gated). */
@@ -125,7 +147,13 @@ export class ScopedHub {
    */
   async reclaimRetired(ref: DatasetRef, opts: ReclaimOptions = {}): Promise<ReclaimResult> {
     this.guard(ref);
-    return this.installer.reclaimRetired(ref, opts);
+    // (DH-GA-SEC-01) Capture the authorization and thread it through so every destructive
+    // reclamation transaction is fenced: a revoke/lock/epoch-change mid-pass aborts the remaining
+    // deletion under an obsolete grant (reported truthfully as `access-obsolete`). A caller-supplied
+    // `authorization` is not unit-tested for staleness here; the captured one is authoritative for
+    // the ACCESS gate (the leader `authorize` remains independent).
+    const authorization = opts.authorization ?? this.capture(ref);
+    return this.installer.reclaimRetired(ref, { ...opts, authorization });
   }
 
   /** List every revision of `(scope, dataset)` with its derived lifecycle state (gated, diagnostic). */
@@ -144,7 +172,10 @@ export class ScopedHub {
   ): AsyncGenerator<{ optionKey: OptionKey; value: unknown }, void, void> {
     // Guard on entry; every underlying page read re-guards via readPage through the store.
     this.guard(ref);
-    yield* this.store.streamOrdered(ref, revision, pageSize);
+    // (DH-GA-SEC-01) Bind each streamed record's delivery to the lifecycle it began under: a
+    // revoke/replacement mid-stream stops delivery rather than feeding an obsolete reader.
+    const authorization = this.capture(ref);
+    yield* this.store.streamOrdered(ref, revision, pageSize, authorization);
   }
 
   /** Read a persisted navigation projection (gated). */
