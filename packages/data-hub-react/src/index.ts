@@ -15,6 +15,10 @@ export type {
   ToSelectItem,
 } from './select-context';
 
+// WP C — optional search-runtime integration: pass a `HubSearch` (from `createHubSearch`) via the
+// `search` option on `DataHubItemSourceOptions`/`UseDataHubSelectOptions` to route search through
+// the package's registry (same normalization policy + engine selection). Defaults unchanged.
+
 export { useDataHubSelect } from './use-data-hub-select';
 export type {
   DataHubLoadMoreHandler,

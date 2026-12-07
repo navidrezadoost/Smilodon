@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DatasetRef, DatasetRevision, NormalizationPolicy, OptionKey, ScopedHub } from '@smilodon/data-hub';
+import type { DatasetRef, DatasetRevision, NormalizationPolicy, OptionKey, ScopedHub, HubSearch } from '@smilodon/data-hub';
 import {
   createDataHubItemSource,
   type DataHubItemSource,
@@ -46,6 +46,12 @@ export interface UseDataHubSelectOptions {
   readonly policy?: NormalizationPolicy;
   /** Map a stored record to a select item. Defaults to `{ value: key, label: value.label ?? key }`. */
   readonly toItem?: ToSelectItem;
+  /** Optional search runtime (WP C) — route search through the package's `HubSearch` registry. */
+  readonly search?: HubSearch;
+  /** Match mode for the registry query. Defaults to `prefix`. */
+  readonly match?: 'prefix' | 'substring';
+  /** Engine kind for the registry query (e.g. `worker-scan`). Defaults to the registry default. */
+  readonly engine?: string;
   /** Load the first page on mount / token change. Defaults to true. */
   readonly autoLoad?: boolean;
   /** Called after each successful page (e.g. to update a busy indicator). */
@@ -92,6 +98,9 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
     pageSize,
     policy,
     toItem,
+    search: hubSearch,
+    match,
+    engine,
     autoLoad = true,
     onPage,
     onError,
@@ -112,10 +121,10 @@ export function useDataHubSelect(opts: UseDataHubSelectOptions): UseDataHubSelec
 
   // Stable source across renders; recreated only when identity inputs change.
   const source = useMemo<DataHubItemSource>(
-    () => createDataHubItemSource({ hub, ref, revision, pageSize, policy, toItem }),
-    // `toItem`/`policy` are caller-provided; identity changes intentionally rebuild.
+    () => createDataHubItemSource({ hub, ref, revision, pageSize, policy, toItem, search: hubSearch, match, engine }),
+    // `toItem`/`policy`/`hubSearch` are caller-provided; identity changes intentionally rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hub, ref, pageSize, policy, toItem],
+    [hub, ref, pageSize, policy, toItem, hubSearch, match, engine],
   );
 
   // Monotonic generation: a newer search/loadMore supersedes in-flight reads; unmount
