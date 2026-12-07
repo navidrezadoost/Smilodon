@@ -1,54 +1,66 @@
 P06-S3 post-publication leader-gated GC cross-browser qualification
-generated: 2026-12-07T11:25:39.012Z
+generated: 2026-12-07T12:21:08.453Z
 node: v24.14.1
 isolation: one fresh browser context (fresh origin storage) per (browser, case); real tabs sharing one origin
 consoleErrors: 0
-SUMMARY: 21/21 PASS
+SUMMARY: 27/27 PASS
 
 == chromium 147.0.7727.15 ==
-  pub-then-gc: PASS (59ms) locks=true
+  pub-then-gc: PASS (68ms) locks=true
     {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
-  follower-no-gc: PASS (135ms) locks=true
+  follower-no-gc: PASS (141ms) locks=true
     {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
-  handoff-pub-gc: PASS (87ms) locks=true
+  handoff-pub-gc: PASS (88ms) locks=true
     {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
-  burst-coalesce: PASS (71ms) locks=true
+  burst-coalesce: PASS (76ms) locks=true
     {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
   follower-released-lock-no-acquire: PASS (42ms) locks=true
     {"hasWebLocks":true,"lastGc":"not-leader","epochAfterA":1,"epochAfterB":1,"leaderBIsLeader":false,"retiredPresent":1}
-  disposal-cancellation: PASS (49ms) locks=true
+  disposal-cancellation: PASS (48ms) locks=true
     {"hasWebLocks":true,"disposed":true,"usedCoordinatorSignal":true,"realSignalAbortedAtEntry":true,"reclaimOutcome":"cancelled","retiredBefore":1,"retiredAfter":2,"r1StillPresent":true,"r1RowsAfter":40}
-  boundary-authorization: PASS (56ms) locks=true
+  boundary-authorization: PASS (55ms) locks=true
     {"hasWebLocks":true,"fencedMidPass":true,"passError":null,"deletedBeforeFence":10,"interrupted":true,"markerPresent":true,"midReadRejected":true,"reclaimedByCurrent":true,"goneAfter":true}
+  pinned-read-race: PASS (52ms) locks=true
+    {"hasWebLocks":true,"manifestGone":true,"readThrew":true,"readRejectedUnavailable":true,"readCode":"REVISION_UNAVAILABLE"}
+  gc-outcome-visible: PASS (47ms) locks=true
+    {"hasWebLocks":true,"reclaimPass":{"outcome":"ran","reclaimed":true,"status":"complete"},"noopPass":{"outcome":"ran","status":"complete","reclaimedRevisions":0,"deletedRows":0},"activeRevision":2,"retiredAfterGc":0}
 
 == firefox 148.0.2 ==
-  pub-then-gc: PASS (478ms) locks=true
+  pub-then-gc: PASS (480ms) locks=true
     {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
-  follower-no-gc: PASS (302ms) locks=true
+  follower-no-gc: PASS (271ms) locks=true
     {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
-  handoff-pub-gc: PASS (267ms) locks=true
+  handoff-pub-gc: PASS (256ms) locks=true
     {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
-  burst-coalesce: PASS (170ms) locks=true
+  burst-coalesce: PASS (157ms) locks=true
     {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
-  follower-released-lock-no-acquire: PASS (137ms) locks=true
-    {"hasWebLocks":true,"lastGc":"not-leader","epochAfterA":1,"epochAfterB":1,"leaderBIsLeader":false,"retiredPresent":1}
-  disposal-cancellation: PASS (156ms) locks=true
-    {"hasWebLocks":true,"disposed":true,"usedCoordinatorSignal":true,"realSignalAbortedAtEntry":true,"reclaimOutcome":"cancelled","retiredBefore":1,"retiredAfter":2,"r1StillPresent":true,"r1RowsAfter":40}
-  boundary-authorization: PASS (166ms) locks=true
-    {"hasWebLocks":true,"fencedMidPass":true,"passError":null,"deletedBeforeFence":10,"interrupted":true,"markerPresent":true,"midReadRejected":true,"reclaimedByCurrent":true,"goneAfter":true}
-
-== webkit 26.4 ==
-  pub-then-gc: PASS (146ms) locks=true
-    {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
-  follower-no-gc: PASS (251ms) locks=true
-    {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
-  handoff-pub-gc: PASS (261ms) locks=true
-    {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
-  burst-coalesce: PASS (171ms) locks=true
-    {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
-  follower-released-lock-no-acquire: PASS (125ms) locks=true
+  follower-released-lock-no-acquire: PASS (138ms) locks=true
     {"hasWebLocks":true,"lastGc":"not-leader","epochAfterA":1,"epochAfterB":1,"leaderBIsLeader":false,"retiredPresent":1}
   disposal-cancellation: PASS (132ms) locks=true
     {"hasWebLocks":true,"disposed":true,"usedCoordinatorSignal":true,"realSignalAbortedAtEntry":true,"reclaimOutcome":"cancelled","retiredBefore":1,"retiredAfter":2,"r1StillPresent":true,"r1RowsAfter":40}
-  boundary-authorization: PASS (140ms) locks=true
+  boundary-authorization: PASS (141ms) locks=true
     {"hasWebLocks":true,"fencedMidPass":true,"passError":null,"deletedBeforeFence":10,"interrupted":true,"markerPresent":true,"midReadRejected":true,"reclaimedByCurrent":true,"goneAfter":true}
+  pinned-read-race: PASS (152ms) locks=true
+    {"hasWebLocks":true,"manifestGone":true,"readThrew":true,"readRejectedUnavailable":true,"readCode":"REVISION_UNAVAILABLE"}
+  gc-outcome-visible: PASS (187ms) locks=true
+    {"hasWebLocks":true,"reclaimPass":{"outcome":"ran","reclaimed":true,"status":"complete"},"noopPass":{"outcome":"ran","status":"complete","reclaimedRevisions":0,"deletedRows":0},"activeRevision":2,"retiredAfterGc":0}
+
+== webkit 26.4 ==
+  pub-then-gc: PASS (134ms) locks=true
+    {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
+  follower-no-gc: PASS (238ms) locks=true
+    {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
+  handoff-pub-gc: PASS (247ms) locks=true
+    {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
+  burst-coalesce: PASS (138ms) locks=true
+    {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
+  follower-released-lock-no-acquire: PASS (125ms) locks=true
+    {"hasWebLocks":true,"lastGc":"not-leader","epochAfterA":1,"epochAfterB":1,"leaderBIsLeader":false,"retiredPresent":1}
+  disposal-cancellation: PASS (134ms) locks=true
+    {"hasWebLocks":true,"disposed":true,"usedCoordinatorSignal":true,"realSignalAbortedAtEntry":true,"reclaimOutcome":"cancelled","retiredBefore":1,"retiredAfter":2,"r1StillPresent":true,"r1RowsAfter":40}
+  boundary-authorization: PASS (131ms) locks=true
+    {"hasWebLocks":true,"fencedMidPass":true,"passError":null,"deletedBeforeFence":10,"interrupted":true,"markerPresent":true,"midReadRejected":true,"reclaimedByCurrent":true,"goneAfter":true}
+  pinned-read-race: PASS (128ms) locks=true
+    {"hasWebLocks":true,"manifestGone":true,"readThrew":true,"readRejectedUnavailable":true,"readCode":"REVISION_UNAVAILABLE"}
+  gc-outcome-visible: PASS (137ms) locks=true
+    {"hasWebLocks":true,"reclaimPass":{"outcome":"ran","reclaimed":true,"status":"complete"},"noopPass":{"outcome":"ran","status":"complete","reclaimedRevisions":0,"deletedRows":0},"activeRevision":2,"retiredAfterGc":0}

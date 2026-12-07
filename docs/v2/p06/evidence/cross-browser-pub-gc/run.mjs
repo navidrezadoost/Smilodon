@@ -156,6 +156,16 @@ async function runCase(context, base, caseId) {
         const r = await withTimeout(a.evaluate((s) => globalThis.__SP6S3__.boundaryAuthorization(s), seed), caseId);
         return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
       }
+      case 'pinned-read-race': {
+        const a = await openReady(context, base);
+        const r = await withTimeout(a.evaluate((s) => globalThis.__SP6S3__.pinnedReadRace(s), seed), caseId);
+        return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
+      }
+      case 'gc-outcome-visible': {
+        const a = await openReady(context, base);
+        const r = await withTimeout(a.evaluate((s) => globalThis.__SP6S3__.gcOutcomeVisible(s), seed), caseId);
+        return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
+      }
       default:
         return { ok: false, error: `unknown case ${caseId}`, wallMs: Date.now() - started };
     }
@@ -207,6 +217,8 @@ try {
     'follower-released-lock-no-acquire',
     'disposal-cancellation',
     'boundary-authorization',
+    'pinned-read-race',
+    'gc-outcome-visible',
   ];
 
   const results = {};

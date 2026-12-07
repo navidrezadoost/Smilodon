@@ -24,6 +24,7 @@ import {
   LeaderCoordinator,
   StaleLeadershipError,
   createLeaderGatedGcHook,
+  runLeaderGc,
   type PostPublishGcOutcome,
 } from './packages/data-hub/src/sync/leader';
 import { TabLocks, RevisionChannel } from './packages/data-hub/src/sync/cross-tab';
@@ -618,6 +619,136 @@ async function boundaryAuthorization(seedV: string): Promise<CaseResult> {
   }
 }
 
+// (P06-S3-R4) Pinned-read read-to-GC race, in a real browser's NATIVE IndexedDB. Park a `readPage`
+// of a RETIRED revision AFTER it has passed its initial readability validation and fetched its first
+// page of rows (interpose `readRawLayer`), commit a REAL reclamation of that revision (delete every
+// row + its manifest in one committed transaction — exactly what a GC pass does), then RESUME. The
+// R4-A result-boundary re-check (`assertChainStillReadable`) must detect that the pinned revision is
+// now gone and REJECT the page with REVISION_UNAVAILABLE — the read never returns a successful
+// partial built across a reclamation. This exercises the SAME code path validated by the fake-IDB
+// unit test `r4a-pinned-read-race.spec.ts`, on a real engine.
+async function pinnedReadRace(seedV: string): Promise<CaseResult> {
+  const tab = makeTab(seedV);
+  const r1 = await tab.installer.install(REF, chunks(records(60)));
+  await tab.installer.install(REF, chunks(records(60))); // retire r1
+  // Park the page read after its FIRST resolved raw-layer fetch (post-validation, rows in hand).
+  let reachedResolve!: () => void;
+  let resumeResolve!: () => void;
+  const reached = new Promise<void>((r) => (reachedResolve = r));
+  const resume = new Promise<void>((r) => (resumeResolve = r));
+  const origRaw = (tab.store as any).readRawLayer.bind(tab.store);
+  let calls = 0;
+  (tab.store as any).readRawLayer = async (...args: unknown[]) => {
+    const rows = await origRaw(...args);
+    calls += 1;
+    if (calls === 1) {
+      reachedResolve();
+      await resume;
+    }
+    return rows;
+  };
+  try {
+    const readP = tab.store.readPage(REF, r1.datasetRevision, { limit: 40 }).then(
+      (v) => ({ threw: false as const, v }),
+      (e) => ({ threw: true as const, e }),
+    );
+    await reached; // the read has passed validation and read its first page, parked before returning
+    // Commit a REAL reclamation: delete every row of r1 + its manifest, in ONE committed transaction.
+    const prefix = recordKeyPrefix(REF.datasetKey, REF.scopeIdentity, r1.datasetRevision);
+    const db = await tab.store.getDb();
+    await withTransaction(db, ['records', 'manifests'], 'readwrite', async (s: any) => {
+      const entries = await s.page('records', IDBKeyRange.bound(prefix, prefix + '\uffff'), 100000);
+      await Promise.all(entries.map((e: { key: IDBValidKey }) => s.del('records', e.key)));
+      const mid = `${REF.scopeIdentity}\u0000${REF.datasetKey}\u0000${String(r1.datasetRevision).padStart(16, '0')}`;
+      await s.del('manifests', mid);
+    });
+    const manifestGone = (await tab.store.getManifest(REF, r1.datasetRevision)) === null;
+    resumeResolve(); // let the parked read finish assembling — the boundary check must reject it
+    const settled = await readP;
+    (tab.store as any).readRawLayer = origRaw;
+    const rejectedUnavailable = settled.threw && (settled.e as { code?: string })?.code === 'REVISION_UNAVAILABLE';
+    return {
+      id: 'pinned-read-race',
+      ok: manifestGone && rejectedUnavailable, // never a successful partial across a reclamation
+      detail: {
+        hasWebLocks: hasWebLocks(),
+        manifestGone,
+        readThrew: settled.threw,
+        readRejectedUnavailable: rejectedUnavailable,
+        readCode: settled.threw ? (settled.e as { code?: string })?.code : null,
+      },
+    };
+  } catch (e) {
+    (tab.store as any).readRawLayer = origRaw;
+    return err('pinned-read-race', e);
+  } finally {
+    await tab.store.close();
+  }
+}
+
+// (P06-S3-R4) Observer-visible GC outcome, end-to-end through the REAL coordinator. A leader publishes
+// twice; the second publication's post-publish GC reclaims the retiree and reports an outcome whose
+// (R4-B) `status` is a truthful lifecycle value ('complete'), distinct from a no-op. Then a second
+// publication cycle whose GC finds nothing to reclaim reports reclaimed:false with status 'complete'
+// (a genuine no-op is NOT reported as rows reclaimed). Delivered via `createLeaderGatedGcHook`'s
+// per-pass observer, i.e. exactly the object a production caller records.
+async function gcOutcomeVisible(seedV: string): Promise<CaseResult> {
+  const tab = makeTab(seedV);
+  const leader = makeLeader(tab, 'tab-A');
+  await leader.tryAcquireLeadership();
+  const outcomes: PostPublishGcOutcome[] = [];
+  let n = 30;
+  const coord = makeCoord(tab, revStrategy(tab, () => (n += 5)), gcHook(tab, leader, outcomes));
+  try {
+    const r1 = await coord.sync(ID);
+    await coord.whenGcIdle(); // first publication: nothing to reclaim yet (no retiree)
+    const r2 = await coord.sync(ID);
+    await coord.whenGcIdle(); // second publication: retires r1; GC reclaims it → status 'complete'
+    const last = outcomes.at(-1);
+    const active = await tab.hub.getActiveManifest(REF);
+    const revs = await tab.hub.listRevisions(REF);
+
+    // A genuine NO-OP pass: with every retiree already reclaimed there is no eligible revision, yet
+    // the pass still runs. Using runLeaderGc directly (so we can see the storage result) with the SAME
+    // leader: it must report status 'complete' (a full successful pass) AND reclaimedRevisions EMPTY —
+    // a valid no-op is never claimed as a real reclamation of rows.
+    const noop = await runLeaderGc(leader, {
+      requireExistingLeadership: true,
+      reclaim: (call) => tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: call?.authorize, signal: call?.signal }),
+    });
+    const noopReclaimedRevisions = noop.result?.reclaimedRevisions?.length ?? -1;
+    const noopDeletedRows = noop.result?.deletedRecordRows ?? -1;
+
+    return {
+      id: 'gc-outcome-visible',
+      ok:
+        r1.kind === 'committed' &&
+        r2.kind === 'committed' &&
+        !!last &&
+        last.outcome === 'ran' &&
+        last.reclaimed === true &&
+        (last as { status?: string }).status === 'complete' &&
+        noop.outcome === 'ran' &&
+        noop.status === 'complete' &&
+        noopReclaimedRevisions === 0 && // genuine no-op: no revision reclaimed
+        noopDeletedRows === 0 && // no rows deleted
+        !!active &&
+        revs.filter((x) => x.state === 'RETIRED').length === 0,
+      detail: {
+        hasWebLocks: hasWebLocks(),
+        reclaimPass: last ? { outcome: last.outcome, reclaimed: last.reclaimed, status: (last as { status?: string }).status } : null,
+        noopPass: { outcome: noop.outcome, status: noop.status, reclaimedRevisions: noopReclaimedRevisions, deletedRows: noopDeletedRows },
+        activeRevision: active?.datasetRevision,
+        retiredAfterGc: revs.filter((x) => x.state === 'RETIRED').length,
+      },
+    };
+  } catch (e) {
+    return err('gc-outcome-visible', e);
+  } finally {
+    await tab.store.close();
+  }
+}
+
 (void StaleLeadershipError);
 (globalThis as any).__SP6S3__ = {
   ready: true,
@@ -632,4 +763,6 @@ async function boundaryAuthorization(seedV: string): Promise<CaseResult> {
   followerReleasedLockNoAcquire,
   disposalCancellation,
   boundaryAuthorization,
+  pinnedReadRace,
+  gcOutcomeVisible,
 };
