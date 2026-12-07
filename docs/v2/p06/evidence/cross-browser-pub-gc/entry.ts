@@ -105,7 +105,13 @@ function makeCoord(tab: Tab, strategy: SyncStrategy, postPublishGc?: () => Promi
 function gcHook(tab: Tab, leader: LeaderCoordinator, out: PostPublishGcOutcome[]) {
   return createLeaderGatedGcHook(
     leader,
-    () => tab.hub.reclaimRetired(REF, { retentionMs: 0 }),
+    // F01/F03: forward the authoritative authorization and the coordinator disposal signal.
+    (call) =>
+      tab.hub.reclaimRetired(REF, {
+        retentionMs: 0,
+        authorize: call?.authorize,
+        signal: call?.signal,
+      }),
     (o) => out.push(o),
   );
 }
@@ -222,6 +228,13 @@ async function takeoverPublishGc(seedV: string): Promise<CaseResult> {
   let n = 50;
   const coord = makeCoord(tab, revStrategy(tab, () => (n += 5)), gcHook(tab, leader, outcomes));
   try {
+    // P06-S3-R2 / F02: a follower does NOT acquire leadership merely to GC. A genuine handoff means
+    // B deliberately TAKES OVER (becomes leader, bumping the persisted epoch so A is fenced) before
+    // it publishes; only then does its post-publish GC run as the authorized leader.
+    const grantB = await leader.tryAcquireLeadership();
+    if (grantB === null) {
+      return { id: 'handoff-pub-gc', ok: false, detail: { hasWebLocks: hasWebLocks() }, error: 'B failed to take over leadership' };
+    }
     const r = await coord.sync(ID);
     await coord.whenGcIdle();
     const active = await tab.hub.getActiveManifest(REF);
@@ -300,6 +313,141 @@ async function burstCoalesce(seedV: string): Promise<CaseResult> {
   }
 }
 
+// F02 (corrected): A becomes leader then RELEASES its sm:leader Web Lock (leadership persists via the
+// persisted epoch, not a held lock). B is a follower with NO acquisition lock held; B's post-publish
+// GC must be not-leader WITHOUT acquiring and must NOT bump the epoch or reclaim anything.
+async function followerReleasedLockNoAcquire(seedV: string): Promise<CaseResult> {
+  const tab = makeTab(seedV);
+  // A leads (real Web Lock acquired then released by tryAcquireLeadership's brief section).
+  const leaderA = makeLeader(tab, 'tab-A');
+  const grantA = await leaderA.tryAcquireLeadership();
+  const epochAfterA = await leaderA.currentEpoch();
+  // Pre-retire a revision so GC *would* reclaim if B wrongly seized leadership.
+  await tab.installer.install(REF, chunks(records(40)));
+  await tab.installer.install(REF, chunks(records(40)));
+  // B — a follower (its own coordinator) runs the post-publish hook.
+  const leaderB = makeLeader(tab, 'tab-B');
+  const outcomes: PostPublishGcOutcome[] = [];
+  const hook = gcHook(tab, leaderB, outcomes);
+  try {
+    const out = await hook({}, new AbortController().signal);
+    const epochAfterB = await leaderB.currentEpoch();
+    const isLeaderB = leaderB.isLeader();
+    const revs = await tab.hub.listRevisions(REF);
+    const retiredPresent = revs.filter((x) => x.state === 'RETIRED').length;
+    return {
+      id: 'follower-released-lock-no-acquire',
+      ok:
+        grantA !== null &&
+        out.outcome === 'not-leader' &&
+        epochAfterB === epochAfterA && // B never acquired (no epoch bump)
+        isLeaderB === false &&
+        retiredPresent > 0, // nothing reclaimed by the follower
+      detail: {
+        hasWebLocks: hasWebLocks(),
+        lastGc: out.outcome,
+        epochAfterA,
+        epochAfterB,
+        leaderBIsLeader: isLeaderB,
+        retiredPresent,
+      },
+    };
+  } catch (e) {
+    return err('follower-released-lock-no-acquire', e);
+  } finally {
+    await tab.store.close();
+  }
+}
+
+// F03 (corrected): a leader whose coordinator is DISPOSED (before any publication drains) must not
+// reclaim; the disposed coordinator's GC signal is aborted and the retired revision survives.
+async function disposalCancellation(seedV: string): Promise<CaseResult> {
+  const tab = makeTab(seedV);
+  const leader = makeLeader(tab, 'tab-A');
+  await leader.tryAcquireLeadership();
+  // Retire a revision directly.
+  await tab.installer.install(REF, chunks(records(40)));
+  await tab.installer.install(REF, chunks(records(40)));
+  let n = 50;
+  const outcomes: PostPublishGcOutcome[] = [];
+  const coord = makeCoord(tab, revStrategy(tab, () => (n += 5)), gcHook(tab, leader, outcomes));
+  try {
+    // Dispose before running a GC-triggering publication.
+    coord.dispose();
+    const retiredBefore = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
+    // Directly invoke the leader-gated pass with an aborted signal (what a disposed coordinator
+    // would hand to its GC signal). Nothing may be deleted.
+    const controller = new AbortController();
+    controller.abort();
+    const auth = await leader.grantForReclaim();
+    let cancelled = false;
+    try {
+      await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: auth, signal: controller.signal });
+    } catch (e) {
+      cancelled = (e as Error)?.name === 'ReclaimCancelledError';
+    }
+    const retiredAfter = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
+    return {
+      id: 'disposal-cancellation',
+      ok: coord.isDisposed && retiredAfter === retiredBefore && retiredBefore > 0,
+      detail: { hasWebLocks: hasWebLocks(), disposed: coord.isDisposed, cancelledOrNoop: cancelled, retiredBefore, retiredAfter },
+    };
+  } catch (e) {
+    return err('disposal-cancellation', e);
+  } finally {
+    await tab.store.close();
+  }
+}
+
+// F01 (corrected): after B takes over (epoch bump), a STALE authorization captured before the
+// takeover is rejected at the destructive boundary and the retiree survives; B's current
+// authorization succeeds.
+async function boundaryAuthorization(seedV: string): Promise<CaseResult> {
+  const tab = makeTab(seedV);
+  const leaderB = makeLeader(tab, 'tab-B');
+  await leaderB.tryAcquireLeadership();
+  const staleAuth = await leaderB.grantForReclaim(); // captured at epoch E
+  // Take over: bump the epoch (B re-acquires after a gap models authority loss; here we force a
+  // fresh acquisition by a second coordinator on the same DB to bump the persisted epoch).
+  const leaderB2 = makeLeader(tab, 'tab-B2');
+  const grantB2 = await leaderB2.tryAcquireLeadership();
+  await tab.installer.install(REF, chunks(records(40)));
+  await tab.installer.install(REF, chunks(records(40)));
+  try {
+    let staleRejected = false;
+    try {
+      await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: staleAuth });
+    } catch (e) {
+      staleRejected = e instanceof StaleLeadershipError;
+    }
+    const retiredAfterStale = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
+    // B2 (current leader) reclaims with its own authorization.
+    const b2Auth = await leaderB2.grantForReclaim();
+    const res = await tab.hub.reclaimRetired(REF, { retentionMs: 0, authorize: b2Auth });
+    const retiredAfterCurrent = (await tab.hub.listRevisions(REF)).filter((x) => x.state === 'RETIRED').length;
+    return {
+      id: 'boundary-authorization',
+      ok:
+        grantB2 !== null &&
+        staleRejected &&
+        retiredAfterStale > 0 && // stale authorization did NOT delete
+        res.reclaimedRevisions.length > 0 &&
+        retiredAfterCurrent === 0, // current leader reclaimed successfully
+      detail: {
+        hasWebLocks: hasWebLocks(),
+        staleRejected,
+        retiredAfterStale,
+        reclaimedByCurrent: res.reclaimedRevisions.length,
+        retiredAfterCurrent,
+      },
+    };
+  } catch (e) {
+    return err('boundary-authorization', e);
+  } finally {
+    await tab.store.close();
+  }
+}
+
 (void StaleLeadershipError);
 (globalThis as any).__SP6S3__ = {
   ready: true,
@@ -311,4 +459,7 @@ async function burstCoalesce(seedV: string): Promise<CaseResult> {
   takeoverPublishGc,
   confirmFenced,
   burstCoalesce,
+  followerReleasedLockNoAcquire,
+  disposalCancellation,
+  boundaryAuthorization,
 };

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T09:03:53.555Z",
+  "generatedAt": "2026-12-07T09:51:51.270Z",
   "node": "v24.14.1",
   "isolation": "one fresh browser context (fresh origin storage) per (browser, case); real tabs sharing one origin",
   "timeoutMs": 120000,
@@ -12,7 +12,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 66,
+          "wallMs": 52,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -27,7 +27,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 136,
+          "wallMs": 125,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -56,11 +56,48 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 70,
+          "wallMs": 67,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
             "passesTotal": 2
+          }
+        },
+        "follower-released-lock-no-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 39,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "epochAfterA": 1,
+            "epochAfterB": 1,
+            "leaderBIsLeader": false,
+            "retiredPresent": 1
+          }
+        },
+        "disposal-cancellation": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 40,
+          "detail": {
+            "hasWebLocks": true,
+            "disposed": true,
+            "cancelledOrNoop": false,
+            "retiredBefore": 1,
+            "retiredAfter": 1
+          }
+        },
+        "boundary-authorization": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 43,
+          "detail": {
+            "hasWebLocks": true,
+            "staleRejected": true,
+            "retiredAfterStale": 1,
+            "reclaimedByCurrent": 1,
+            "retiredAfterCurrent": 0
           }
         }
       }
@@ -72,7 +109,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 491,
+          "wallMs": 931,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -87,7 +124,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 272,
+          "wallMs": 371,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -97,7 +134,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 257,
+          "wallMs": 407,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -116,11 +153,48 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 144,
+          "wallMs": 250,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
             "passesTotal": 2
+          }
+        },
+        "follower-released-lock-no-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 231,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "epochAfterA": 1,
+            "epochAfterB": 1,
+            "leaderBIsLeader": false,
+            "retiredPresent": 1
+          }
+        },
+        "disposal-cancellation": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 235,
+          "detail": {
+            "hasWebLocks": true,
+            "disposed": true,
+            "cancelledOrNoop": false,
+            "retiredBefore": 1,
+            "retiredAfter": 1
+          }
+        },
+        "boundary-authorization": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 234,
+          "detail": {
+            "hasWebLocks": true,
+            "staleRejected": true,
+            "retiredAfterStale": 1,
+            "reclaimedByCurrent": 1,
+            "retiredAfterCurrent": 0
           }
         }
       }
@@ -132,7 +206,7 @@
         "pub-then-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 140,
+          "wallMs": 143,
           "detail": {
             "hasWebLocks": true,
             "r1": 1,
@@ -147,7 +221,7 @@
         "follower-no-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 235,
+          "wallMs": 241,
           "detail": {
             "hasWebLocks": true,
             "lastGc": "not-leader",
@@ -157,7 +231,7 @@
         "handoff-pub-gc": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 238,
+          "wallMs": 239,
           "detail": {
             "takeoverPublishGc": {
               "hasWebLocks": true,
@@ -176,18 +250,55 @@
         "burst-coalesce": {
           "ok": true,
           "hasLocks": true,
-          "wallMs": 145,
+          "wallMs": 150,
           "detail": {
             "hasWebLocks": true,
             "passesWhileBlocked": 1,
             "passesTotal": 2
+          }
+        },
+        "follower-released-lock-no-acquire": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 123,
+          "detail": {
+            "hasWebLocks": true,
+            "lastGc": "not-leader",
+            "epochAfterA": 1,
+            "epochAfterB": 1,
+            "leaderBIsLeader": false,
+            "retiredPresent": 1
+          }
+        },
+        "disposal-cancellation": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 124,
+          "detail": {
+            "hasWebLocks": true,
+            "disposed": true,
+            "cancelledOrNoop": false,
+            "retiredBefore": 1,
+            "retiredAfter": 1
+          }
+        },
+        "boundary-authorization": {
+          "ok": true,
+          "hasLocks": true,
+          "wallMs": 128,
+          "detail": {
+            "hasWebLocks": true,
+            "staleRejected": true,
+            "retiredAfterStale": 1,
+            "reclaimedByCurrent": 1,
+            "retiredAfterCurrent": 0
           }
         }
       }
     }
   },
   "summary": {
-    "pass": 12,
-    "total": 12
+    "pass": 21,
+    "total": 21
   }
 }

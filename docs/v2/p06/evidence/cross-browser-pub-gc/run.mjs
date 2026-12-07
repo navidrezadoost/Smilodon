@@ -138,6 +138,24 @@ async function runCase(context, base, caseId) {
         const r = await withTimeout(a.evaluate((s) => globalThis.__SP6S3__.burstCoalesce(s), seed), caseId);
         return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
       }
+      case 'follower-released-lock-no-acquire': {
+        const a = await openReady(context, base);
+        const r = await withTimeout(
+          a.evaluate((s) => globalThis.__SP6S3__.followerReleasedLockNoAcquire(s), seed),
+          caseId,
+        );
+        return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
+      }
+      case 'disposal-cancellation': {
+        const a = await openReady(context, base);
+        const r = await withTimeout(a.evaluate((s) => globalThis.__SP6S3__.disposalCancellation(s), seed), caseId);
+        return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
+      }
+      case 'boundary-authorization': {
+        const a = await openReady(context, base);
+        const r = await withTimeout(a.evaluate((s) => globalThis.__SP6S3__.boundaryAuthorization(s), seed), caseId);
+        return { ok: true, hasLocks: r.detail?.hasWebLocks, result: r, wallMs: Date.now() - started };
+      }
       default:
         return { ok: false, error: `unknown case ${caseId}`, wallMs: Date.now() - started };
     }
@@ -181,7 +199,15 @@ try {
   const wantedBrowsers = (process.env.SP6LD_BROWSERS || 'chromium,firefox,webkit')
     .split(',').map((s) => s.trim()).filter(Boolean);
 
-  const allCases = ['pub-then-gc', 'follower-no-gc', 'handoff-pub-gc', 'burst-coalesce'];
+  const allCases = [
+    'pub-then-gc',
+    'follower-no-gc',
+    'handoff-pub-gc',
+    'burst-coalesce',
+    'follower-released-lock-no-acquire',
+    'disposal-cancellation',
+    'boundary-authorization',
+  ];
 
   const results = {};
   for (const bname of wantedBrowsers) {
