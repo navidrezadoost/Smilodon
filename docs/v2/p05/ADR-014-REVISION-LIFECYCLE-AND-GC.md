@@ -101,8 +101,13 @@ against the active pointer, re-checked inside the reclaim transaction).
    active; it never writes/converts the active revision. A reader pinned to a revision is served from
    that revision's rows until the revision is reclaimed (see lease, §3).
 3. **Never delete a revision a live query/snapshot may still read.** Deletion requires that no live
-   lease protects the revision (§3, cross-tab). The reclaimer treats "lease state unknown/unreadable"
-   as **protected** (fail-safe: keep, never delete).
+   lease protects the revision (§3, cross-tab). A **live** lease (`isLeaseLive === true`) always
+   protects: the revision is kept. An **unknown/unreadable** lease state is resolved by the mandatory
+   retention floor, not treated as perpetual protection — see the **Clarification
+   (SM-V2-ADR014-CLARIFICATION-01)** immediately below, which restates the exact rule this invariant
+   now encodes (formerly this sentence said "unknown ⇒ protected," which over-promised protection
+   past the retention window and contradicted the implementation; it is corrected here to match the
+   code and §3).
 4. **Deterministic, distinct error when a pinned read outlives its revision.** If a pinned read
    targets a revision that has become `DELETED`, it fails with **`REVISION_UNAVAILABLE`** (new code,
    §5) — never a silent empty result and never a mixed-revision read.
@@ -121,6 +126,35 @@ against the active pointer, re-checked inside the reclaim transaction).
    itself tolerates quota errors (it only frees space) and is a no-op if there are no candidates.
 9. **Idempotent.** Running reclamation concurrently or repeatedly converges to the same state;
    double-deletes are no-ops; the active revision and leases are always re-checked.
+
+#### Clarification — retention floor vs. lease (SM-V2-ADR014-CLARIFICATION-01)
+
+This restates the precise ordering that the implementation (`SnapshotInstaller.reclaimRetired`)
+enforces; it resolves an earlier ambiguity in invariants 3 and §3 ("unknown lease ⇒ protected") that
+over-stated the protection an *unreadable* lease state provides and contradicted the code. The rule,
+in order:
+
+1. **Retention window first (eligibility floor).** A retired/superseded revision is a reclamation
+   candidate only after `retentionMs` has elapsed since it was retired (`retiredAt ?? createdAt`). The
+   retention floor is a **mandatory minimum age**, not a guarantee that deletion happens exactly at the
+   deadline: eligibility is evaluated whenever a GC pass runs, and that pass is itself scheduled by
+   the post-publish path — so an idle tab with no further publications does not thereby reclaim on a
+   timer (there is no heartbeat/lease-renewal subsystem; see below).
+2. **A live lease always defers, regardless of age.** While `isLeaseLive(...) === true` the revision is
+   kept, even if the retention window has elapsed.
+3. **After the retention window elapses, an unknown/unreadable/expired lease does NOT block.** If the
+   lease state is `'unknown'` (or unreadable) **and** the retention window has elapsed, the revision is
+   reclaimable, subject to the structural invariants (active-pointer + ancestor-chain protection) and
+   leadership authorization (§2.1, §2.3-F01). An unknown lease is therefore **not** perpetual
+   protection: it is bounded by the same time-based floor as any other candidate. This is the
+   fail-safe *for readers that never confirm*: a cooperative reader that wants to keep a revision
+   readable must hold a **live** lease (or accept that reads past the window may surface
+   `REVISION_UNAVAILABLE`).
+
+**No new subsystem.** Nothing in this clarification introduces a heartbeat, a periodic timer, a lease
+renewal daemon, or a coordination channel. The only coordination remains the persisted leader epoch
+(P06-S1/S2) and the `BroadcastChannel`/Web Locks primitives already in place; lease probing is a
+stateless `isLeaseLive` callback supplied by GC's caller.
 
 ### 3. Retirement retention and cross-tab lease (Policy decision)
 
@@ -144,7 +178,12 @@ Concretely:
 - **Lease (Policy A, best-effort reduction).** Active tabs publish a short-lived, per-revision lease
   (via P06-S1's `BroadcastChannel`/Web Locks coordination — see P06-S1 §W04). GC **may** delete a
   retired revision *earlier* than `retentionMs` only if it can positively confirm **no live lease**
-  exists for it. A missing/unknown lease state ⇒ GC **waits out** `retentionMs` (fail-safe).
+  exists for it. Across the *mandatory* retention window, a live lease always defers deletion. Once
+  the window has elapsed, a missing/unknown/expired lease state **no longer protects** the revision —
+  it becomes reclaimable (subject to the structural invariants and leader authorization). See the
+  **Clarification (SM-V2-ADR014-CLARIFICATION-01)** in §2: "unknown" is not perpetual protection; it
+  is bounded by the same time-based floor. Readers that must keep a revision readable past the window
+  must hold a live lease.
 - **Explicit invalidation (Policy B).** When a retired revision is deleted, any pinned read that still
   targets it fails deterministically with `REVISION_UNAVAILABLE`, and the tab reconciles to the active
   revision (P06-S1 resume path). We do **not** promise that a frozen, crashed, or suspended tab
