@@ -1,0 +1,36 @@
+P06-S3 post-publication leader-gated GC cross-browser qualification
+generated: 2026-12-07T09:03:53.555Z
+node: v24.14.1
+isolation: one fresh browser context (fresh origin storage) per (browser, case); real tabs sharing one origin
+consoleErrors: 0
+SUMMARY: 12/12 PASS
+
+== chromium 147.0.7727.15 ==
+  pub-then-gc: PASS (66ms) locks=true
+    {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
+  follower-no-gc: PASS (136ms) locks=true
+    {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
+  handoff-pub-gc: PASS (79ms) locks=true
+    {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
+  burst-coalesce: PASS (70ms) locks=true
+    {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
+
+== firefox 148.0.2 ==
+  pub-then-gc: PASS (491ms) locks=true
+    {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
+  follower-no-gc: PASS (272ms) locks=true
+    {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
+  handoff-pub-gc: PASS (257ms) locks=true
+    {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
+  burst-coalesce: PASS (144ms) locks=true
+    {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
+
+== webkit 26.4 ==
+  pub-then-gc: PASS (140ms) locks=true
+    {"hasWebLocks":true,"r1":1,"r2":2,"lastGc":"ran","activeRevision":2,"retiredAfterGc":0,"liveRecords":40,"published":1}
+  follower-no-gc: PASS (235ms) locks=true
+    {"hasWebLocks":true,"lastGc":"not-leader","retiredPresent":2}
+  handoff-pub-gc: PASS (238ms) locks=true
+    {"takeoverPublishGc":{"hasWebLocks":true,"lastGc":"ran","activeRevision":2,"retired":0},"aFenced":{"fenced":true,"grantedEpoch":1,"currentEpoch":2},"aFencedOk":true}
+  burst-coalesce: PASS (145ms) locks=true
+    {"hasWebLocks":true,"passesWhileBlocked":1,"passesTotal":2}
