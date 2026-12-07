@@ -411,12 +411,25 @@ export class LeaderCoordinator {
    */
   async authorizeLeadership(): Promise<LeaderGrant> {
     if (!this.machine.isLeader() || !this.grant) throw new NotLeaderError();
-    const { current, valid } = await this.epoch.validate(this.opts.ref, this.grant.leaderEpoch);
-    if (!valid) throw new StaleLeadershipError(this.grant.leaderEpoch, current);
-    if (this.opts.authEpoch() !== this.grant.authEpoch) {
-      throw new StaleLeadershipError(this.grant.leaderEpoch, current);
+    // (P06-S3-R4 / R4-C) Capture the immutable grant identity BEFORE the async validation. A
+    // concurrent `dispose`/`relinquish` may clear `this.grant` (→ null) or a concurrent re-acquisition
+    // may REPLACE it while we await. Validating/returning whichever grant is installed afterwards
+    // would either throw a TypeError on `null` or authorize a *different* (replacement) grant than
+    // the one we observed at entry. We validate only the captured grant and reject if it is no longer
+    // the installed, current one — preventing a late async result from acting on a superseded grant.
+    const grantAtStart = this.grant;
+    const { current, valid } = await this.epoch.validate(this.opts.ref, grantAtStart.leaderEpoch);
+    // Reject a superseded/disposed lifecycle result: the grant we validated must still be installed
+    // and the tab must still be leader.
+    if (!valid) throw new StaleLeadershipError(grantAtStart.leaderEpoch, current);
+    if (this.opts.authEpoch() !== grantAtStart.authEpoch) {
+      throw new StaleLeadershipError(grantAtStart.leaderEpoch, current);
     }
-    return this.grant;
+    if (this.grant !== grantAtStart || !this.machine.isLeader()) {
+      // Superseded (replaced / cleared / disposed) during validation — never act on the stale grant.
+      throw new NotLeaderError();
+    }
+    return grantAtStart;
   }
 
   /**
@@ -433,11 +446,18 @@ export class LeaderCoordinator {
    */
   async grantForReclaim(): Promise<ReclaimAuthorization> {
     const grant = await this.authorizeLeadership();
+    // (P06-S3-R4 / R4-C) Bind the authorization to the authoritative dataset/scope this coordinator
+    // leads. The storage layer rejects a pass whose `ref` differs from these fields, so a grant
+    // obtained for one dataset can never authorize reclamation of another.
+    const datasetKey = this.opts.ref.datasetKey;
+    const scopeIdentity = this.opts.ref.scopeIdentity;
     return {
       leaderEpoch: grant.leaderEpoch,
-      metaKey: metaLeaderKey(this.opts.ref.datasetKey, this.opts.ref.scopeIdentity),
+      metaKey: metaLeaderKey(datasetKey, scopeIdentity),
       onStale: (granted: number, current: number) => new StaleLeadershipError(granted, current),
       now: this.now,
+      datasetKey,
+      scopeIdentity,
     };
   }
 

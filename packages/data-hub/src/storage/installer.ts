@@ -25,6 +25,7 @@
 
 import {
   PublicationAbortedError,
+  ScopeMismatchError,
   SnapshotIntegrityError,
   SnapshotInvalidError,
   StaleGenerationError,
@@ -48,6 +49,7 @@ import {
   manifestKey,
   metaActiveKey,
   metaGenerationKey,
+  metaLeaderKey,
   recordKey,
   stageKey,
   withTransaction,
@@ -302,6 +304,19 @@ export interface ReclaimAuthorization {
   readonly onStale: (grantedEpoch: number, currentEpoch: number) => Error;
   /** Override the clock for retention when `ReclaimOptions.now` is absent (the leader clock). */
   readonly now?: () => number;
+  /**
+   * (P06-S3-R4 / R4-C) The exact `datasetKey` this authorization is valid for. The leader-gated GC
+   * integration derives this from the authoritative {@link DatasetRef} (`grantForReclaim`). When
+   * present, {@link SnapshotInstaller.reclaimRetired} rejects a mismatch against the pass's `ref`
+   * BEFORE any destructive work — an authorization obtained for one dataset can never authorize
+   * reclamation of another (no cross-dataset `metaLeaderKey` acceptance).
+   */
+  readonly datasetKey?: string;
+  /**
+   * (P06-S3-R4 / R4-C) The exact `scopeIdentity` this authorization is valid for. Checked together
+   * with {@link datasetKey}; a mismatch against the pass's `ref` rejects the pass before mutation.
+   */
+  readonly scopeIdentity?: string;
 }
 
 export interface ReclaimOptions {
@@ -1212,6 +1227,31 @@ export class SnapshotInstaller {
     const now = opts.now ?? opts.authorize?.now ?? (() => Date.now());
     const batchSize = Math.max(1, Math.floor(opts.batchSize ?? 512));
     const authorize = opts.authorize;
+
+    // (P06-S3-R4 / R4-C) Bind the authorization to the EXACT target dataset/scope. An authorization
+    // obtained for one (datasetKey, scopeIdentity) must NEVER authorize reclamation of another: a
+    // caller could otherwise pass a `ref` for dataset X while presenting a leader grant (metaKey) for
+    // dataset Y and delete X's rows under Y's leadership. Reject a mismatch BEFORE any destructive
+    // work (before the preflight epoch check and before any batch), and additionally require that the
+    // carried metaKey is exactly the fencing key derived from THIS ref (no unrelated metaLeaderKey).
+    if (authorize) {
+      const expectedMetaKey = metaLeaderKey(ref.datasetKey, ref.scopeIdentity);
+      const datasetMismatch =
+        authorize.datasetKey !== undefined && authorize.datasetKey !== ref.datasetKey;
+      const scopeMismatch =
+        authorize.scopeIdentity !== undefined && authorize.scopeIdentity !== ref.scopeIdentity;
+      if (datasetMismatch || scopeMismatch || authorize.metaKey !== expectedMetaKey) {
+        throw new ScopeMismatchError('ReclaimAuthorization does not match the target dataset/scope', {
+          ref: { datasetKey: ref.datasetKey, scopeIdentity: ref.scopeIdentity },
+          authorize: {
+            datasetKey: authorize.datasetKey,
+            scopeIdentity: authorize.scopeIdentity,
+            metaKey: authorize.metaKey,
+          },
+          expectedMetaKey,
+        });
+      }
+    }
 
     // (P06-S3-R2 / F01) Front (preflight) leadership check — fast-fail a leader already known to be
     // stale, and keep the preflight behaviour of P06-S2. This is NOT the load-bearing fence: the

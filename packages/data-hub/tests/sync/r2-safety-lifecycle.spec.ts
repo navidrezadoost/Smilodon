@@ -16,6 +16,7 @@ import {
   type PostPublishGcOutcome,
 } from '../../src/sync/leader';
 import { SyncCoordinator } from '../../src/sync/coordinator';
+import { metaLeaderKey } from '../../src/storage/schema';
 import type { SyncStrategy } from '../../src/sync/coordinator';
 import type { SyncIdentity } from '../../src/sync/types';
 import type { ReclaimResult } from '../../src/storage/installer';
@@ -24,7 +25,8 @@ import { fakeLockManager, fakeChannelBus, REF, makeRecords } from '../helpers';
 const ID: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: REF.datasetKey, definitionVersion: 'v1' };
 const ID2: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: 'orders', definitionVersion: 'v1' };
 const IDENTITY = `${REF.scopeIdentity}\u2506${REF.datasetKey}`;
-const LEADER_META_KEY = `leader-gen:${IDENTITY}`;
+// The REAL persisted leader-epoch key (R4-C: must equal metaLeaderKey(REF) — the `\u0000` separator).
+const LEADER_META_KEY = metaLeaderKey(REF.datasetKey, REF.scopeIdentity);
 
 const EMPTY: ReclaimResult = {
   reclaimedRevisions: [],
