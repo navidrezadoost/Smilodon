@@ -108,11 +108,14 @@ export type {
   NormalizedText,
 } from './normalize';
 
-// P03 — search runtime (engine SPI, built-in engines, index registry)
+// P03 — search runtime (engine SPI, built-in engines, index registry) — all @stable
 export * from './search';
 
 // P04-S2 — sparse viewport provider (opt-in, additive; Core contract mirrored structurally)
+// @provisional — provider options are stable; the mirrored Core viewport surface tracks Core.
 export * from './sparse';
 
 // P05 — synchronization, revision consistency and recovery (ADR-013)
+// @stable core (state machine, coordinator, backends, policies, wire, revision, freshness,
+// cross-tab, leader/GC) ; @provisional ergonomics (SSE, triggers, idle-GC) — see SUPPORT.md §2.8.
 export * from './sync';

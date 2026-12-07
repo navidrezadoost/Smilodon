@@ -8,6 +8,9 @@
  * Zero `@smilodon/*` runtime dependency is preserved: the Core contract is mirrored
  * structurally in `spi.ts`. Inject a {@link DataHubSparseProvider} where a
  * `ViewportDataSource` is expected.
+ *
+ * @provisional — provider constructor/options are stable; the mirrored Core viewport
+ * structural surface tracks the evolving Core contract (see SUPPORT.md §2.7).
  */
 
 export type {
