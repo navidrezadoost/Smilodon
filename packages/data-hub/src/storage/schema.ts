@@ -88,6 +88,17 @@ export function metaGenerationKey(datasetKey: DatasetKey, scopeIdentity: ScopeId
 }
 
 /**
+ * Primary key for the persisted **leader fencing generation** (P06-S2). Stored in `meta` (keyPath
+ * `id`, additive — no schema bump): a monotonically increasing counter a tab must present to act as
+ * the GC/reclamation leader, and that a newer leader bumps to fence any stale (frozen/suspended)
+ * former leader. Distinct from `metaGenerationKey` (which fences *publishes*); this fences
+ * *leadership*.
+ */
+export function metaLeaderKey(datasetKey: DatasetKey, scopeIdentity: ScopeIdentity): string {
+  return `leader-gen:${activeKey(datasetKey, scopeIdentity)}`;
+}
+
+/**
  * Primary key for a navigation projection (P04-S2, additive). Bound to a revision AND a query
  * fingerprint (filter/sort/group/selected-first/open-time presentation), so a projection can only
  * ever be read back for the exact query configuration that produced it.

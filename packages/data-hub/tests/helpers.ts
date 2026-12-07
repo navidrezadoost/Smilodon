@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { IdbStore } from '../src/storage/idb-store';
 import { CURRENT_SCHEMA_VERSION, STORE_RECORDS, withTransaction } from '../src/storage/schema';
 import type { DatasetRef, SnapshotChunk, StoredRecord } from '../src/types';
+import type { BroadcastChannelLike, ChannelFactory, LockManagerLike } from '../src/sync/cross-tab';
 
 let dbCounter = 0;
 
@@ -75,4 +76,78 @@ export async function* iterateWithFailure(
     }
     yield chunk;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Cross-tab coordination fakes (shared by P06-S1 / P06-S2 specs)
+// ---------------------------------------------------------------------------
+
+export interface HeldLock {
+  name: string;
+  mode: 'exclusive' | 'shared';
+}
+
+/** A minimal, correct-enough LockManager: exclusive locks queue; `ifAvailable` never queues. */
+export function fakeLockManager(): { manager: LockManagerLike; held: () => HeldLock[] } {
+  const held: HeldLock[] = [];
+  const waiters: Array<() => void> = [];
+
+  const conflicts = (name: string, mode: 'exclusive' | 'shared') => {
+    return held.some((h) => h.name === name && (h.mode === 'exclusive' || mode === 'exclusive'));
+  };
+
+  const manager: LockManagerLike = {
+    async request(name, options, callback) {
+      const mode = options.mode ?? 'exclusive';
+      if (options.ifAvailable && conflicts(name, mode)) {
+        return callback(null); // not granted
+      }
+      while (!options.ifAvailable && conflicts(name, mode)) {
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+      const token: HeldLock = { name, mode };
+      held.push(token);
+      try {
+        return await callback({ name, mode });
+      } finally {
+        const i = held.indexOf(token);
+        if (i >= 0) held.splice(i, 1);
+        waiters.splice(0).forEach((w) => w());
+      }
+    },
+  };
+  return { manager, held: () => [...held] };
+}
+
+/** A JSON round-trip models the structured-clone boundary of BroadcastChannel. */
+export function structuredCloneFallback(v: unknown): unknown {
+  return JSON.parse(JSON.stringify(v));
+}
+
+/** An in-memory BroadcastChannel bus: `factory` builds channels that relay to siblings. */
+export function fakeChannelBus(): { factory: ChannelFactory } {
+  const buses = new Map<string, BroadcastChannelLike[]>();
+  const factory: ChannelFactory = (name: string) => {
+    let listeners = buses.get(name);
+    if (!listeners) {
+      listeners = [];
+      buses.set(name, listeners);
+    }
+    const self: BroadcastChannelLike = {
+      onmessage: null,
+      postMessage(message: unknown) {
+        for (const c of listeners!) {
+          if (c === self) continue;
+          c.onmessage?.({ data: structuredCloneFallback(message) });
+        }
+      },
+      close() {
+        const i = listeners!.indexOf(self);
+        if (i >= 0) listeners!.splice(i, 1);
+      },
+    };
+    listeners.push(self);
+    return self;
+  };
+  return { factory };
 }

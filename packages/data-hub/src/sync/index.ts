@@ -159,3 +159,19 @@ export type {
   LeaseEntry,
   CrossTabOptions,
 } from './cross-tab';
+
+// Leader failover & frozen-tab recovery (P06-S2) — lifecycle, fencing epoch, coordinator.
+export {
+  LeaderStateMachine,
+  LeaderStateError,
+  LeaderEpoch,
+  LeaderCoordinator,
+  StaleLeadershipError,
+  NotLeaderError,
+  createLeaderCoordinator,
+} from './leader';
+export type {
+  LeaderState,
+  LeaderGrant,
+  LeaderCoordinatorOptions,
+} from './leader';
