@@ -255,7 +255,7 @@ describe('B6 — entry guard refuses a locked/revoked install or reclamation bef
     // Re-authorize (greater epoch) purely to inspect: the active revision is unchanged.
     gate.unlock(REF.scopeIdentity, 2);
     const after = await h.getActiveManifest(REF);
-    expect(after?.activeRevision).toBe(before?.activeRevision);
+    expect(after?.datasetRevision).toBe(before?.datasetRevision);
     await store.close();
   });
 

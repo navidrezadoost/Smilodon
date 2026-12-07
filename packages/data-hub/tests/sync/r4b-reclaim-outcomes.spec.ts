@@ -40,7 +40,7 @@ import { SyncCoordinator } from '../../src/sync/coordinator';
 import type { SyncStrategy } from '../../src/sync/coordinator';
 import type { SyncIdentity } from '../../src/sync/types';
 import { recordKeyPrefix, withTransaction } from '../../src/storage/schema';
-import { fakeLockManager, fakeChannelBus, REF, makeRecords } from '../helpers';
+import { fakeLockManager, fakeChannelBus, REF, makeRecords, asCommitted } from '../helpers';
 
 const ID: SyncIdentity = {
   scopeIdentity: REF.scopeIdentity,
@@ -112,7 +112,7 @@ function gcHook(tab: Tab, leader: LeaderCoordinator, outcomes: PostPublishGcOutc
 function makeCoordinator(
   tab: Tab,
   strategy: SyncStrategy,
-  extra: Partial<Parameters<typeof SyncCoordinator>[0]> = {},
+  extra: Partial<ConstructorParameters<typeof SyncCoordinator>[0]> = {},
   clockMs = 1000,
 ) {
   return new SyncCoordinator({
@@ -233,7 +233,7 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
     expect(last.stats.interruptedRevisions).toBe(0);
     // The retired revision is genuinely gone.
     const manifests = await tab.store.listManifests(REF);
-    expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(false);
+    expect(manifests.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(false);
     await tab.store.close();
   });
 
@@ -265,7 +265,7 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     // Prove "no reclaimed rows": the active revision is still present (it was never a candidate).
     const manifests = await tab.store.listManifests(REF);
-    expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(true);
+    expect(manifests.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(true);
     await tab.store.close();
   });
 
@@ -350,7 +350,7 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     // Recoverable: the retired revision's manifest is preserved (marked reclaiming) for a later pass.
     const manifests = await tab.store.listManifests(REF);
-    expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(true);
+    expect(manifests.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(true);
 
     // A subsequent eligible pass (no abort) completes it.
     outcomes.length = 0;
@@ -361,7 +361,7 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
     )();
     expect(done.status).toBe('complete');
     const after = await tab.store.listManifests(REF);
-    expect(after.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(false);
+    expect(after.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(false);
     await tab.store.close();
   });
 
@@ -390,13 +390,13 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     // Recoverable: the retired revision manifest is preserved (marked reclaiming).
     const manifests = await tab.store.listManifests(REF);
-    expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(true);
+    expect(manifests.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(true);
 
     // A subsequent eligible pass (no injected failure) completes it.
     const done = await gcHook(tab, leader, outcomes)();
     expect(done.status).toBe('complete');
     const after = await tab.store.listManifests(REF);
-    expect(after.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(false);
+    expect(after.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(false);
     await tab.store.close();
   });
 
@@ -465,7 +465,7 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     // The retired revision is preserved for the current leader (never falsely completed).
     const manifests = await a.store.listManifests(REF);
-    expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(true);
+    expect(manifests.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(true);
     await a.store.close();
     await b.store.close();
   });
@@ -490,7 +490,7 @@ describe('P06-S3-R4 / R4-B — truthful lifecycle-visible reclamation outcomes (
 
     // The publication result remains committed regardless of GC outcome.
     expect(r2.kind).toBe('committed');
-    expect(r2.datasetRevision).toBeGreaterThan(0);
+    expect(asCommitted(r2).datasetRevision).toBeGreaterThan(0);
     await tab.store.close();
   });
 

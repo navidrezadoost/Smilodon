@@ -140,7 +140,7 @@ export interface SyncCoordinatorOptions {
    * {@link onPostPublishGc} and never alters the already-settled sync result; there is no retry
    * loop. Use {@link createLeaderGatedGcHook} to build this from the P06-S2 leader coordinator.
    */
-  readonly postPublishGc?: (ctx: PostPublishGcContext, signal: AbortSignal) => Promise<void>;
+  readonly postPublishGc?: (ctx: PostPublishGcContext, signal: AbortSignal) => Promise<unknown>;
   /** (P06-S3) Observer for {@link PostPublishGcEvent}s (failed / cancelled). */
   readonly onPostPublishGc?: (event: PostPublishGcEvent) => void;
   /** Maximum retry attempts for a retryable (network) failure before giving up. Default 3. */
@@ -213,7 +213,7 @@ export class SyncCoordinator {
   private readonly maxRetries: number;
   private readonly backoff: (attempt: number) => number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
-  private readonly postPublishGc?: (ctx: PostPublishGcContext, signal: AbortSignal) => Promise<void>;
+  private readonly postPublishGc?: (ctx: PostPublishGcContext, signal: AbortSignal) => Promise<unknown>;
   private readonly onPostPublishGc?: (event: PostPublishGcEvent) => void;
 
   private readonly machine = new SyncStateMachine();

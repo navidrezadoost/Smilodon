@@ -1,5 +1,28 @@
 import { test, expect } from '@playwright/test';
 
+/** The result object the qualification driver page publishes on `window`. */
+interface QualificationResult {
+  readonly N: number;
+  readonly steps: {
+    readonly ok: boolean;
+    readonly error?: string;
+    readonly firstPageCount: number;
+    readonly deepPageCount: number;
+    readonly fullScanCount: number;
+    readonly installMs: number;
+    readonly firstPageMs: number;
+    readonly deepPageMs: number;
+    readonly fullScanMs: number;
+    readonly prefixSearchMs: number;
+  };
+}
+
+declare global {
+  interface Window {
+    __QUALIFICATION__?: QualificationResult;
+  }
+}
+
 /**
  * WP D — native-browser 100k qualification.
  *
@@ -21,7 +44,9 @@ test('100k native-browser qualification: install + reads stay within budget', as
     { timeout: 9 * 60 * 1000 },
   );
 
-  const result = await page.evaluate(() => window.__QUALIFICATION__);
+  const captured = await page.evaluate(() => window.__QUALIFICATION__);
+  expect(captured, 'driver did not publish a result').toBeDefined();
+  const result = captured!;
   console.log('[PERF100K-BROWSER] ' + JSON.stringify(result));
 
   expect(result.N).toBe(100_000);

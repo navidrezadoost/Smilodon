@@ -11,6 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { SnapshotInstaller } from '../../src/storage/installer';
 import { AccessGate } from '../../src/access/access-gate';
+import { captureAuthorization } from '../../src/access/operation-authorization';
 import { SyncCoordinator } from '../../src/sync/coordinator';
 import {
   makePolicy,
@@ -474,6 +475,7 @@ describe('P05-W02 — factory + resolver wiring', () => {
         throw new SyncAccessBlockedError('revoked');
       },
       epoch: 0,
+      authorization: captureAuthorization(new AccessGate(), REF.scopeIdentity),
     };
     await expect(strategy.run(ctx)).rejects.toBeInstanceOf(SyncAccessBlockedError);
     expect(await store.getActiveManifest(REF)).toBeNull();
