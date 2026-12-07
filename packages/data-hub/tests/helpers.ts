@@ -6,6 +6,7 @@ import { IdbStore } from '../src/storage/idb-store';
 import { CURRENT_SCHEMA_VERSION, STORE_RECORDS, withTransaction } from '../src/storage/schema';
 import type { DatasetRef, SnapshotChunk, StoredRecord } from '../src/types';
 import type { BroadcastChannelLike, ChannelFactory, LockManagerLike } from '../src/sync/cross-tab';
+import type { SyncResult } from '../src/sync/types';
 
 let dbCounter = 0;
 
@@ -122,6 +123,22 @@ export function fakeLockManager(): { manager: LockManagerLike; held: () => HeldL
 /** A JSON round-trip models the structured-clone boundary of BroadcastChannel. */
 export function structuredCloneFallback(v: unknown): unknown {
   return JSON.parse(JSON.stringify(v));
+}
+
+// ---------------------------------------------------------------------------
+// SyncResult narrowing (strict root `tsc`; the union members differ by `kind`)
+// ---------------------------------------------------------------------------
+
+/** Narrow a `SyncResult` to the committed member. */
+export function asCommitted(r: SyncResult): Extract<SyncResult, { kind: 'committed' }> {
+  if (r.kind !== 'committed') throw new Error(`expected committed, got ${r.kind}`);
+  return r;
+}
+
+/** Narrow a `SyncResult` to the failed member (carries `activeRevision`). */
+export function asFailed(r: SyncResult): Extract<SyncResult, { kind: 'failed' }> {
+  if (r.kind !== 'failed') throw new Error(`expected failed, got ${r.kind}`);
+  return r;
 }
 
 /** An in-memory BroadcastChannel bus: `factory` builds channels that relay to siblings. */

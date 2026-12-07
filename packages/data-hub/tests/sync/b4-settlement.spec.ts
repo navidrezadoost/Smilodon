@@ -33,7 +33,7 @@ import type { SyncStrategy, StrategyRunContext, StrategyOutcome } from '../../sr
 import type { SyncIdentity } from '../../src/sync/types';
 import { SyncDisposedError } from '../../src/errors';
 import type { DatasetRef, DatasetRevision } from '../../src/types';
-import { fakeChannelBus, REF, makeRecords } from '../helpers';
+import { fakeChannelBus, REF, makeRecords, asFailed } from '../helpers';
 
 const IDENTITY = `${REF.scopeIdentity}\u2506${REF.datasetKey}`;
 const SID: SyncIdentity = {
@@ -411,7 +411,7 @@ describe('B4 — cancellation before a transaction / late transport completion (
     // The late result is discarded: the attempt was cancelled by disposal.
     expect(result.kind).toBe('failed');
     if (result.kind === 'failed') expect(result.code).toBe('SYNC_DISPOSED');
-    expect(result.activeRevision).toBeNull(); // committed revision was NOT advanced by the late result
+    expect(asFailed(result).activeRevision).toBeNull(); // committed revision was NOT advanced by the late result
     expect(coord.freshness(SID).committedRevision).toBeNull();
     await coord.whenGcIdle();
     expect(gcRevs).toEqual([]); // no post-publish work for a non-committed settlement
@@ -432,7 +432,7 @@ describe('B4 — cancellation before a transaction / late transport completion (
 
     expect(result.kind).toBe('failed');
     if (result.kind === 'failed') expect(result.code).toBe('SYNC_CANCELLED');
-    expect(result.activeRevision).toBeNull();
+    expect(asFailed(result).activeRevision).toBeNull();
     expect(coord.freshness(SID).committedRevision).toBeNull();
     await coord.whenGcIdle();
     expect(gcRevs).toEqual([]);

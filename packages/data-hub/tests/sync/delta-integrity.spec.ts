@@ -45,8 +45,8 @@ describe('P05-R1 Task 4 — delta integrity', () => {
 
   it('same ops on DIFFERENT bases digest differently (base identity is covered)', () => {
     const ops: DeltaOp[] = [{ op: 'upsert', key: 'r000000', value: { v: 9 } }];
-    const d1 = digestDelta(1, ops.map((o) => ({ key: o.key, deleted: false, value: o.value })));
-    const d2 = digestDelta(2, ops.map((o) => ({ key: o.key, deleted: false, value: o.value })));
+    const d1 = digestDelta(1, ops.map((o) => ({ key: o.key, deleted: false, value: o.op === 'upsert' ? o.value : undefined })));
+    const d2 = digestDelta(2, ops.map((o) => ({ key: o.key, deleted: false, value: o.op === 'upsert' ? o.value : undefined })));
     expect(d1).not.toBe(d2);
   });
 

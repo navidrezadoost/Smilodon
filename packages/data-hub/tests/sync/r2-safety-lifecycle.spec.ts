@@ -20,7 +20,7 @@ import { metaLeaderKey } from '../../src/storage/schema';
 import type { SyncStrategy } from '../../src/sync/coordinator';
 import type { SyncIdentity } from '../../src/sync/types';
 import type { ReclaimResult } from '../../src/storage/installer';
-import { fakeLockManager, fakeChannelBus, REF, makeRecords } from '../helpers';
+import { fakeLockManager, fakeChannelBus, REF, makeRecords, asCommitted } from '../helpers';
 
 const ID: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: REF.datasetKey, definitionVersion: 'v1' };
 const ID2: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: 'orders', definitionVersion: 'v1' };
@@ -547,7 +547,7 @@ describe('P06-S3-R2 / F04 — coalesced GC context carries a real, latest commit
     }
     expect(seen.length).toBeGreaterThanOrEqual(1);
     expect(seen.length).toBeLessThanOrEqual(2);
-    const latest = Math.max(r2.datasetRevision ?? 0, r3.datasetRevision ?? 0);
+    const latest = Math.max(asCommitted(r2).datasetRevision, asCommitted(r3).datasetRevision);
     expect(seen.at(-1)!.committedRevision).toBe(latest);
 
     await tabs.a.store.close();
@@ -586,8 +586,8 @@ describe('P06-S3-R2 / F04 — coalesced GC context carries a real, latest commit
     const ordersSeen = seen.filter((s) => s.identity.endsWith('orders'));
     expect(customersSeen.length).toBeGreaterThan(0);
     expect(ordersSeen.length).toBeGreaterThan(0);
-    expect(customersSeen.every((s) => s.rev === rc.datasetRevision)).toBe(true);
-    expect(ordersSeen.every((s) => s.rev === ro.datasetRevision)).toBe(true);
+    expect(customersSeen.every((s) => s.rev === asCommitted(rc).datasetRevision)).toBe(true);
+    expect(ordersSeen.every((s) => s.rev === asCommitted(ro).datasetRevision)).toBe(true);
 
     await tabs.a.store.close();
   });

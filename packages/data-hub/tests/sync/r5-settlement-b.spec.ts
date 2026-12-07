@@ -24,7 +24,7 @@ import { LeaderCoordinator, createLeaderGatedGcHook, type PostPublishGcOutcome }
 import { SyncCoordinator } from '../../src/sync/coordinator';
 import type { SyncStrategy } from '../../src/sync/coordinator';
 import type { SyncIdentity } from '../../src/sync/types';
-import { fakeLockManager, fakeChannelBus, REF, makeRecords } from '../helpers';
+import { fakeLockManager, fakeChannelBus, REF, makeRecords, asCommitted } from '../helpers';
 
 const ID: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: REF.datasetKey, definitionVersion: 'v1' };
 const IDENTITY = `${REF.scopeIdentity}\u0000${REF.datasetKey}`;
@@ -85,7 +85,7 @@ function gcHook(tab: Tab, leader: LeaderCoordinator, outcomes: PostPublishGcOutc
   );
 }
 
-function makeCoordinator(tab: Tab, strategy: SyncStrategy, extra: Partial<Parameters<typeof SyncCoordinator>[0]> = {}) {
+function makeCoordinator(tab: Tab, strategy: SyncStrategy, extra: Partial<ConstructorParameters<typeof SyncCoordinator>[0]> = {}) {
   return new SyncCoordinator({ gate: tab.gate, resolveStrategy: () => strategy, now: () => 1000, ...extra });
 }
 
@@ -93,7 +93,7 @@ function makeCoordinator(tab: Tab, strategy: SyncStrategy, extra: Partial<Parame
 async function retireOne(tab: Tab, size = 20) {
   const r1 = await makeCoordinator(tab, installStrategy(tab, () => makeRecords(size))).sync(ID);
   await makeCoordinator(tab, installStrategy(tab, () => makeRecords(size))).sync(ID);
-  return r1.datasetRevision!;
+  return asCommitted(r1).datasetRevision;
 }
 
 /**
@@ -205,7 +205,7 @@ describe('P06-S3-R5 / Settlement B — final storage mutation outcome (productio
     // that once it completes (rows are gone) the signal is aborted — the pass then observes
     // cancellation at the ENTRY to the final-mutation transaction and must NOT open it.
     const controller = new AbortController();
-    const origNav = tab.store.deleteRevisionNav.bind(tab.store);
+    const origNav: any = tab.store.deleteRevisionNav.bind(tab.store);
     let navArmed = true;
     (tab.store as any).deleteRevisionNav = async (...args: any[]) => {
       const n = await origNav(...args);
@@ -281,8 +281,8 @@ describe('P06-S3-R5 / Settlement B — final storage mutation outcome (productio
 
     // Now run with retentionMs=0 but fail the first destructive ROW delete of r1 — a failed mutation
     // must be `interrupted`, NOT `deferred`.
-    const r1b = r1.datasetRevision!;
-    const origRecords = tab.store.deleteRevisionRecords.bind(tab.store);
+    const r1b = asCommitted(r1).datasetRevision;
+    const origRecords: any = tab.store.deleteRevisionRecords.bind(tab.store);
     let armed = true;
     (tab.store as any).deleteRevisionRecords = async (...args: any[]) => {
       if (armed) {

@@ -88,11 +88,10 @@ export class StreamDownloader {
       if (producerError) throw producerError;
     } finally {
       signal?.removeEventListener('abort', onAbort);
-      if (producerError instanceof Error) {
-        // Ensure the producer settles.
-        await producer.catch(() => undefined);
-        throw producerError;
-      }
+      // Ensure the producer settles before we return/throw (never leak a pending promise).
+      // The producer error itself is surfaced above, outside `finally` (throwing in `finally`
+      // would mask the in-flight consumer error / abort).
+      await producer.catch(() => undefined);
     }
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/data-hub-react",
-  "version": "0.0.0-v2-alpha.0",
+  "version": "1.0.0",
   "description": "React binding: back a Smilodon React Select with @smilodon/data-hub (gated, cursor-paged, prefix search).",
   "type": "module",
   "private": true,
@@ -25,7 +25,7 @@
   },
   "dependencies": {},
   "peerDependencies": {
-    "@smilodon/data-hub": "0.0.0-v2-alpha.0",
+    "@smilodon/data-hub": "^1.0.0",
     "@smilodon/react": "^1.16.0",
     "react": ">=16.8.0"
   },

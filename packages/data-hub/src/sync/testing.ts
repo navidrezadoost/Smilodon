@@ -7,6 +7,8 @@
  *   import { MockSyncBackend } from '../../src/sync/testing';
  *
  * Nothing in this module is used by production code.
+ *
+ * @testing — NOT part of the supported 1.0.0 production surface; see SUPPORT.md §2.9.
  */
 export {
   MockSyncBackend,

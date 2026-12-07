@@ -37,6 +37,7 @@
 import type { DatasetRevision, DatasetRef } from '../types';
 import { STORE_META, metaLeaderKey } from '../storage/schema';
 import type { ReclaimAuthorization } from '../storage/installer';
+import type { OperationAuthorization } from '../access/operation-authorization';
 import type { RevisionChannel, TabLocks } from './cross-tab';
 
 // ---------------------------------------------------------------------------
@@ -659,6 +660,9 @@ export function createLeaderCoordinator(
  *  - `cancelled`    — cooperative cancellation was observed; NOT a successful pass.
  *  - `interrupted`  — a storage error (quota/etc.) left a revision mid-reclamation; recoverable.
  *  - `stale-leader` — a mid-pass takeover fenced the remaining mutations.
+ *  - `access-obsolete` — (DH-GA-SEC-01) the access grant the pass began under went obsolete
+ *                     (revoked/locked/replaced/expired) before a destructive transaction; the
+ *                     remaining destructive work was aborted. NOT a successful pass.
  *  - `not-leader`   — this tab was not the (existing) leader; the pass did not run.
  *  - `unknown`      — the pass ran but the callback returned a result without a recognizable status
  *                     (e.g. a structural stub in a test); treated as *not* a proven completion.
@@ -668,6 +672,7 @@ export type ReclaimOutcomeStatus =
   | 'cancelled'
   | 'interrupted'
   | 'stale-leader'
+  | 'access-obsolete'
   | 'not-leader'
   | 'unknown';
 
@@ -684,7 +689,8 @@ function readReclaimStatus(result: unknown): ReclaimOutcomeStatus {
       status === 'complete' ||
       status === 'cancelled' ||
       status === 'interrupted' ||
-      status === 'stale-leader'
+      status === 'stale-leader' ||
+      status === 'access-obsolete'
     ) {
       return status;
     }
@@ -782,6 +788,15 @@ export interface ReclaimCallContext {
    * between batches stops the pass and a partially-reclaimed revision is never reported complete.
    */
   readonly signal?: { readonly aborted: boolean };
+  /**
+   * (DH-GA-SEC-01 / background ownership) The access-authorization lifecycle this pass began under.
+   * Forward it to `hub.reclaimRetired(ref, { ...opts, authorization })` so every destructive
+   * transaction RE-VALIDATES it: a revoke / lock / newer-epoch re-auth / tenant switch that lands
+   * during a background pass aborts the remaining destructive work (`status: 'access-obsolete'`)
+   * instead of continuing to delete data under an obsolete grant. Absent when the caller did not
+   * supply one (then the pass relies on `authorize` + the entry guard in `reclaimRetired`).
+   */
+  readonly authorization?: OperationAuthorization;
 }
 
 /** Options for {@link runLeaderGc}. */
@@ -812,6 +827,12 @@ export interface RunLeaderGcOptions<R> {
    * coordinator passes its disposal signal here.
    */
   readonly signal?: { readonly aborted: boolean };
+  /**
+   * (DH-GA-SEC-01) Optional access-authorization lifecycle for this pass. Forwarded to the reclaim
+   * callback as {@link ReclaimCallContext.authorization} so its destructive transactions re-validate
+   * the grant (revoke/lock/re-auth mid-pass ⇒ `access-obsolete`, never continued destructive work).
+   */
+  readonly authorization?: OperationAuthorization;
 }
 
 /**
@@ -857,7 +878,11 @@ export async function runLeaderGc<R>(
   // if the signal is already aborted, so no partial reclamation is reported complete.
   let result: R;
   try {
-    result = await opts.reclaim({ authorize, signal: opts.signal });
+    result = await opts.reclaim({
+      authorize,
+      signal: opts.signal,
+      ...(opts.authorization ? { authorization: opts.authorization } : {}),
+    });
   } catch (err) {
     // (R4-B) A reclaim callback that THROWS (rather than returning a non-complete status) is an
     // incomplete/recoverable pass, never a proven completion. Re-throw so the coordinator surfaces it
@@ -939,14 +964,25 @@ export function createLeaderGatedGcHook<R>(
   coordinator: LeaderCoordinator,
   reclaim: (call?: ReclaimCallContext) => Promise<R>,
   onOutcome?: (outcome: PostPublishGcOutcome) => void,
+  /**
+   * (DH-GA-SEC-01) Optional provider of the access-authorization lifecycle for a pass. Forwarded to
+   * the reclaim callback so each destructive transaction re-validates the grant. A background pass
+   * that outlives its grant (revoke/lock/re-auth) aborts remaining destructive work (`access-obsolete`)
+   * rather than continuing under an obsolete grant.
+   */
+  authorizationProvider?: () => OperationAuthorization | undefined,
 ): (ctx?: unknown, signal?: AbortSignal) => Promise<PostPublishGcOutcome> {
   return async (_ctx?: unknown, signal?: AbortSignal): Promise<PostPublishGcOutcome> => {
     // (F03) Forward the coordinator's disposal signal into the leader-gated pass so disposal can stop
     // reclamation between batches — the signal is no longer discarded here.
+    // (SEC-01) Capture the authorization for THIS pass at pass start, so the in-txn guard observes
+    // the lifecycle the pass began under (a later revoke/lock/re-auth aborts destructive work).
+    const authorization = authorizationProvider?.();
     const res = await runLeaderGc<R>(coordinator, {
       reclaim,
       requireExistingLeadership: true,
       signal,
+      ...(authorization ? { authorization } : {}),
     });
     // (R5/A) Derive the truthful status AND the actual reclamation work from the storage result. A
     // normally-resolved Promise is NOT proof of reclamation: `reclaimed` requires a `complete` status

@@ -11,15 +11,25 @@
  *   3. IDENTITY / TENANT CHANGE   — switching the unlocked scope denies the previous scope and
  *                                   only serves the newly unlocked one; cross-scope is never served.
  *   4. AUTHORIZATION EXPIRY       — an expired grant is denied at the next access (no "sticky" access).
- *   5. REVOCATION DURING SYNC     — a revoke that lands after a strategy resolves but before commit
- *                                   prevents publication (access-blocked), never a committed result.
- *   6. REVOCATION / LOCK DURING WORKER/GC — an in-flight install/GC does not publish when access is
- *                                   revoked mid-flight (checked at the publication boundary).
+ *   5. ENTRY-LEVEL REVOCATION     — a `checkAccess()` / coordinator gate that observes a revoke
+ *                                   BEFORE publication settles the attempt `access-blocked`. NOTE: this
+ *                                   is the ENTRY guard, NOT proof that an in-flight publication is
+ *                                   prevented — a coordinator check after `strategy.run` returns cannot
+ *                                   undo an already-committed publish. That in-flight guarantee lives in
+ *                                   `sec01-operation-authorization.spec.ts` (SEC-01), which re-validates
+ *                                   the grant INSIDE the atomic publish/destructive transaction.
+ *   6. ENTRY-GUARD GC / INSTALL    — the ScopedHub entry guard refuses a locked/revoked install or
+ *                                   reclamation *before it begins*. NOTE: this proves fail-closed at
+ *                                   entry; a revoke that lands DURING an in-flight install/GC pass is
+ *                                   covered by SEC-01 (publish-boundary + `access-obsolete`), not here.
  *   7. INTEGRITY IS NOT CRYPTO    — the built-in digest is a deterministic FNV-1a trap detector, not a
  *                                   cryptographic authenticator (no SHA/MD5 dependency; equal input ⇒
  *                                   equal digest, and it distinguishes corruption).
- *   8. NO CREDENTIALS / TOKENS    — the public access + transport surfaces accept no credential and the
- *                                   library constructs no auth headers; transport headers are non-secret.
+ *   8. NO CREDENTIAL SURFACE      — the access API carries only scope/epoch (never a credential/token)
+ *                                   and the library constructs no auth headers. NOTE: this does NOT
+ *                                   prove that credentials never enter logs or persistence on the
+ *                                   HOST side — credential/Cookie/Authorization-header transport is the
+ *                                   host transport's responsibility, not the data hub's.
  */
 import { describe, it, expect } from 'vitest';
 import { AccessGate } from '../src/access/access-gate';
@@ -159,17 +169,23 @@ describe('B6 — authorization expiry denies the next access', () => {
 });
 
 // ===========================================================================
-// 5. Revocation DURING sync — never publishes a revoked result
+// 5. Entry-level revocation — the coordinator rejects an attempt whose strategy
+//    observed a revoke BEFORE returning (NOT durable-publication proof; see SEC-01).
 // ===========================================================================
 
-describe('B6 — revocation during sync prevents publication', () => {
+describe('B6 — entry-level revocation settles the attempt access-blocked (coordinator gate)', () => {
   const SID: SyncIdentity = {
     scopeIdentity: REF.scopeIdentity,
     datasetKey: REF.datasetKey,
     definitionVersion: 'v1',
   };
 
-  it('a revoke after the strategy resolves but before commit → access-blocked, no committed revision', async () => {
+  // NOTE: this strategy is SYNTHETIC — it returns a `committed` outcome without touching storage. It
+  // proves the COORDINATOR's post-run gate settles the attempt `access-blocked` when the grant went
+  // obsolete before `run` returned. It is NOT evidence that a real in-flight durable publication is
+  // prevented (a coordinator check after `run` cannot undo a committed publish). The real durable
+  // guarantee is proven in sec01-operation-authorization.spec.ts against the live SnapshotInstaller.
+  it('a revoke observed before the strategy returns → coordinator settles access-blocked, no committed revision', async () => {
     const gate = new AccessGate();
     gate.unlock(REF.scopeIdentity, 1);
     const strat: SyncStrategy = {
@@ -217,11 +233,12 @@ describe('B6 — revocation during sync prevents publication', () => {
 });
 
 // ===========================================================================
-// 6. Revocation / lock DURING worker/GC — no publish on a revoked pass
+// 6. Entry-guard refusal — a locked/revoked ScopedHub refuses to BEGIN an install/GC.
+//    (A revoke DURING an in-flight pass is covered by SEC-01, not here.)
 // ===========================================================================
 
-describe('B6 — revocation during in-flight install/GC does not publish', () => {
-  it('a lock that lands after the install guard but before completion leaves no new active revision', async () => {
+describe('B6 — entry guard refuses a locked/revoked install or reclamation before it begins', () => {
+  it('a lock before the second install attempt is refused at entry; the active revision is unchanged', async () => {
     const { hub: h, store, gate } = hub();
     gate.unlock(REF.scopeIdentity, 1);
     // Install a baseline.
@@ -238,7 +255,7 @@ describe('B6 — revocation during in-flight install/GC does not publish', () =>
     // Re-authorize (greater epoch) purely to inspect: the active revision is unchanged.
     gate.unlock(REF.scopeIdentity, 2);
     const after = await h.getActiveManifest(REF);
-    expect(after?.activeRevision).toBe(before?.activeRevision);
+    expect(after?.datasetRevision).toBe(before?.datasetRevision);
     await store.close();
   });
 
@@ -302,10 +319,12 @@ describe('B6 — built-in integrity digest is a deterministic non-crypto trap de
 });
 
 // ===========================================================================
-// 8. No credentials / tokens on the public surface; headers are non-secret
+// 8. No credential/token on the access API. (Credential TRANSPORT — Cookie/Authorization headers —
+//    is the HOST transport's responsibility; the data hub neither transports nor authenticates.)
+//    These checks assert the SHAPE of the access API, not that credentials never reach host logs.
 // ===========================================================================
 
-describe('B6 — no credentials/tokens on the public access & transport surface', () => {
+describe('B6 — the access API carries only scope/epoch (no credential surface)', () => {
   it('AccessGate.unlock takes (scopeIdentity, epoch) only — never a credential/token', () => {
     // The arity itself is part of the contract: no third credential argument.
     expect(AccessGate.prototype.unlock.length).toBe(2);

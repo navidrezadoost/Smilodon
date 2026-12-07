@@ -8,7 +8,14 @@
  * and never bypasses the access gate.
  */
 
-import type { DatasetRef, DatasetRevision, OptionKey, NormalizationPolicy, ScopedHub } from '@smilodon/data-hub';
+import type {
+  DatasetRef,
+  DatasetRevision,
+  OptionKey,
+  NormalizationPolicy,
+  ScopedHub,
+  HubSearch,
+} from '@smilodon/data-hub';
 import { normalizeString, policyFor } from '@smilodon/data-hub';
 
 /** One item as the React adapter's `<Select>` expects it (`SelectItem` shape). */
@@ -60,6 +67,17 @@ export interface DataHubItemSourceOptions {
   readonly policy?: NormalizationPolicy;
   /** Map a stored record value to a select item. Defaults to {@link DEFAULT_TO_ITEM}. */
   readonly toItem?: ToSelectItem;
+  /**
+   * Optional search runtime (WP C). When supplied, `first`/`more` route through the package's
+   * {@link HubSearch} registry using the SAME normalization policy the identity was built with,
+   * so prefix search is normalized once (not in the adapter). Requires `policy` to match the
+   * registry's policy; the default is the fa preset.
+   */
+  readonly search?: HubSearch;
+  /** Match mode passed to the registry query. Defaults to `prefix`. */
+  readonly match?: 'prefix' | 'substring';
+  /** Engine kind for the registry query (e.g. `worker-scan` for substring). Defaults to the registry default. */
+  readonly engine?: string;
 }
 
 /**
@@ -85,10 +103,16 @@ export function createDataHubItemSource(opts: DataHubItemSourceOptions): DataHub
   const pageSize = opts.pageSize ?? 50;
   const policy = opts.policy ?? policyFor('fa');
   const toItem = opts.toItem ?? DEFAULT_TO_ITEM;
+  const hubSearch = opts.search;
+  const match = opts.match ?? 'prefix';
+  const engine = opts.engine;
   let revision: DatasetRevision = opts.revision ?? 0;
   let prefix: string | undefined;
+  // Original (un-normalized) query text retained for the registry path, which normalizes
+  // internally — the adapter must NOT pre-normalize when routing through the registry.
+  let rawQuery: string | undefined;
 
-  async function readPage(afterKey: OptionKey | undefined): Promise<DataHubPage> {
+  async function readDirect(afterKey: OptionKey | undefined): Promise<DataHubPage> {
     const page = await opts.hub.readPage(opts.ref, revision, {
       limit: pageSize,
       afterKey,
@@ -98,12 +122,57 @@ export function createDataHubItemSource(opts: DataHubItemSourceOptions): DataHub
     return { items, nextCursor: page.nextCursor, count: items.length };
   }
 
+  async function readViaSearch(afterKey: OptionKey | undefined): Promise<DataHubPage> {
+    // The registry owns normalization (via the identity's policy) — pass the RAW query.
+    const identity = hubSearch!.identityFor(opts.ref, revision);
+    const res = await hubSearch!.registry.query(identity, {
+      query: rawQuery ?? '',
+      limit: pageSize,
+      ...(afterKey !== undefined ? { afterKey } : {}),
+      match,
+      ...(engine ? { engine } : {}),
+    });
+    if (res.cancelled) return { items: [], nextCursor: null, count: 0 };
+    // The registry yields ordered (optionKey, score) rows only. Resolve each matched key to its
+    // stored value through the gated hub (same `toItem` mapping as the direct path). The store
+    // has no single-record getter, so we do ONE key-ordered pass over the pinned revision and
+    // collect only the matched keys — rows are few (<= pageSize), so the scan is bounded by the
+    // page's key span, not re-reading a page per row.
+    const matched = new Map<OptionKey, unknown>();
+    if (res.rows.length > 0) {
+      const wanted = new Set(res.rows.map((r) => r.optionKey));
+      let afterKey: OptionKey | undefined;
+      for (;;) {
+        const page = await opts.hub.readPage(opts.ref, revision, {
+          limit: pageSize,
+          ...(afterKey !== undefined ? { afterKey } : {}),
+        });
+        let hitLast = false;
+        for (const rec of page.records) {
+          if (wanted.has(rec.optionKey)) matched.set(rec.optionKey, rec.value);
+          // Stop once we've passed the last wanted key (records are key-ordered).
+          if (rec.optionKey === res.rows[res.rows.length - 1].optionKey) hitLast = true;
+        }
+        afterKey = page.nextCursor ?? undefined;
+        if (hitLast || afterKey === undefined || matched.size === wanted.size) break;
+      }
+    }
+    const items = res.rows.map((row) => toItem(row.optionKey, matched.get(row.optionKey)));
+    return { items, nextCursor: res.nextCursor, count: items.length };
+  }
+
+  async function readPage(afterKey: OptionKey | undefined): Promise<DataHubPage> {
+    return hubSearch ? readViaSearch(afterKey) : readDirect(afterKey);
+  }
+
   return {
     ref: opts.ref,
     async first(query?: string): Promise<DataHubPage> {
-      // Prefix search: normalize the raw query with the D9 policy so Arabic/Persian kaf and
-      // other variants match consistently with how keys were indexed.
       const raw = (query ?? '').trim();
+      rawQuery = raw;
+      // Prefix search: normalize the raw query with the D9 policy so Arabic/Persian kaf and
+      // other variants match consistently with how keys were indexed. The registry path
+      // normalizes internally, so pre-normalization is only applied on the direct path.
       prefix = raw.length > 0 ? normalizeString(raw, policy) : undefined;
       return readPage(undefined);
     },

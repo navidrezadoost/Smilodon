@@ -18,7 +18,7 @@ import { LeaderCoordinator, createLeaderGatedGcHook, type PostPublishGcOutcome }
 import { SyncCoordinator } from '../../src/sync/coordinator';
 import type { SyncStrategy } from '../../src/sync/coordinator';
 import type { SyncIdentity } from '../../src/sync/types';
-import { fakeLockManager, fakeChannelBus, REF, makeRecords } from '../helpers';
+import { fakeLockManager, fakeChannelBus, REF, makeRecords, asCommitted } from '../helpers';
 
 const ID: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: REF.datasetKey, definitionVersion: 'v1' };
 const IDENTITY = `${REF.scopeIdentity}\u2506${REF.datasetKey}`;
@@ -78,7 +78,7 @@ function revStrategy(
   return { strategy, last };
 }
 
-function makeCoordinator(tab: Tab, strategy: SyncStrategy, extra: Partial<Parameters<typeof SyncCoordinator>[0]> = {}) {
+function makeCoordinator(tab: Tab, strategy: SyncStrategy, extra: Partial<ConstructorParameters<typeof SyncCoordinator>[0]> = {}) {
   return new SyncCoordinator({
     gate: tab.gate,
     resolveStrategy: () => strategy,
@@ -126,9 +126,9 @@ describe('P06-S3 — post-publish GC integration (I-01..I-09)', () => {
     expect(done.stats.reclaimedRevisions).toBe(1);
     const manifests = await tab.store.listManifests(REF);
     const live = await tab.store.getActiveManifest(REF);
-    expect(live!.datasetRevision).toBe(r2.datasetRevision);
+    expect(live!.datasetRevision).toBe(asCommitted(r2).datasetRevision);
     // r1 (the retired revision) is gone; only the active remains.
-    expect(manifests.some((m) => m.datasetRevision === r1.datasetRevision)).toBe(false);
+    expect(manifests.some((m) => m.datasetRevision === asCommitted(r1).datasetRevision)).toBe(false);
     await tab.store.close();
   });
 
@@ -388,7 +388,7 @@ describe('P06-S3 — post-publish GC integration (I-01..I-09)', () => {
     for (let i = 0; i < N; i += 1) {
       const r = await coord.sync(ID);
       expect(r.kind).toBe('committed');
-      activeRev = r.datasetRevision;
+      activeRev = asCommitted(r).datasetRevision;
       await coord.whenGcIdle();
       // After each post-publish GC pass, only the active published revision remains (retentionMs=0).
       const manifests = await tab.store.listManifests(REF);
