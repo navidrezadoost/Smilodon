@@ -104,37 +104,54 @@ describe('P06-S3-R2 / F01 — leadership enforced at the destructive mutation bo
     // batchSize=1 forces many batches. A passes preflight (epoch E), then B takes over (epoch E+1);
     // A's NEXT destructive batch guard must reject the stale epoch.
     let takeoverEpoch = 0;
+    // Captured so a failing assertion / acquire error inside the timer callback is re-asserted by the
+    // test body AFTER the takeover settles — instead of becoming an unhandled rejection (which fails
+    // the whole run) OR being silently swallowed.
+    let takeoverError: unknown;
     const takeover = new Promise<void>((resolve) => {
       setTimeout(() => {
-        void b.tryAcquireLeadership().then((g) => {
-          expect(g).not.toBeNull();
-          expect(g!.leaderEpoch).toBeGreaterThan(grantA!.leaderEpoch);
-          takeoverEpoch = g!.leaderEpoch;
-          resolve();
-        });
+        b.tryAcquireLeadership().then(
+          (g) => {
+            try {
+              expect(g).not.toBeNull();
+              expect(g!.leaderEpoch).toBeGreaterThan(grantA!.leaderEpoch);
+              takeoverEpoch = g!.leaderEpoch;
+            } catch (e) {
+              takeoverError = e;
+            }
+            resolve();
+          },
+          (e) => {
+            takeoverError = e;
+            resolve();
+          },
+        );
       }, 0);
     });
 
     let staleErr: unknown;
     try {
-      // Do NOT await here: kick A's pass, let the takeover timer run between its batches.
-      const passP = tabs.a.installer.reclaimRetired(REF, {
-        retentionMs: 0,
-        batchSize: 1,
-        isLeaseLive: () => 'unknown',
-        authorize: authA,
-      });
+      // Kick A's pass. Attach the settle handler IMMEDIATELY (before awaiting the takeover timer):
+      // the pass can reject with a StaleLeadershipError as soon as the epoch is bumped, which can
+      // land between this line and the later await — an un-attached rejection would be unhandled.
+      // `passSettled` resolves to {threw, err} so nothing dangles.
+      const passSettled = tabs.a.installer
+        .reclaimRetired(REF, {
+          retentionMs: 0,
+          batchSize: 1,
+          isLeaseLive: () => 'unknown',
+          authorize: authA,
+        })
+        .then(
+          () => ({ threw: false as const, err: undefined }),
+          (e: unknown) => ({ threw: true as const, err: e }),
+        );
       // The pass may reject (stale, once the takeover lands) or return if it completes before the
       // takeover — drain whichever happens after the takeover timer has resolved.
       await takeover;
-      await passP.then(
-        () => {
-          staleErr = undefined;
-        },
-        (e) => {
-          staleErr = e;
-        },
-      );
+      if (takeoverError !== undefined) throw takeoverError; // surface a failed takeover assertion
+      const settled = await passSettled;
+      staleErr = settled.threw ? settled.err : undefined;
       // If A finished all batches before the takeover, re-run against the now-stale epoch to prove
       // the boundary still rejects it (A is now a follower).
       if (staleErr === undefined) {
