@@ -524,3 +524,44 @@ export async function runLeaderGc<R>(
 
 /** Re-export for callers that only need the revision type in signatures. */
 export type { DatasetRevision };
+
+// ---------------------------------------------------------------------------
+// Post-publish lifecycle integration (P06-S3)
+// ---------------------------------------------------------------------------
+
+/** Outcome of one leader-gated post-publish GC pass (maps from {@link LeaderGcResult}). */
+export interface PostPublishGcOutcome {
+  /** Whether this tab actually ran reclamation. */
+  readonly reclaimed: boolean;
+  /** `'ran' | 'not-leader' | 'fenced'` — why it did or did not run. */
+  readonly outcome: 'ran' | 'not-leader' | 'fenced';
+}
+
+/**
+ * Build a post-publish GC hook (the `postPublishGc` option of `SyncCoordinator`) that runs ONE
+ * leader-gated reclamation pass after each committed publication (P06-S3). It reuses the exact
+ * P06-S2 primitives — {@link runLeaderGc} (acquire/validate leadership → authoritative fence →
+ * reclaim) — so a frozen/descheduled former leader is fenced out, and the ADR-014 in-transaction
+ * active-pointer guard remains the load-bearing backstop. No new coordination subsystem, lock, or
+ * schema is introduced.
+ *
+ * The hook resolves once the pass is attempted (or skipped as `not-leader`/`fenced`); it does not
+ * throw on skipping. A genuine reclamation failure propagates, and the coordinator surfaces it via
+ * `onPostPublishGc` without changing the (already-settled) sync result.
+ *
+ * @param coordinator   The tab's {@link LeaderCoordinator}.
+ * @param reclaim       The reclamation callback (e.g. `() => hub.reclaimRetired(ref, opts)`).
+ * @param onOutcome     Optional observer for the per-pass outcome (`ran`/`not-leader`/`fenced`).
+ */
+export function createLeaderGatedGcHook<R>(
+  coordinator: LeaderCoordinator,
+  reclaim: () => Promise<R>,
+  onOutcome?: (outcome: PostPublishGcOutcome) => void,
+): () => Promise<PostPublishGcOutcome> {
+  return async (): Promise<PostPublishGcOutcome> => {
+    const res = await runLeaderGc<R>(coordinator, { reclaim, requireExistingLeadership: true });
+    const outcome: PostPublishGcOutcome = { reclaimed: res.outcome === 'ran', outcome: res.outcome };
+    onOutcome?.(outcome);
+    return outcome;
+  };
+}

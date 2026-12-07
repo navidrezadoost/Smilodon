@@ -85,12 +85,48 @@ export type StrategyOutcome =
     }
   | { readonly kind: 'no-change'; readonly datasetRevision: DatasetRevision };
 
+/**
+ * (P06-S3) Context passed to a {@link SyncCoordinatorOptions.postPublishGc} hook. Only emitted after
+ * a publication has durably committed (never for a failed/aborted publication, never before the
+ * publish transaction commits).
+ */
+export interface PostPublishGcContext {
+  readonly identity: SyncIdentity;
+  readonly ref: DatasetRef;
+  /** The revision the publish committed (now the active revision). */
+  readonly committedRevision: DatasetRevision;
+  /** When the commit was observed. */
+  readonly at: number;
+}
+
+/**
+ * (P06-S3) Lifecycle event for the post-publish GC hook, reported to
+ * {@link SyncCoordinatorOptions.onPostPublishGc}. `failed`/`cancelled` NEVER change the sync result
+ * (which is already settled as committed); they are surfaced so GC problems are observable, not
+ * swallowed, and are not retried in a loop.
+ */
+export type PostPublishGcEvent =
+  | { readonly type: 'failed'; readonly identity: SyncIdentity; readonly error: unknown }
+  | { readonly type: 'cancelled'; readonly identity: SyncIdentity };
+
 export interface SyncCoordinatorOptions {
   readonly gate: AccessGate;
   /** Resolve the strategy for an identity (the caller wires the five policies, W02). */
   readonly resolveStrategy: (identity: SyncIdentity) => SyncStrategy;
   /** Clock injection for deterministic tests. */
   readonly now?: () => number;
+  /**
+   * (P06-S3) Optional leader-gated GC hook, run after each *committed* publication (not on
+   * `no-change`/failed/aborted publications, and never inside the publish transaction). The
+   * coordinator schedules it post-commit, coalescing to at most one pending pass per identity; a
+   * pass still running when a newer publication commits gets exactly one follow-up (never an
+   * unbounded queue). `signal` aborts when the coordinator is disposed. A rejection is reported to
+   * {@link onPostPublishGc} and never alters the already-settled sync result; there is no retry
+   * loop. Use {@link createLeaderGatedGcHook} to build this from the P06-S2 leader coordinator.
+   */
+  readonly postPublishGc?: (ctx: PostPublishGcContext, signal: AbortSignal) => Promise<void>;
+  /** (P06-S3) Observer for {@link PostPublishGcEvent}s (failed / cancelled). */
+  readonly onPostPublishGc?: (event: PostPublishGcEvent) => void;
   /** Maximum retry attempts for a retryable (network) failure before giving up. Default 3. */
   readonly maxRetries?: number;
   /** Compute the backoff delay (ms) for attempt `n` (1-based). Default: 50 * 2^(n-1), capped 5s. */
@@ -144,11 +180,20 @@ export class SyncCoordinator {
   private readonly maxRetries: number;
   private readonly backoff: (attempt: number) => number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  private readonly postPublishGc?: (ctx: PostPublishGcContext, signal: AbortSignal) => Promise<void>;
+  private readonly onPostPublishGc?: (event: PostPublishGcEvent) => void;
 
   private readonly machine = new SyncStateMachine();
   private readonly inFlight = new Map<string, InFlight>();
   private readonly registry = new Map<string, RegistryRec>();
   private disposed = false;
+
+  // (P06-S3) Post-publish GC scheduling. At most ONE pass runs per identity at a time; a commit
+  // arriving while a pass runs sets a single "dirty" flag giving exactly one follow-up pass (bounded
+  // coalescing — never an unbounded queue). Aborted on dispose.
+  private readonly gcController = new AbortController();
+  private readonly gcState = new Map<string, { running: boolean; dirty: boolean }>();
+  private readonly gcDrainers = new Set<Promise<void>>();
 
   constructor(opts: SyncCoordinatorOptions) {
     this.gate = opts.gate;
@@ -158,6 +203,8 @@ export class SyncCoordinator {
     this.backoff =
       opts.backoff ?? ((attempt: number) => Math.min(5000, 50 * Math.pow(2, Math.max(0, attempt - 1))));
     this.sleep = opts.sleep ?? defaultSleep;
+    this.postPublishGc = opts.postPublishGc;
+    this.onPostPublishGc = opts.onPostPublishGc;
   }
 
   get state(): SyncState {
@@ -216,6 +263,19 @@ export class SyncCoordinator {
     const promise = this.runAttempt(identity, controller.signal).finally(() => {
       this.inFlight.delete(key);
     });
+    // (P06-S3) The publish has committed iff the attempt resolves `kind: 'committed'`. Schedule the
+    // leader-gated GC pass on exactly that boundary — after the result is settled, so a slow GC never
+    // delays the sync result. The `.then` runs in a later microtask; nothing here blocks `promise`.
+    promise.then(
+      (result) => {
+        if (result.kind === 'committed') {
+          this.schedulePostPublishGc(identity, result.datasetRevision);
+        }
+      },
+      () => {
+        /* rejected only on disposal; nothing to schedule */
+      },
+    );
     this.inFlight.set(key, { key, controller, promise });
     return promise;
   }
@@ -230,6 +290,8 @@ export class SyncCoordinator {
     if (this.disposed) return;
     this.disposed = true;
     this.cancelAll();
+    // (P06-S3) Abort any in-flight/pending post-publish GC so it stops touching storage promptly.
+    this.gcController.abort();
     if (this.machine.state !== 'disposed') {
       try {
         this.machine.transition('disposed', 'dispose');
@@ -237,6 +299,80 @@ export class SyncCoordinator {
         this.machine.reset('dispose');
         this.machine.transition('disposed', 'dispose');
       }
+    }
+  }
+
+  /**
+   * (P06-S3) Await quiescence of post-publish GC: resolves once no GC pass is running and none is
+   * pending for any identity. Intended for deterministic tests and orderly shutdown; not required
+   * for correctness (the passes are independently safe). Does not start new passes.
+   */
+  async whenGcIdle(): Promise<void> {
+    while (this.gcDrainers.size > 0) {
+      await Promise.allSettled([...this.gcDrainers]);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // (P06-S3) Post-publish GC scheduling
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Schedule one coalesced leader-gated GC pass for `identity` after a committed publication.
+   * At most one pass runs per identity; if one is already running a single follow-up is queued
+   * (dirty flag), so a burst of N commits collapses to ≤ 2 passes — never an unbounded queue.
+   */
+  private schedulePostPublishGc(identity: SyncIdentity, committedRevision: DatasetRevision): void {
+    if (!this.postPublishGc) return;
+    if (this.disposed || this.gcController.signal.aborted) return;
+    const key = syncIdentityKey(identity);
+    const st = this.gcState.get(key) ?? { running: false, dirty: false };
+    this.gcState.set(key, st);
+    if (st.running) {
+      st.dirty = true; // coalesce: run exactly one more pass when the current one finishes
+      return;
+    }
+    st.running = true;
+    const drainer = this.drainPostPublishGc(identity, key, committedRevision).finally(() => {
+      st.running = false;
+      this.gcDrainers.delete(drainer);
+    });
+    this.gcDrainers.add(drainer);
+  }
+
+  private async drainPostPublishGc(
+    identity: SyncIdentity,
+    key: string,
+    firstCommittedRevision: DatasetRevision,
+  ): Promise<void> {
+    const st = this.gcState.get(key)!;
+    let rev: DatasetRevision | undefined = firstCommittedRevision;
+    // Run at least once for the triggering commit, then once more only if a commit arrived while
+    // running (dirty). After a pass we reset dirty; another commit during the next pass re-sets it.
+    for (;;) {
+      st.dirty = false;
+      const ctx: PostPublishGcContext = {
+        identity,
+        ref: { datasetKey: identity.datasetKey, scopeIdentity: identity.scopeIdentity },
+        committedRevision: rev as DatasetRevision,
+        at: this.now(),
+      };
+      if (this.gcController.signal.aborted) {
+        this.onPostPublishGc?.({ type: 'cancelled', identity });
+        return;
+      }
+      try {
+        await this.postPublishGc!(ctx, this.gcController.signal);
+      } catch (error) {
+        if (this.gcController.signal.aborted) {
+          this.onPostPublishGc?.({ type: 'cancelled', identity });
+        } else {
+          // Observable, not swallowed; no retry loop (a later commit can trigger a fresh pass).
+          this.onPostPublishGc?.({ type: 'failed', identity, error });
+        }
+      }
+      if (!st.dirty) return;
+      rev = undefined; // the follow-up pass reflects the latest commit; revision is informational
     }
   }
 

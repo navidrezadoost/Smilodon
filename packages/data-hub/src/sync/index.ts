@@ -9,6 +9,8 @@ export type {
   StrategyRunContext,
   StrategyOutcome,
   SyncCoordinatorOptions,
+  PostPublishGcContext,
+  PostPublishGcEvent,
 } from './coordinator';
 export { syncIdentityKey } from './types';
 export type {
@@ -170,6 +172,7 @@ export {
   NotLeaderError,
   createLeaderCoordinator,
   runLeaderGc,
+  createLeaderGatedGcHook,
 } from './leader';
 export type {
   LeaderState,
@@ -177,4 +180,5 @@ export type {
   LeaderCoordinatorOptions,
   LeaderGcResult,
   RunLeaderGcOptions,
+  PostPublishGcOutcome,
 } from './leader';
