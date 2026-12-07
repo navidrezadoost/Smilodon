@@ -1,0 +1,974 @@
+{
+  "_proposal": "PROPOSED additions — NOT applied. Review with H2G16-G1-96-DIFFERENCES-PROPOSAL.md, then have TL ratify.",
+  "schema": "W1-R18D-R2/historical-acceptance-manifest-v1",
+  "certifiedBaseline": "c1e95d637ddbdda426448e8944c7bfe766e6b7fa",
+  "recordCount_toAppend": 96,
+  "proposedAuthorizedIdentitySetDigest": {
+    "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
+    "count": 1063,
+    "digest": "8043207b637052e43e8c491c3553571e42dd2bdad872a75a84246685e6b6d570"
+  },
+  "proposedCounts_historicalAdditions": 1060,
+  "records_toAppend": [
+    {
+      "identity": "packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: DEFECT (expected fail): add into a grown slot after resize is lost",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
+      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: is a no-op when size is unchanged",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
+      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: lowerBound stays consistent with sums after resize",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
+      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves prefix sums when growing",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
+      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves remaining prefix sums when shrinking",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
+      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: distinguishes disabled options per configured predicate",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: fetches a distant window directly without reading preceding rows",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: groups count separately from options (>=1000 nonempty groups)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: honors AbortSignal (aborted read rejects, no rows recorded)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: locates a stable key with a point query (no scan)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: marks group header rows distinctly from option rows",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: never materializes the complete dataset",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: opens a 100k flat snapshot and reports exact counts",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: provides a navigation index that resolves first/last/next/prev eligible without full scan",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: records every request with the exact rows returned",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: rejects a released snapshot as stale",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: rejects a stale snapshot after a revision bump — never re-resolves",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: rejects reads when locked (access denied before work)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: supports independent selected-key sets for independent consumers",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 sparse contract — pure helpers :: assertWindowLength enforces result-length rules",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 sparse contract — pure helpers :: clampRowRange clamps offset/limit to total rows",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 sparse contract — pure helpers :: clampRowRange rejects structurally invalid ranges",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 deep random-access navigation :: End resolves the last selectable option in final visual order (skipping disabled)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 deep random-access navigation :: Home resolves the first selectable option (skipping leading disabled)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 deep random-access navigation :: locates a selected key far outside the current viewport (point query)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 deep random-access navigation :: navigation skips disabled options and group headers",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 deep random-access navigation :: reports the enumeration limitation when a provider has no navigation index",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 deep random-access navigation :: seeks directly to logical option 50,000 without loading preceding pages",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 selected-first + grouped presentation :: counts headers separately from options in counts",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 selected-first + grouped presentation :: maps visual rows to option ordinals correctly across headers",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 selected-first + grouped presentation :: prevents structural headers from entering selection (no optionKey)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 selected-first + grouped presentation :: promotes selected options only within their groups (group order preserved)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 selected-first + grouped presentation :: two selects sharing a dataset present different selected-first projections",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: generation-validates async windows; superseded window never applies",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: keeps selection identity independent of the mounted window",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: materializes only the requested window plus bounded overscan",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: never overwrites newer query scope with an old window",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: preserves stable option keys independent of row position",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: releases snapshot and cancels work on disconnect",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 sparse viewport controller :: sizes geometry from the logical row count without materializing rows",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: fenwick: dataset count change does not corrupt geometry",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: fenwick: offset->row->offset round-trips",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: fenwick: variable-height update keeps conversions consistent",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: fixed: dataset count change does not corrupt geometry",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: fixed: offset->row->offset round-trips",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: fixed: variable-height update keeps conversions consistent",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: group-header height difference is represented sparsely",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: repeated deep seeks are stable across all strategies",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: sparse: dataset count change does not corrupt geometry",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: sparse: offset->row->offset round-trips",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-sparse-viewport.spec.ts :: P04-S1 viewport geometry strategies (Step 8) :: sparse: variable-height update keeps conversions consistent",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "5702198ec72ecaeb8c32f72b8bc4bc1f4e69c762",
+      "introducingSubject": "feat(p04): P04-S1 additive sparse viewport foundation (candidate, opt-in)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w02-measurement.spec.ts :: P04-S3 W02 — measurement contract helpers :: MeasurementBatch shape carries snapshot + layout generation + revision",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w02-measurement.spec.ts :: P04-S3 W02 — measurement contract helpers :: isValidHeight accepts positive finite (incl. fractional) and rejects invalid",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w02-measurement.spec.ts :: P04-S3 W02 — measurement contract helpers :: sanitizeMeasurements keeps valid rows, drops invalid/empty-key, preserves fractions",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-01: flat estimates match FixedHeightGeometry before any measurement",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-01: grouped selected-first 1000 groups offset/inverse consistent",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-02: distinct header vs option estimates",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-03: a measurement replaces the estimate exactly (no cumulative drift)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-04: repeated measurement of changing heights does not accumulate error",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-07: deep-seek inverse is correct after partial distant measurements",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-11: a batch with a stale snapshot is rejected wholesale",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-11b: a batch with a stale layout generation is rejected wholesale",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-12: invalidate() clears measurements and bumps layout generation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-13: reset() drops all measurements for a new snapshot (reordering invalidates)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: GM-15: invalid heights and unknown rows are rejected individually",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: dispose() makes further reports no-ops and queries safe",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w03-measured-geometry.spec.ts :: P04-S3 W03 — SparseMeasuredGeometry :: preserves fractional pixel heights",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "36d810308d11aa31eabc912b985851723d2e02f9",
+      "introducingSubject": "feat(p04): P04-S3 W01-W03 geometry ownership, measurement contract, height index",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: GM-05: measurement ABOVE the anchor keeps the anchor visually fixed (no jump)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: GM-06: measurement BELOW the anchor makes no scroll change",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: GM-06b: measurement of the anchor row itself does not move its top",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: GM-12: anchor removed -> explicit fallback retains offset (no jump)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: GM-12b: fallback to nearest surviving key when provided",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: GM-16: revealTarget (selected-first / Home / End) returns the row top offset",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w04-scroll-anchor.spec.ts :: P04-S3 W04 — ScrollAnchorCoordinator :: anchor does not bind across a different snapshot",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "3fe5fc7804d8dc9b8aca8202bd2245c45959a177",
+      "introducingSubject": "feat(p04): P04-S3 W04 scroll-anchor coordination",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: GM-11: a pending batch observed before invalidation is rejected (stale layout generation)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: GM-14: unobserves recycled rows (no observer leak across remounts)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: GM-14b: destroy() disconnects the observer and drops state",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: SSR-safe: no ResizeObserver ctor -> inert adapter, no throw",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: does not change selection/active-key (adapter only touches geometry)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: observes only mounted rows and reports coalesced measurement into geometry",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w05-resize-adapter.spec.ts :: P04-S3 W05 — ResizeObserverMeasurementAdapter :: skips no-op re-reports (bounds callback volume)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "bca4ce57419f00ebb5f8d76a0047c53d9a890f2d",
+      "introducingSubject": "feat(p04): P04-S3 W05 real DOM ResizeObserver measurement adapter",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-01 uniform baseline matches fixed-height before measurement",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-02 distinct header/option estimates",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-03 first measurement replaces estimate exactly",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-04 repeated measurement non-cumulative",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-05/06 measurement above keeps anchor fixed; below no-op",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-07 deep seek after partial distant measurements round-trips",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-08 deep-seek 50k on a flat set before any measurement",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-09 far-order 100k after partial distant measurement",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-10 font/width change invalidates measurements (offsets recompute)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-11 stale snapshot/generation batch rejected wholesale",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-12 anchor removed by filter -> explicit fallback (no jump)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-13 snapshot change during pending measurement (reset drops measurements)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-14 recycled DOM node stale measurement rejected (adapter unobserves on recycle)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-15 invalid heights/out-of-range rejected",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    },
+    {
+      "identity": "packages/core/tests/p04-w06-gm-coverage.spec.ts :: P04-S3 W06 — GM-01..GM-16 consolidated :: GM-16 Home/End + selected reveal correct",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b8c527174da22c297669d8d2afcdcf96dab1ac4f",
+      "introducingSubject": "test(p04): P04-S3 W06 GM-01..GM-16 coverage (synthetic + real browser)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
+      "technicalLeadDecision": "G1"
+    }
+  ]
+}
