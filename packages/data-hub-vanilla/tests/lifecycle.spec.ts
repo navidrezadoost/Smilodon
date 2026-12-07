@@ -308,4 +308,24 @@ describe('P03-S2 Step 5 — lifecycle / resource ownership', () => {
     binding.detach();
     await store.close();
   });
+
+  // Step C1 (GA-01-R2) — logout (revoke → rearm) lifecycle recovery.
+  it('logout: revoke fails closed, then rearm + search recovers the same data', async () => {
+    const { store, hub, revision, gate } = await setup(records('lg', 5));
+    const { host, values } = fakeHost();
+    const errors: unknown[] = [];
+    const binding = attachDataHubSelect({ host, source: sourceFor(hub, revision), onError: (e) => errors.push(e) });
+    await tick(20);
+    expect(values().length).toBe(5);
+    // Logout: revoke. Event-driven search fails closed (onError), never renders empty success.
+    gate.revoke();
+    await expect(binding.search('')).rejects.toBeInstanceOf(RevokedError);
+    // Re-login: rearm at a greater epoch; search recovers the data.
+    gate.rearm(REF.scopeIdentity, 2);
+    await binding.search('');
+    await tick(20);
+    expect(values()).toEqual(records('lg', 5).map((r) => r.key));
+    binding.detach();
+    await store.close();
+  });
 });
