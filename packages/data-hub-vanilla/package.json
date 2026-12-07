@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/data-hub-vanilla",
-  "version": "0.0.0-v2-alpha.0",
+  "version": "1.0.0",
   "description": "Vanilla binding: back a Smilodon Select element with @smilodon/data-hub (gated, cursor-paged, prefix search). Framework-free.",
   "type": "module",
   "private": true,
@@ -25,7 +25,7 @@
   },
   "dependencies": {},
   "peerDependencies": {
-    "@smilodon/data-hub": "0.0.0-v2-alpha.0",
+    "@smilodon/data-hub": "^1.0.0",
     "@smilodon/vanilla": "^1.13.0"
   },
   "devDependencies": {
