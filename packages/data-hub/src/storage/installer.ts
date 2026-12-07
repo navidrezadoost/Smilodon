@@ -81,6 +81,16 @@ interface StagedManifestRow {
   readonly deltaCount?: number;
   /** (ADR-015) The upsert+delete key set of this delta (search/nav incremental update or invalidation). */
   readonly changedKeys?: readonly string[];
+  /**
+   * (P06-S3-R3 / B2) Reclamation-in-progress marker. Set on a retired manifest **before** its first
+   * destructive batch so that an interrupted / partially-reclaimed revision is never exposed as a
+   * valid *complete* pinned revision. The manifest stays present (rows already deleted remain, the
+   * remainder is recoverable by a resumable pass); the marker is removed with the manifest only when
+   * reclamation completes. Absent ⇒ the revision is not currently being reclaimed.
+   */
+  readonly reclaiming?: boolean;
+  /** (P06-S3-R3 / B2) When reclamation of this revision began (diagnostic; with `reclaiming`). */
+  readonly reclaimStartedAt?: number;
 }
 
 interface StagedRow {
@@ -191,18 +201,70 @@ export interface RevisionDescriptor {
   /** (ADR-015) The upsert+delete key set of this delta (search/nav invalidation). */
   readonly changedKeys?: readonly string[];
   readonly recordCount: number;
+  /**
+   * (P06-S3-R3 / B2) True while a retired revision is being reclaimed (marker present). A partial
+   * reclamation is visible here (diagnostic) but never exposed as a valid complete pinned read.
+   */
+  readonly reclaiming?: boolean;
 }
+
+/**
+ * (P06-S3-R3 / B3) Truthful outcome of one reclamation pass.
+ *
+ *  - `complete`      — the pass ran with no cancellation; every eligible revision was reclaimed (or
+ *                      nothing was eligible). This is the ONLY status that means "a full, successful
+ *                      reclamation pass".
+ *  - `cancelled`     — cooperative cancellation was observed. The revision being reclaimed keeps its
+ *                      manifest (marked reclaiming) and is resumable; already-committed batches stay
+ *                      committed. **Not** a successful complete reclamation.
+ *  - `interrupted`   — an unexpected error (quota/etc.) stopped a revision mid-stream; the manifest is
+ *                      preserved (marked reclaiming) and resumable. Not complete.
+ *  - `stale-leader`  — a leader-gated pass was fenced at a destructive transaction boundary (F01); the
+ *                      mutation was rejected and the revision is preserved for the current leader.
+ */
+export type ReclaimStatus = 'complete' | 'cancelled' | 'interrupted' | 'stale-leader';
+
+/**
+ * The lifecycle stage at which a non-complete pass stopped (B3 — distinguishes the documented
+ * cancellation points). Only meaningful when {@link ReclaimResult.status} is not `complete`.
+ *
+ *  - `before-mutation`      — cancelled before any destructive batch was issued.
+ *  - `after-authorization`  — cancelled after the pass passed authorization but before mutating.
+ *  - `after-committed-batches` — cancelled after one or more batches had committed (rows deleted).
+ *  - `between-batches`      — cancelled between the records/nav phases of a revision (nothing new
+ *                             committed in the abrupt step, prior batches retained).
+ *  - `before-manifest-delete`  — all rows of a revision were deleted but cancellation was observed
+ *                             before the final manifest deletion (manifest preserved, resumable).
+ *  - `already-completed`    — the targeted revision was already reclaimed (nothing to do).
+ */
+export type ReclaimCancellationStage =
+  | 'before-mutation'
+  | 'after-authorization'
+  | 'after-committed-batches'
+  | 'between-batches'
+  | 'before-manifest-delete'
+  | 'already-completed';
 
 /**
  * Result of one bounded reclamation pass (ADR-014 §6 — `reclaimRetired`).
  * `deferred` counts retired revisions that were kept because they are still within the retention
  * window, have a live/unknown lease, or are otherwise protected.
+ *
+ * (P06-S3-R3 / B3) `status` + `stage` make cancellation truthful: an aborted/incomplete pass never
+ * reports itself as a successful complete reclamation. `committedRecordRows` / `committedNavRows`
+ * report the atomic batches that DID commit (they stay committed).
  */
 export interface ReclaimResult {
   readonly reclaimedRevisions: DatasetRevision[];
   readonly deletedRecordRows: number;
   readonly deletedNavRows: number;
   readonly deferred: number;
+  /** (B3) `complete` only when the pass fully completed without cancellation/interruption. */
+  readonly status: ReclaimStatus;
+  /** (B3) Where a non-complete pass stopped. */
+  readonly stage?: ReclaimCancellationStage;
+  /** (B3) Identities the pass marked `reclaiming` (recoverable, partially reclaimed) and did not finish. */
+  readonly interruptedRevisions: DatasetRevision[];
 }
 
 /**
@@ -1129,6 +1191,7 @@ export class SnapshotInstaller {
       ...(m.retiredAt !== undefined ? { retiredAt: m.retiredAt } : {}),
       ...(m.origin !== undefined ? { origin: m.origin } : {}),
       ...(m.deltaCount !== undefined ? { deltaCount: m.deltaCount } : {}),
+      ...(m.reclaiming === true ? { reclaiming: true } : {}),
       recordCount: m.integrityMetadata?.recordCount ?? 0,
     };
   }
@@ -1158,6 +1221,35 @@ export class SnapshotInstaller {
       await this.assertLeaderEpoch(ref, authorize);
     }
 
+    // (B3) Truthful cancellation: the accumulator records whether/when the pass stopped short of a
+    // full, successful reclamation. `aborted(stage)` finalizes a non-`complete` result. A pass that
+    // completes with no cancellation is the only one that reports `status: 'complete'`.
+    const reclaimedRevisions: DatasetRevision[] = [];
+    const interruptedRevisions: DatasetRevision[] = [];
+    let deletedRecordRows = 0;
+    let deletedNavRows = 0;
+    let deferred = 0;
+    const finish = (
+      status: ReclaimStatus,
+      stage?: ReclaimCancellationStage,
+    ): ReclaimResult => ({
+      reclaimedRevisions,
+      deletedRecordRows,
+      deletedNavRows,
+      deferred,
+      status,
+      ...(stage !== undefined ? { stage } : {}),
+      interruptedRevisions,
+    });
+    // Cancellation observed while iterating (before beginning the NEXT revision's destructive
+    // mutations). Rows committed for previously-finished revisions (if any) are already inside
+    // `reclaimedRevisions`; this stops before a new destructive mutation becomes visible.
+    const abortedBefore = (): ReclaimResult => finish('cancelled', 'before-mutation');
+
+    // Cancellation observed at/after the preflight authorization but before the first destructive
+    // mutation: we have authorized but issued nothing.
+    if (opts.signal?.aborted) return finish('cancelled', 'after-authorization');
+
     const active = await this.store.getActiveManifest(ref);
     const activeRev = active ? active.datasetRevision : null;
     const manifests = await this.store.listManifests(ref);
@@ -1172,13 +1264,8 @@ export class SnapshotInstaller {
     );
     if (activeRev !== null) protectedRevs.add(activeRev);
 
-    const reclaimedRevisions: DatasetRevision[] = [];
-    let deletedRecordRows = 0;
-    let deletedNavRows = 0;
-    let deferred = 0;
-
     for (const m of manifests) {
-      if (opts.signal?.aborted) break;
+      if (opts.signal?.aborted) return abortedBefore();
       const rev = m.datasetRevision;
       // Never treat the active revision — or any ancestor its resolved view depends on — as a
       // candidate.
@@ -1228,30 +1315,59 @@ export class SnapshotInstaller {
 
       // Cancellation between the previous complex stage and this one: never begin mutating a fresh
       // revision if the pass was already aborted (e.g. disposal after authorization).
-      if (opts.signal?.aborted) break;
+      if (opts.signal?.aborted) return abortedBefore();
 
+      // (B2) Establish the reclamation marker BEFORE the first destructive batch becomes visible.
+      // This is a guarded transaction: it re-checks (a) the leader epoch and (b) that the revision
+      // is not the active one, and only marks a still-retired manifest. If the revision was
+      // concurrently made active / reclaimed, it returns false and we defer it.
+      let marked: boolean;
       try {
-        deletedRecordRows += await this.store.deleteRevisionRecords(ref, rev, {
-          batchSize,
-          signal: opts.signal,
-          guard,
-        });
-        deletedNavRows += await this.store.deleteRevisionNav(ref, rev, {
-          batchSize,
-          signal: opts.signal,
-          guard,
-        });
+        marked = await this.markReclaiming(ref, rev, guard, now());
       } catch (e) {
-        // Cancellation: an in-flight atomic batch completed; stop the whole pass. The revision's
-        // manifest is intentionally NOT removed (see below) so it stays recoverable by a later
-        // resumable pass. Surface as a cancellation, never as a successful (partial) reclaim.
+        if (authorize && isStaleLeadership(e, authorize)) return finish('stale-leader');
+        if (isCancellation(e, opts.signal)) return finish('cancelled', 'before-mutation');
+        if (e instanceof RevisionBecameActive) {
+          deferred += 1;
+          continue;
+        }
+        deferred += 1;
+        continue;
+      }
+      if (!marked) {
+        // Already gone / became active — nothing to reclaim here.
+        deferred += 1;
+        continue;
+      }
+
+      // The revision now carries the `reclaiming` marker (partially-reclaimed, NOT a valid complete
+      // pinned view). Delete its rows in bounded, guarded, interruptible batches.
+      try {
+        const recRows = await this.store.deleteRevisionRecords(ref, rev, {
+          batchSize,
+          signal: opts.signal,
+          guard,
+        });
+        deletedRecordRows += recRows;
+        const navRows = await this.store.deleteRevisionNav(ref, rev, {
+          batchSize,
+          signal: opts.signal,
+          guard,
+        });
+        deletedNavRows += navRows;
+      } catch (e) {
+        // Cancellation: an in-flight atomic batch completed; stop the whole pass. The manifest is
+        // preserved (marked reclaiming), so the revision is never exposed as complete and stays
+        // recoverable by a later resumable pass. Reported truthfully as `cancelled`, never complete.
         if (isCancellation(e, opts.signal)) {
-          throw new ReclaimCancelledError(ref, rev);
+          interruptedRevisions.push(rev);
+          return finish('cancelled', 'after-committed-batches');
         }
         // Leadership was invalidated at a mutation boundary (F01): a stale leader MUST NOT keep
-        // deleting. Propagate (never swallow as a "successful" pass). Already-committed batches stay.
+        // deleting. The revision stays marked for the current leader. Already-committed batches stay.
         if (authorize && isStaleLeadership(e, authorize)) {
-          throw e;
+          interruptedRevisions.push(rev);
+          return finish('stale-leader');
         }
         if (e instanceof RevisionBecameActive) {
           // A racing publish made this revision active: it is no longer reclaimable. Stop.
@@ -1259,28 +1375,34 @@ export class SnapshotInstaller {
           continue;
         }
         // Quota or other errors during reclamation: reclamation only frees space; stop this
-        // revision (already-deleted batches remain committed) and continue with the next.
+        // revision (already-deleted batches remain committed) and continue with the next. It stays
+        // marked (recoverable).
+        interruptedRevisions.push(rev);
         deferred += 1;
         continue;
       }
 
-      // (F03) Do NOT remove the manifest if cancellation/abort is set between batches — a partial
-      // reclamation must remain visible to the resumable GC (manifest present, some rows gone).
+      // (B3) Cancellation observed between the destructive phases and the final manifest delete: do
+      // NOT remove the manifest. A partial reclamation must remain visible to the resumable GC.
       if (opts.signal?.aborted) {
-        throw new ReclaimCancelledError(ref, rev);
+        interruptedRevisions.push(rev);
+        return finish('cancelled', 'before-manifest-delete');
       }
 
       // Only after its rows are gone, remove the manifest — guarded (same F01 epoch check + never
-      // delete an active manifest a racing publish just installed) so we never delete a live one.
+      // delete an active manifest a racing publish just installed). Removing the manifest also
+      // removes the reclaiming marker (they are the same row).
       let removed: boolean;
       try {
         removed = await this.deleteRetiredManifest(ref, rev, guard);
       } catch (e) {
         if (isCancellation(e, opts.signal)) {
-          throw new ReclaimCancelledError(ref, rev);
+          interruptedRevisions.push(rev);
+          return finish('cancelled', 'before-manifest-delete');
         }
         if (authorize && isStaleLeadership(e, authorize)) {
-          throw e;
+          interruptedRevisions.push(rev);
+          return finish('stale-leader');
         }
         // Manifest deletion raced with a publish/activation: defer this revision, keep going.
         deferred += 1;
@@ -1293,7 +1415,45 @@ export class SnapshotInstaller {
       }
     }
 
-    return { reclaimedRevisions, deletedRecordRows, deletedNavRows, deferred };
+    return finish('complete');
+  }
+
+  /**
+   * (B2) Mark a retired revision as `reclaiming`, atomically and only when it is still eligible.
+   *
+   * Runs in ONE `STORE_META`+`STORE_MANIFESTS` readwrite transaction (reusing the same `guard` that
+   * enforces leader fencing (F01) and the ADR-014 active-pointer check) so the marker cannot race
+   * with a publish that makes the revision active again. The marker is **additive** — no schema
+   * change, no migration — and is recognised by the pinned-read paths in `IdbStore` so a partially
+   * reclaimed revision is never returned as a valid complete view.
+   *
+   * Returns `true` if the marker was written (or already present), `false` if the manifest is gone
+   * or is no longer a reclaimable retired revision (became active / published).
+   */
+  private async markReclaiming(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+    guard: (s: { get<T>(name: string, key: IDBValidKey): Promise<T | undefined> }) => Promise<void>,
+    startedAt: number,
+  ): Promise<boolean> {
+    const db = await this.store.getDb();
+    return withTransaction(db, [STORE_META, STORE_MANIFESTS], 'readwrite', async (s) => {
+      await guard(s); // F01 epoch + active-pointer re-check inside this txn
+      const id = manifestKey(ref.datasetKey, ref.scopeIdentity, revision);
+      const existing = await s.get<StagedManifestRow>(STORE_MANIFESTS, id);
+      if (!existing) return false; // already gone — nothing to reclaim / idempotent no-op
+      if (existing.publicationStatus === 'published' || existing.publicationStatus === 'staged') {
+        // A concurrent publish made it active/published again: not reclaimable, do not mark.
+        return false;
+      }
+      if (existing.reclaiming === true) return true; // marker already established (resume)
+      await s.put(STORE_MANIFESTS, {
+        ...existing,
+        reclaiming: true,
+        reclaimStartedAt: existing.reclaimStartedAt ?? startedAt,
+      } satisfies StagedManifestRow);
+      return true;
+    });
   }
 
   /**
@@ -1355,6 +1515,11 @@ class RevisionBecameActive extends Error {
  * (P06-S3-R2 / F03) Raised when a reclamation pass is cancelled (its `signal` aborted) before it
  * completes a revision. A partially reclaimed revision keeps its manifest (rows already deleted stay
  * deleted) so a later resumable pass completes it; the pass never reports itself as successful.
+ *
+ * (P06-S3-R3 / B3) `reclaimRetired` no longer THROWS this on cancellation — it returns a truthful
+ * non-`complete` {@link ReclaimResult} (`status: 'cancelled'` + `stage`) so a caller cannot mistake a
+ * cancelled pass for a successful one. This class is retained for lower-level primitives and
+ * back-compatibility of callers/tests that observe it.
  */
 export class ReclaimCancelledError extends Error {
   constructor(

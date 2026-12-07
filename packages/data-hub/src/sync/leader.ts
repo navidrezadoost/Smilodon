@@ -191,6 +191,49 @@ export class LeaderEpoch {
   }
 
   /**
+   * (P06-S3-R3 / A) **Compare-and-bump** in ONE atomic `readwrite` transaction over `STORE_META`:
+   * read the persisted epoch, compare it with `expected`, and advance to `expected + 1` **only if**
+   * `expected` is still current. Closes the split-validation TOCTOU where a successor acquires a
+   * newer epoch (bumping between a separate validate and an unconditional bump) and is then needlessly
+   * fenced by the obsolete leader's bump.
+   *
+   * Returns `{ advanced, expected, observed }`:
+   *  - `observed` is the epoch value actually seen inside this transaction;
+   *  - `advanced` is `true` iff the transaction committed an increment (i.e. `observed === expected`).
+   * If the compare fails, the transaction makes no write and `advanced` is `false`.
+   */
+  async compareAndBump(
+    ref: DatasetRef,
+    expected: number,
+  ): Promise<{ advanced: boolean; expected: number; observed: number }> {
+    const db = await this.getDb();
+    const key = this.key(ref);
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE_META], 'readwrite');
+      const store = tx.objectStore(STORE_META);
+      const getReq = store.get(key);
+      let observed = 0;
+      let advanced = false;
+      getReq.onsuccess = () => {
+        const row = getReq.result as { id: string; value: number } | undefined;
+        observed = row ? Number(row.value) || 0 : 0;
+        // Advance ONLY when the expected epoch is still current. Otherwise no write is issued and
+        // the transaction commits as a read-only no-op.
+        if (observed === expected) {
+          advanced = true;
+          store.put({ id: key, value: observed + 1 });
+        }
+      };
+      tx.oncomplete = () => {
+        this.cache.set(key, advanced ? observed + 1 : observed);
+        resolve({ advanced, expected, observed });
+      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('leader epoch compare-and-bump aborted'));
+    });
+  }
+
+  /**
    * Is `expected` still the current persisted epoch? Read inside a short transaction (the fence
    * check). Returns the current stored value and whether `expected` matches it (and `expected > 0`).
    */
@@ -399,15 +442,22 @@ export class LeaderCoordinator {
   }
 
   /**
-   * Clean handoff: bump the epoch once more (invalidating **this** tab's grant before anyone else can
-   * act on it), announce `leader-changed` with an empty leader id (indicating "no current leader"),
-   * drop to follower and forget the grant. Idempotent: relinquishing when not leader is a no-op.
+   * Clean handoff: advance the epoch once more (invalidating **this** tab's grant before anyone else
+   * can act on it), announce `leader-changed` with an empty leader id (indicating "no current
+   * leader"), drop to follower and forget the grant. Idempotent: relinquishing when not leader is a
+   * no-op.
    *
-   * (P06-S3-R2 / F01) **Obsolete leaders do not bump.** If a newer leader already took over (the
-   * persisted epoch advanced past our grant, or our auth epoch is gone), our step-down must not
-   * bump again — that would invalidate the *successor's* live grant and fence it needlessly. We only
-   * bump when we are still the current leader; otherwise we simply yield without a vacancy
-   * announcement (a live successor holds the epoch, so "no leader" would be wrong).
+   * (P06-S3-R3 / A) **Atomic compare-and-bump.** The step-down advances the persisted epoch in ONE
+   * `STORE_META` readwrite transaction that reads the epoch, compares it with the immutable grant
+   * epoch captured at the top of this method (before any async work), and writes `expected + 1` only
+   * if the expected epoch is still current. This removes the prior split validate→unconditional-bump
+   * TOCTOU: a successor that acquired a newer epoch (E → E+1) between our (now removed) up-front
+   * validation and the bump can no longer be fenced by an obsolete leader. The vacancy notification
+   * is emitted ONLY when the conditional advancement actually committed.
+   *
+   * Lifecycle ownership: if this tab has already been disposed (or is no longer the owner of the
+   * grant) by the time the (asynchronous) compare-and-bump resolves, we still drop our grant to
+   * follower but never resurrect leader-ish state.
    */
   async relinquish(): Promise<void> {
     if (this.machine.state === 'disposed') return;
@@ -415,22 +465,29 @@ export class LeaderCoordinator {
     if (!this.machine.canTransition('relinquishing') && !wasLeaderish) {
       return; // nothing to relinquish from a non-leader state
     }
-    // Determine whether we are still the current leader BEFORE mutating state.
-    let stillCurrent = false;
-    if (wasLeaderish && this.grant) {
-      const { valid } = await this.epoch.validate(this.opts.ref, this.grant.leaderEpoch);
-      stillCurrent = valid && this.opts.authEpoch() === this.grant.authEpoch;
-    }
+    // Capture the immutable grant identity BEFORE any asynchronous work — the epoch we expect and
+    // the tab that owns it. `this.grant` may be replaced/cleared by concurrent lifecycle events.
+    const ownedGrant = this.grant;
+    const expectedEpoch = ownedGrant?.leaderEpoch;
+    const ownedByUs = ownedGrant !== null && ownedGrant.tabId === this.opts.tabId;
     if (this.machine.canTransition('relinquishing')) this.machine.transition('relinquishing');
-    try {
-      // Only bump while still current: bumping when obsolete would fence the successor (F01).
-      if (stillCurrent) await this.epoch.bump(this.opts.ref);
-    } finally {
-      this.grant = null;
-      if (this.machine.canTransition('follower')) this.machine.transition('follower');
-      // Empty leader id ⇒ advisory "leadership is now vacant" — only when we actually vacated it.
-      if (stillCurrent) this.opts.channel.emitLeaderChanged(this.opts.ref.datasetKey, '');
+    let advanced = false;
+    if (ownedByUs && expectedEpoch !== undefined) {
+      // One short transaction: read + compare + (conditional) write. `advanced` is true iff the
+      // increment committed, i.e. our grant was still current when the write happened.
+      const res = await this.epoch.compareAndBump(this.opts.ref, expectedEpoch);
+      advanced = res.advanced;
     }
+    // Lifecycle ownership check before applying the (possibly later-resolved) result: if we were
+    // disposed while the transaction ran, do not resurrect state; a concurrent re-acquisition that
+    // replaced `this.grant` must not be clobbered either.
+    const stillOurs = this.grant === ownedGrant;
+    if (stillOurs) this.grant = null;
+    if (this.machine.canTransition('follower')) this.machine.transition('follower');
+    // Empty leader id ⇒ advisory "leadership is now vacant" — ONLY when the conditional advancement
+    // actually committed (we truly vacated the current epoch); an obsolete leader never announces a
+    // vacancy over a live successor.
+    if (advanced && stillOurs) this.opts.channel.emitLeaderChanged(this.opts.ref.datasetKey, '');
   }
 
   /**
@@ -463,8 +520,19 @@ export class LeaderCoordinator {
       this.machine.transition('follower');
       return false;
     }
-    const { valid } = await this.epoch.validate(this.opts.ref, this.grant.leaderEpoch);
-    const authOk = this.opts.authEpoch() === this.grant.authEpoch;
+    // (A) Capture the grant identity before the async validation; a concurrent relinquish/dispose
+    // may clear or replace `this.grant` while we await, and we must not resurrect an obsolete grant.
+    const grantAtStart = this.grant;
+    const { valid } = await this.epoch.validate(this.opts.ref, grantAtStart.leaderEpoch);
+    const authOk = this.opts.authEpoch() === grantAtStart.authEpoch;
+    // Lifecycle ownership: only apply the async result if the grant we validated is still installed
+    // and we have not been replaced in the meantime. (`state` is `'suspended'` here — the disposed
+    // and non-suspended cases already returned above — so a replaced/cleared grant drops us to
+    // follower rather than resurrecting an obsolete grant.)
+    if (this.grant !== grantAtStart) {
+      this.machine.transition('follower');
+      return false;
+    }
     if (valid && authOk) {
       this.machine.transition('leader');
       return true;

@@ -26,7 +26,14 @@ const ID2: SyncIdentity = { scopeIdentity: REF.scopeIdentity, datasetKey: 'order
 const IDENTITY = `${REF.scopeIdentity}\u2506${REF.datasetKey}`;
 const LEADER_META_KEY = `leader-gen:${IDENTITY}`;
 
-const EMPTY: ReclaimResult = { reclaimedRevisions: [], deletedRecordRows: 0, deletedNavRows: 0, deferred: 0 };
+const EMPTY: ReclaimResult = {
+  reclaimedRevisions: [],
+  deletedRecordRows: 0,
+  deletedNavRows: 0,
+  deferred: 0,
+  status: 'complete',
+  interruptedRevisions: [],
+};
 
 interface Tab {
   store: IdbStore;

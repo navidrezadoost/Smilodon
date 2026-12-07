@@ -468,7 +468,14 @@ describe('ADR-014 — quota-tolerant & no-op when empty', () => {
     const { installer, ref } = setup();
     await installFull(installer, ref, makeRecords(5));
     const res = await installer.reclaimRetired(ref, { retentionMs: 0 });
-    expect(res).toEqual({ reclaimedRevisions: [], deletedRecordRows: 0, deletedNavRows: 0, deferred: 0 });
+    expect(res).toEqual({
+      reclaimedRevisions: [],
+      deletedRecordRows: 0,
+      deletedNavRows: 0,
+      deferred: 0,
+      status: 'complete',
+      interruptedRevisions: [],
+    });
   });
 
   it('a quota error during reclamation is tolerated (defers, does not throw; active survives)', async () => {

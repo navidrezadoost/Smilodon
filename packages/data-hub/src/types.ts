@@ -78,6 +78,14 @@ export interface DatasetManifest {
   readonly deltaCount?: number;
   /** (ADR-015) The upsert+delete key set of this delta (drives search/nav update or invalidation). */
   readonly changedKeys?: readonly string[];
+  /**
+   * (P06-S3-R3 / B2) Reclamation-in-progress marker. Set on a retired manifest before its first
+   * destructive reclamation batch so a partially-reclaimed revision is never exposed as a valid
+   * complete pinned revision. Absent ⇒ not currently being reclaimed.
+   */
+  readonly reclaiming?: boolean;
+  /** (P06-S3-R3 / B2) When reclamation of this revision began (diagnostic; with `reclaiming`). */
+  readonly reclaimStartedAt?: number;
 }
 
 /** A stored record (opaque payload plus mandatory primary key). */

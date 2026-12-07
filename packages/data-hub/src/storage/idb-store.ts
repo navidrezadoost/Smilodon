@@ -353,6 +353,10 @@ export class IdbStore {
    * (it was retired and reclaimed by ADR-014), surface {@link RevisionUnavailableError}
    * (`REVISION_UNAVAILABLE`) instead of silently returning an empty/partial view. A revision that
    * is still live (active or merely retired-but-present) resolves normally.
+   *
+   * (P06-S3-R3 / B2) Superseded on the pinned read paths by {@link assertRevisionReadable}, which
+   * additionally rejects the additive `reclaiming` marker and (for full bases) verifies row-count
+   * completeness — manifest existence alone is not sufficient to prove a *complete* revision.
    */
   private async assertRevisionResolvable(
     ref: DatasetRef,
@@ -366,6 +370,79 @@ export class IdbStore {
         revision,
       });
     }
+  }
+
+  /**
+   * (P06-S3-R3 / B2) Pinned-read consistency guard. A pinned read must either obtain a **consistent**
+   * result or fail with {@link RevisionUnavailableError} — never a silent partial view. Manifest
+   * existence alone is insufficient: an interrupted reclamation keeps the manifest while some rows
+   * are deleted, so a naive read could return a *partial* revision (and, for an overlay, missing rows
+   * could fall through to an **incorrect ancestor value**).
+   *
+   * Within ONE `STORE_MANIFESTS` (+`STORE_RECORDS`) `readonly` transaction we:
+   *  1. read the manifest (missing ⇒ REVISION_UNAVAILABLE);
+   *  2. reject if it carries the additive `reclaiming` marker (partial reclamation in progress);
+   *  3. for a full base (`origin === undefined`) with a positive recorded `recordCount`, verify the
+   *     revision's row count matches it (within the same transaction). A partially reclaimed base has
+   *     fewer rows ⇒ REVISION_UNAVAILABLE. This is the structural backstop for any partial base.
+   *
+   * Overlay/tombstone handling is inherited from the existing resolution (`resolveByKeys`/`readPage`/
+   * `streamOrdered`): a tombstone ("deleted here") is *never* fallen through to the ancestor. Because
+   * a partially-reclaimed revision is rejected HERE, the merge never runs over a half-deleted layer
+   * that could silently resolve a deleted/missing row to a stale ancestor value.
+   *
+   * The check runs in its own short transaction before the (possibly multi-transaction) read is
+   * assembled. Combined with the in-transaction re-guard of the destructive path (rows only deleted
+   * after the marker is committed) this bounds the race: a read that passes the guard reads a fully
+   * present revision; a read that races a reclamation either sees the marker, or (worst case) sees the
+   * revision missing after the manifest is gone ⇔ REVISION_UNAVAILABLE. It never surfaces a
+   * *successful partial* result.
+   */
+  private async assertRevisionReadable(
+    ref: DatasetRef,
+    revision: DatasetRevision,
+  ): Promise<void> {
+    const db = await this.open();
+    await withTransaction(db, [STORE_MANIFESTS, STORE_RECORDS], 'readonly', async (s) => {
+      const m = await s.get<ManifestRecord>(
+        STORE_MANIFESTS,
+        manifestKey(ref.datasetKey, ref.scopeIdentity, revision),
+      );
+      if (!m) {
+        throw new RevisionUnavailableError('pinned revision is no longer available', {
+          datasetKey: ref.datasetKey,
+          scopeIdentity: ref.scopeIdentity,
+          revision,
+          reason: 'manifest-missing',
+        });
+      }
+      if ((m as { reclaiming?: boolean }).reclaiming === true) {
+        throw new RevisionUnavailableError('pinned revision is being reclaimed (partial)', {
+          datasetKey: ref.datasetKey,
+          scopeIdentity: ref.scopeIdentity,
+          revision,
+          reason: 'reclaiming',
+        });
+      }
+      // Structural backstop for a full base: the recorded live record count must match the rows
+      // actually present. A partial base (some rows deleted, manifest retained) is rejected here.
+      const expected = m.integrityMetadata?.recordCount ?? 0;
+      if (m.origin === undefined && expected > 0) {
+        const prefix = recordKeyPrefix(ref.datasetKey, ref.scopeIdentity, revision);
+        const range = IDBKeyRange.bound(prefix, prefix + '\uffff');
+        const actual = await s.count(STORE_RECORDS, range);
+        if (actual !== expected) {
+          throw new RevisionUnavailableError('pinned revision is partially reclaimed', {
+            datasetKey: ref.datasetKey,
+            scopeIdentity: ref.scopeIdentity,
+            revision,
+            reason: 'row-count-mismatch',
+            expected,
+            actual,
+          });
+        }
+      }
+    });
   }
 
   /**
@@ -385,7 +462,7 @@ export class IdbStore {
   ): Promise<Map<OptionKey, unknown>> {
     const out = new Map<OptionKey, unknown>();
     if (keys.length === 0) return out;
-    await this.assertRevisionResolvable(ref, revision);
+    await this.assertRevisionReadable(ref, revision);
     const chain = await this.resolveChain(ref, revision);
     const db = await this.open();
     return withTransaction(db, [STORE_RECORDS], 'readonly', async (s) => {
@@ -413,7 +490,7 @@ export class IdbStore {
   async countRecords(ref: DatasetRef, revision: DatasetRevision): Promise<number> {
     // ADR-015: the resolved count is the base's rows minus keys tombstoned (or absent) at any
     // overlay above the base. For a full base (no origin) this is a pure count (fast path).
-    await this.assertRevisionResolvable(ref, revision);
+    await this.assertRevisionReadable(ref, revision);
     const chain = await this.resolveChain(ref, revision);
     if (chain.length === 1) {
       const db = await this.open();
@@ -579,7 +656,7 @@ export class IdbStore {
     // Always accumulate stats when a budget is set (the budget is enforced against it), or when the
     // caller asked for metrics.
     const stats = opts.onStats || budget !== undefined ? new MutableScanStats() : undefined;
-    await this.assertRevisionResolvable(ref, revision);
+    await this.assertRevisionReadable(ref, revision);
     const chain = await this.resolveChain(ref, revision);
 
     // Refill granularity for a single layer read. Each refill advances only its own layer.
