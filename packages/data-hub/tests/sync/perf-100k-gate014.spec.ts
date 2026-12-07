@@ -110,6 +110,16 @@ function memSnapshot(): { rssMB: number; heapUsedMB: number } {
  * Count record rows AND approximate stored byte size over the `records` store (fake-IDB has no
  * estimate()) plus rows owned by each revision. Bytes approximated as sum of JSON length of the
  * persisted row (id + value) in UTF-16 — a stable, comparable proxy for retained storage.
+ *
+ * Uses a single `getAll()` request rather than `openCursor()`. fake-indexeddb 6.2.9 aborts a
+ * long-lived readonly cursor with `AbortError` once the store mixes a flattened base with the
+ * retired revisions it superseded (observed deterministically at ~6k rows); `getAll()`/`count()`
+ * over the same store complete in O(ms) and report every row.
+ *
+ * Tombstone rows persist `value === undefined`; `JSON.stringify(undefined)` returns the *value*
+ * `undefined` (not a string), so a naive `.length` throws. Because a throw inside a fake-IDB
+ * `onsuccess` handler is swallowed, that would leave this promise forever pending (a silent hang).
+ * We therefore serialise conservatively and reject on any error.
  */
 async function recordsStats(
   getDb: () => Promise<IDBDatabase>,
@@ -120,32 +130,35 @@ async function recordsStats(
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['records'], 'readonly');
     const os = tx.objectStore('records');
-    const req = os.openCursor();
-    let rows = 0;
-    let approxBytes = 0;
-    const byRev: Record<string, number> = {};
+    const req = os.getAll();
     req.onsuccess = () => {
-      const cur = req.result;
-      if (cur) {
-        const v = cur.value as {
+      try {
+        let rows = 0;
+        let approxBytes = 0;
+        const byRev: Record<string, number> = {};
+        for (const raw of req.result as Array<{
           id: string;
           datasetRevision: DatasetRevision;
           scopeIdentity: string;
           datasetKey: string;
           value: unknown;
-        };
-        const owned = v.scopeIdentity === ref.scopeIdentity && v.datasetKey === ref.datasetKey;
-        if (owned && (onlyRev === undefined || v.datasetRevision === onlyRev)) {
-          rows += 1;
-          approxBytes += (v.id.length + JSON.stringify(v.value).length) * 2; // UTF-16 bytes
-          const rk = String(v.datasetRevision);
-          byRev[rk] = (byRev[rk] ?? 0) + 1;
+        }>) {
+          const owned = raw.scopeIdentity === ref.scopeIdentity && raw.datasetKey === ref.datasetKey;
+          if (owned && (onlyRev === undefined || raw.datasetRevision === onlyRev)) {
+            rows += 1;
+            // Tombstones have value === undefined; JSON.stringify(undefined) is undefined.
+            const payload = raw.value === undefined ? '' : JSON.stringify(raw.value) ?? '';
+            approxBytes += (raw.id.length + payload.length) * 2; // UTF-16 bytes
+            const rk = String(raw.datasetRevision);
+            byRev[rk] = (byRev[rk] ?? 0) + 1;
+          }
         }
-        cur.continue();
+        resolve({ rows, approxBytes, byRev });
+      } catch (err) {
+        reject(err);
       }
     };
-    tx.oncomplete = () => resolve({ rows, approxBytes, byRev });
-    tx.onerror = () => reject(tx.error);
+    req.onerror = () => reject(req.error);
   });
 }
 
