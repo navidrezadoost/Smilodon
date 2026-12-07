@@ -330,7 +330,7 @@ describe('P06-S3-R2 / F02 — a follower never seizes leadership just to GC', ()
     await tabs.a.installer.install(REF, [{ index: 0, records: makeRecords(10) }]);
 
     await followerHook({}, new AbortController().signal);
-    expect(outcomes.at(-1)).toEqual({ reclaimed: false, outcome: 'not-leader' });
+    expect(outcomes.at(-1)).toEqual({ reclaimed: false, outcome: 'not-leader', status: 'not-leader' });
     expect(await b.currentEpoch()).toBe(epochA);
     expect(await tabs.b.store.getManifest(REF, r1.datasetRevision)).not.toBeNull();
 

@@ -1415,6 +1415,14 @@ export class SnapshotInstaller {
       }
     }
 
+    // (P06-S3-R4 / R4-B) A pass that reached the end of the loop WITHOUT cancellation but left one or
+    // more revisions `interruptedRevisions` (a generic/quota error stopped them mid-stream, they keep
+    // the `reclaiming` marker, and they were skipped via `continue`) is NOT a fully successful pass.
+    // Report it truthfully as `interrupted` (recoverable) — never unconditional `complete`. Only a
+    // pass with no interrupted revisions is `complete`.
+    if (interruptedRevisions.length > 0) {
+      return finish('interrupted');
+    }
     return finish('complete');
   }
 

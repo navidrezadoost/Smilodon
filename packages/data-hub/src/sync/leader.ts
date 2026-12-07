@@ -570,6 +570,51 @@ export function createLeaderCoordinator(
 // Leader-gated GC (P06-S2 × ADR-014)
 // ---------------------------------------------------------------------------
 
+/**
+ * (P06-S3-R4 / R4-B) Truthful reclamation result status, surfaced to the lifecycle layer.
+ *
+ * The generic `LeaderGcResult<R>`/`PostPublishGcOutcome` previously collapsed every normally-returned
+ * storage result to `outcome: 'ran'` (and therefore `reclaimed: true`), losing whether the pass
+ * actually *completed*. This type is derived structurally from the storage {@link ReclaimResult} so
+ * the leader-gated GC integration can report the real observer-visible outcome:
+ *
+ *  - `complete`     — full, successful pass (may reclaim zero eligible revisions: a valid no-op).
+ *  - `cancelled`    — cooperative cancellation was observed; NOT a successful pass.
+ *  - `interrupted`  — a storage error (quota/etc.) left a revision mid-reclamation; recoverable.
+ *  - `stale-leader` — a mid-pass takeover fenced the remaining mutations.
+ *  - `not-leader`   — this tab was not the (existing) leader; the pass did not run.
+ *  - `unknown`      — the pass ran but the callback returned a result without a recognizable status
+ *                     (e.g. a structural stub in a test); treated as *not* a proven completion.
+ */
+export type ReclaimOutcomeStatus =
+  | 'complete'
+  | 'cancelled'
+  | 'interrupted'
+  | 'stale-leader'
+  | 'not-leader'
+  | 'unknown';
+
+/**
+ * (P06-S3-R4 / R4-B) Structurally extract the truthful reclamation status from a reclaim callback's
+ * result. Kept structural so `leader.ts` does not import the storage layer. A result that carries a
+ * `status` of one of the {@link ReclaimStatus} values is trusted; otherwise the outcome is `unknown`
+ * (never assumed to be `complete`).
+ */
+function readReclaimStatus(result: unknown): ReclaimOutcomeStatus {
+  if (result && typeof result === 'object') {
+    const status = (result as { status?: unknown }).status;
+    if (
+      status === 'complete' ||
+      status === 'cancelled' ||
+      status === 'interrupted' ||
+      status === 'stale-leader'
+    ) {
+      return status;
+    }
+  }
+  return 'unknown';
+}
+
 /** The result shape of one reclamation pass (mirrors `ReclaimResult`, kept structural). */
 export interface LeaderGcResult<R> {
   /** Whether this tab ran the pass (it was — or became — the authorized leader). */
@@ -579,6 +624,13 @@ export interface LeaderGcResult<R> {
   readonly outcome: 'ran' | 'not-leader' | 'fenced';
   /** Reclamation result, present only when `outcome === 'ran'`. */
   readonly result?: R;
+  /**
+   * (P06-S3-R4 / R4-B) Truthful status of the pass. `'not-leader'`/`'fenced'` mirror `outcome`;
+   * when `outcome === 'ran'` this is derived from the storage result (`complete`/`cancelled`/
+   * `interrupted`/`stale-leader`/`unknown`) — it is NEVER blindly `complete`. Absent only for passes
+   * that did not run (where `outcome` already says why).
+   */
+  readonly status?: ReclaimOutcomeStatus;
 }
 
 /** Value passed to a reclamation callback by {@link runLeaderGc}. */
@@ -651,25 +703,36 @@ export async function runLeaderGc<R>(
   let leader = coordinator.isLeader();
   if (!leader) {
     // (F02) In require-existing mode a follower must NOT acquire — return not-leader immediately.
-    if (requireExisting) return { ran: false, outcome: 'not-leader' };
+    if (requireExisting) return { ran: false, outcome: 'not-leader', status: 'not-leader' };
     const grant = await coordinator.tryAcquireLeadership();
     leader = grant !== null;
   }
-  if (!leader) return { ran: false, outcome: 'not-leader' };
+  if (!leader) return { ran: false, outcome: 'not-leader', status: 'not-leader' };
   let authorize: ReclaimAuthorization;
   try {
     await coordinator.authorizeLeadership();
     // (F01) Carry the authorized epoch into the destructive mutation boundary of the pass.
     authorize = await coordinator.grantForReclaim();
   } catch (err) {
-    if (err instanceof StaleLeadershipError) return { ran: false, outcome: 'fenced' };
-    if (err instanceof NotLeaderError) return { ran: false, outcome: 'not-leader' };
+    if (err instanceof StaleLeadershipError) return { ran: false, outcome: 'fenced', status: 'stale-leader' };
+    if (err instanceof NotLeaderError) return { ran: false, outcome: 'not-leader', status: 'not-leader' };
     throw err;
   }
   // (F03) Forward the cancellation signal; the storage layer stops before any destructive mutation
   // if the signal is already aborted, so no partial reclamation is reported complete.
-  const result = await opts.reclaim({ authorize, signal: opts.signal });
-  return { ran: true, outcome: 'ran', result };
+  let result: R;
+  try {
+    result = await opts.reclaim({ authorize, signal: opts.signal });
+  } catch (err) {
+    // (R4-B) A reclaim callback that THROWS (rather than returning a non-complete status) is an
+    // incomplete/recoverable pass, never a proven completion. Re-throw so the coordinator surfaces it
+    // via `onPostPublishGc` (observable), but a thrown stale-leadership is reported as fenced.
+    if (err instanceof StaleLeadershipError) return { ran: true, outcome: 'ran', status: 'stale-leader' };
+    throw err;
+  }
+  // (R4-B) Derive the TRUTHFUL status from the storage result — never assume `complete` just
+  // because the pass ran and returned normally.
+  return { ran: true, outcome: 'ran', result, status: readReclaimStatus(result) };
 }
 
 /** Re-export for callers that only need the revision type in signatures. */
@@ -681,10 +744,18 @@ export type { DatasetRevision };
 
 /** Outcome of one leader-gated post-publish GC pass (maps from {@link LeaderGcResult}). */
 export interface PostPublishGcOutcome {
-  /** Whether this tab actually ran reclamation. */
+  /** Whether this tab actually ran reclamation (it was — or became — the authorized leader). */
   readonly reclaimed: boolean;
   /** `'ran' | 'not-leader' | 'fenced'` — why it did or did not run. */
   readonly outcome: 'ran' | 'not-leader' | 'fenced';
+  /**
+   * (P06-S3-R4 / R4-B) Truthful observer-visible status of the pass. When `outcome === 'ran'` this is
+   * `'complete'` (a full successful pass — possibly a valid no-op with zero reclaimed revisions) or a
+   * non-success (`'cancelled'`/`'interrupted'`/`'stale-leader'`/`'unknown'`). A completed pass that
+   * reclaimed nothing is `'complete'` with zero reclaimed rows — NOT indistinguishable from a real
+   * reclamation. When `outcome !== 'ran'` it is `'not-leader'`/`'stale-leader'`.
+   */
+  readonly status: ReclaimOutcomeStatus;
 }
 
 /**
@@ -717,7 +788,19 @@ export function createLeaderGatedGcHook<R>(
       requireExistingLeadership: true,
       signal,
     });
-    const outcome: PostPublishGcOutcome = { reclaimed: res.outcome === 'ran', outcome: res.outcome };
+    // (R4-B) `reclaimed` reflects that the pass ran, but the TRUTHFUL `status` is derived from the
+    // storage result — a run that was cancelled/interrupted/stale is not silently reported complete.
+    const status: ReclaimOutcomeStatus =
+      res.outcome === 'ran'
+        ? res.status ?? readReclaimStatus(res.result)
+        : res.outcome === 'fenced'
+          ? 'stale-leader'
+          : 'not-leader';
+    const outcome: PostPublishGcOutcome = {
+      reclaimed: res.outcome === 'ran',
+      outcome: res.outcome,
+      status,
+    };
     onOutcome?.(outcome);
     return outcome;
   };

@@ -117,7 +117,7 @@ describe('P06-S3 — post-publish GC integration (I-01..I-09)', () => {
     expect(r2.kind).toBe('committed');
     await coord2.whenGcIdle();
 
-    expect(outcomes.at(-1)).toEqual({ reclaimed: true, outcome: 'ran' });
+    expect(outcomes.at(-1)).toEqual({ reclaimed: true, outcome: 'ran', status: 'complete' });
     const manifests = await tab.store.listManifests(REF);
     const live = await tab.store.getActiveManifest(REF);
     expect(live!.datasetRevision).toBe(r2.datasetRevision);
@@ -143,7 +143,7 @@ describe('P06-S3 — post-publish GC integration (I-01..I-09)', () => {
       postPublishGc: async () => {
         called += 1;
       },
-      onPostPublishGc: () => outcomes.push({ reclaimed: false, outcome: 'ran' }),
+      onPostPublishGc: () => outcomes.push({ reclaimed: false, outcome: 'ran', status: 'unknown' }),
     });
     const r = await coord.sync(ID);
     expect(r.kind).toBe('failed');
