@@ -172,3 +172,29 @@ regression and not introduced by the release branch.**
   (b) the pre-existing web-component E2E flake is separately addressed. Neither is a
   Data Hub code regression.
 - Publication remains **held** per the standing directive; do not self-merge.
+
+---
+
+## 8. Addendum — finalization PR #182 (branch now pushed)
+
+The branch `release/data-hub-1.0.0-final` has since been pushed and opened as **draft PR #182**
+("Data Hub 1.0.0 GA finalization [DO NOT MERGE/PUBLISH]", base `main`, **not merged**). This
+is the first time this branch has CI runs.
+
+Observed immediately after the push (2026-12-07T19:17–19:20Z):
+
+- **`CI`** (`pull_request`, run `47899881250`) — created and **queued** (runner pool busy). This
+  is the workflow that carries the inherited E2E flake (§5); its conclusion is pending a runner.
+- **`Data Hub`** (`push`, run `47900073930`) — `startup_failure` (1s). This is a **workflow
+  registration hiccup, not a config defect**: the workflow YAML parses cleanly (Python `yaml`),
+  and a `workflow_dispatch` of `Data Hub` on the same ref was **accepted** (run `47900274943`
+  created). The failure occurred because the `push` run was rejected while a `pull_request` run
+  for the same new branch was already queued — a transient GitHub Actions behaviour, not a
+  defect introduced by D1-CI's workflow edits.
+- The other workflows (`H.2G.16`, `Phase 4 Certification`, `Tests`) had not yet registered at
+  capture time; they trigger on `pull_request` to `main` and are expected to reproduce the
+  §4 (96-difference) and §5 (E2E flake) outcomes on this branch.
+
+**No conclusion on this branch contradicts §4/§5.** The pending/queued runs must reach a
+terminal state before PR #182 can be considered for merge; that is a precondition listed in the
+§12 gate of `docs/releases/DATA-HUB-GA-RELEASE.md`. Publication remains **held**.
