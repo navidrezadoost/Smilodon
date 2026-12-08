@@ -1,0 +1,12 @@
+# Matrix B — Core 1.25.0 candidate + compatible adapters + data-hub candidates
+# modes exercised: standalone, legacy-paged, sparse
+
+installed @smilodon/core@1.25.0 (candidate)
+installed @smilodon/react@1.16.0 (registry)
+installed @smilodon/vanilla@1.13.0 (registry)
+typecheck Bundler: PASS
+typecheck NodeNext: PASS
+Node ESM (@smilodon/core/sparse resolves): PASS
+Node ESM + CJS smokes: PASS
+Vite browser smoke: stages=init->install->gated-read->worker-start->worker-search->worker-terminate->disposal scanKeys=["a","c"]
+Webpack browser smoke: stages=init->install->gated-read->worker-start->worker-search->worker-terminate->disposal scanKeys=["a","c"]
