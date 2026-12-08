@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T04:23:29.172Z",
+  "generatedAt": "2026-12-08T09:50:10.538Z",
   "matrices": [
     {
       "matrix": "A",
@@ -256,10 +256,10 @@
           "version": "1.0.0",
           "file": "smilodon-data-hub-1.0.0.tgz",
           "origin": "candidate",
-          "bytes": 665912,
-          "sha256": "c2bcb0594098f193e9cad3ce96bdf30058b51d96ad1768cc83cdd86361f70a22",
-          "sha512": "JYnCt48FJD9zQpk1rRgyHPx+/LJMMDE4FToHlAca1HqNMral9oT8BsCn+EerKmT0wZauO7XBwqWTvKgucrupZg==",
-          "integrity": "sha512-JYnCt48FJD9zQpk1rRgyHPx+/LJMMDE4FToHlAca1HqNMral9oT8BsCn+EerKmT0wZauO7XBwqWTvKgucrupZg==",
+          "bytes": 686837,
+          "sha256": "0f3102147b42a222e8ae40f83b1439360ef9f03e3cd4d4fa6fd3ca742be66fc7",
+          "sha512": "iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+          "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
           "inventory": [
             "package/README.md",
             "package/SUPPORT.md",
@@ -674,10 +674,10 @@
           "version": "1.0.0",
           "file": "smilodon-data-hub-1.0.0.tgz",
           "origin": "candidate",
-          "bytes": 665912,
-          "sha256": "c2bcb0594098f193e9cad3ce96bdf30058b51d96ad1768cc83cdd86361f70a22",
-          "sha512": "JYnCt48FJD9zQpk1rRgyHPx+/LJMMDE4FToHlAca1HqNMral9oT8BsCn+EerKmT0wZauO7XBwqWTvKgucrupZg==",
-          "integrity": "sha512-JYnCt48FJD9zQpk1rRgyHPx+/LJMMDE4FToHlAca1HqNMral9oT8BsCn+EerKmT0wZauO7XBwqWTvKgucrupZg==",
+          "bytes": 686837,
+          "sha256": "0f3102147b42a222e8ae40f83b1439360ef9f03e3cd4d4fa6fd3ca742be66fc7",
+          "sha512": "iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+          "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
           "inventory": [
             "package/README.md",
             "package/SUPPORT.md",

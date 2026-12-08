@@ -11,8 +11,8 @@
     "@smilodon/data-hub": {
       "version": "1.0.0",
       "file": "smilodon-data-hub-1.0.0.tgz",
-      "bytes": 679982,
-      "sha256": "de8e102e26b244f2580d36d5d693a3a4cdcfc4614b0825e136d91a6e481b6239"
+      "bytes": 686837,
+      "sha256": "0f3102147b42a222e8ae40f83b1439360ef9f03e3cd4d4fa6fd3ca742be66fc7"
     }
   },
   "checkCount": 21,
