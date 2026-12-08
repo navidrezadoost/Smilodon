@@ -1,8 +1,8 @@
 {
   "title": "Data Hub 1.0.0 GA — final publication artifacts",
-  "generatedAt": "2026-12-08T08:56:34.536Z",
-  "gitSha": "aecf9b2bffe61d842970b2fe24e2c3056bc877ee",
-  "gitShort": "aecf9b2",
+  "generatedAt": "2026-12-08T08:58:12.463Z",
+  "gitSha": "8c92d1a85dcd60a1f1f96298ecf8e5bc711bb087",
+  "gitShort": "8c92d1a",
   "node": "v24.13.1",
   "npm": "11.8.0",
   "note": "Packed from the CURRENT source with `npm pack --workspace`. Core 1.25.0 is a candidate (unpublished).",
