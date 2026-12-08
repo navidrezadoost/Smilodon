@@ -879,6 +879,12 @@ test('keeps later-page custom React content through controlled selection and equ
 
   for (let pageNumber = 2; pageNumber <= 3; pageNumber += 1) {
     const loadMore = host.locator('.load-more-button');
+    // The load-more trigger is appended only once the acknowledged projection
+    // settles (`(!isBusy) && hasMore`). The options above can render a frame
+    // before busy clears — especially under CI load — so wait for the trigger
+    // itself to exist before focusing it instead of assuming it is already
+    // present. This is the actual precondition for `.focus()`.
+    await expect(loadMore).toBeAttached();
     await loadMore.focus();
     await page.keyboard.press('Enter');
     await expect.poll(async () => (await events()).filter((event) => event.type === 'loadMore').length)
