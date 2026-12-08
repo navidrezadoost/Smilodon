@@ -72,11 +72,11 @@ function serverSearch(query: string, latency: number): Promise<SelectItem[]> {
   });
 }
 
-function toGroups(records: RemoteRecord[]): SelectItem[] {
-  return records.map((r) => ({
-    value: r.value,
-    label: r.label,
-    group: ['apple', 'apricot', 'gr-apple'].includes(r.value) ? 'Pome' : 'Other',
+function toGroups(items: SelectItem[]): SelectItem[] {
+  return items.map((i) => ({
+    value: i.value,
+    label: i.label,
+    group: ['apple', 'apricot', 'gr-apple'].includes(String(i.value)) ? 'Pome' : 'Other',
   }));
 }
 
