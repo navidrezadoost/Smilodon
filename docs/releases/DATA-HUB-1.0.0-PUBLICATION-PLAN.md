@@ -1,6 +1,13 @@
-# Data Hub 1.0.0 — Publication Plan (HELD)
+# Data Hub 1.0.0 — Publication Plan (PUBLISHED — EXECUTED)
 
-Status: **PUBLICATION HELD — DO NOT EXECUTE UNTIL THE RELEASE GATE IS SATISFIED.**
+Status: **PUBLISHED — EXECUTED under SM-DH-GA-01-FINAL. All four packages are live on public npm.**
+See **§8 Execution record** below for the as-run results.
+
+> **✅ This plan has been executed.** The release gate (§2) was satisfied, the owner merged PR #185
+> (merge commit `4f19b3b9`), and all four approved (non-rebuilt) archives were published in the
+> mandated order with registry integrity verified. The pre-publication plan body below is preserved
+> unchanged for the audit trail; §7 ("non-actions while HELD") no longer applies. Current
+> authoritative state: [`DATA-HUB-GA-RELEASE.md`](./DATA-HUB-GA-RELEASE.md) §R6.
 
 Directive: **SM-DH-GA-01-R3**, workstream **§9**; updated for **SM-DH-GA-01-R4**. This document
 records the *exact* ordered publication sequence and the tag / GitHub Release plan for the Data Hub
@@ -192,9 +199,12 @@ created now.)
 
 ---
 
-## 7. Explicit non-actions (while HELD)
+## 7. Explicit non-actions (while HELD) — NO LONGER APPLIES (plan executed; see §8)
 
-This document authorizes **nothing** yet. While HELD:
+> This section described the pre-publication constraints. It is preserved for history only; the
+> plan has since been executed.
+
+This document authorized **nothing** at HELD time. While HELD:
 
 - No `npm publish`, no `npm publish --dry-run` against a real registry token.
 - No `git tag`, no `git push --tags`, no `gh release create`.
@@ -202,3 +212,38 @@ This document authorizes **nothing** yet. While HELD:
 
 Publication becomes authorized only when §2 is fully satisfied and the Technical Lead gives the
 go-ahead.
+
+---
+
+## 8. Execution record (SM-DH-GA-01-FINAL) — EXECUTED
+
+The plan was executed after the release gate (§2) was satisfied. Authoritative detail lives in
+[`DATA-HUB-GA-RELEASE.md`](./DATA-HUB-GA-RELEASE.md) §R6.
+
+- **Merge:** owner merged PR #185 → merge commit `4f19b3b9d3c347ed1f3edee8857bcb090ffa41ef`
+  (`origin/main`), merged tree byte-identical to the accepted candidate `55e2de9`. Post-merge
+  **Data Hub** workflow **PASS** (run `48049385905`).
+- **Published (in order, from the approved non-rebuilt `FINAL/` archives), registry integrity
+  verified, `latest` set:**
+
+  | Step | Package | Version | SHA-256 | npm |
+  | --- | --- | ---: | --- | --- |
+  | 0 | `@smilodon/core` | 1.25.0 | `f564ff6a…daa9442` | https://www.npmjs.com/package/@smilodon/core/v/1.25.0 |
+  | 1 | `@smilodon/data-hub` | 1.0.0 | `0f310214…be66fc7` | https://www.npmjs.com/package/@smilodon/data-hub/v/1.0.0 |
+  | 2 | `@smilodon/data-hub-vanilla` | 1.0.0 | `7553f3a2…0bbff689` | https://www.npmjs.com/package/@smilodon/data-hub-vanilla/v/1.0.0 |
+  | 3 | `@smilodon/data-hub-react` | 1.0.0 | `d2157870…a383314` | https://www.npmjs.com/package/@smilodon/data-hub-react/v/1.0.0 |
+
+  > Note: the approved `@smilodon/data-hub@1.0.0` archive is `0f310214…` (packed at `e0ad9c7`), not
+  > the stale `c2bcb059…`/`de8e102e` recorded in the pre-execution plan text above; see
+  > `DATA-HUB-GA-RELEASE.md` §R6.6.
+- **Post-publish verification (§3.5):** grep-free isolated registry consumer — exact install,
+  standalone data-hub, ESM+CJS, `tsc` Bundler resolution, Chromium worker/gated/cursor-paging,
+  vanilla/react exports, sparse compat — **ALL PASS**.
+- **Tags:** annotated `v1.25.0` and `data-hub-v1.0.0`, both → `4f19b3b9`, pushed.
+- **GitHub Releases:** `v1.25.0` and `data-hub-v1.0.0` (Latest) —
+  https://github.com/navidrezadoost/Smilodon/releases/tag/v1.25.0 ·
+  https://github.com/navidrezadoost/Smilodon/releases/tag/data-hub-v1.0.0.
+- **No** packages beyond the approved four were (re)published; no version was unpublished; history
+  preserved.
+
+**Result: SM-DH-GA-01 — PRODUCTION ACCEPTED, INDEPENDENTLY PUBLISHED AND CLOSED.**

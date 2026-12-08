@@ -1,8 +1,16 @@
 # Data Hub 1.0.0 — GA Delivery Settlement Report
 
-**Status: SETTLEMENT CANDIDATE (SM-DH-GA-01-R4) — PUBLICATION HELD. NOT PUBLISHED.**
+**Status: PUBLISHED — SM-DH-GA-01 CLOSED. All four packages are live on public npm registry.**
 
-> **⚠️ R4 update (directive SM-DH-GA-01-R4) — read this first.** This section supersedes the
+> **✅ R6 update (final closure, SM-DH-GA-01-FINAL) — read this first.** This section supersedes
+> all prior status statements. The candidate was **accepted**, **merged by the owner** (PR #185,
+> merge commit `4f19b3b9`), and all four approved artifacts were **published from the approved
+> (non-rebuilt) archives** with registry integrity verified. The historical R3/R4 settlement
+> narrative below is preserved unchanged; where it says "PUBLICATION HELD / NOT PUBLISHED", it
+> records the pre-publication state and is superseded by **§R6 (PUBLISHED)** at the end of this
+> report and by this status line.
+
+> **⚠️ R4 update (directive SM-DH-GA-01-R4) — historical, superseded by §R6.** This section supersedes the
 > factual state recorded in the body of this report, which is preserved below as the historical
 > **SM-DH-GA-01-R3** settlement narrative. Where they disagree, **this R4 section is
 > authoritative**. See §R4 for the deltas (branch/commit, resolved NodeNext, the new FINAL
@@ -111,9 +119,12 @@ Recorded in `docs/releases/DATA-HUB-1.0.0-ARTIFACTS-R4/R4-SECTION-6-QUALIFICATIO
 The **H.2G.16 settlement is CLOSED** (1114/1114, digest `d5fe3ebd…`, runner PASS,
 `docs/architecture/h2g16/H2G16-R3-COMPARISON-RESULT.json`). R4 does not reopen it.
 
-### R4.7 Publication remains HELD
+### R4.7 Publication remained HELD at R4 time (SUPERSEDED by §R6 — now PUBLISHED)
 
-Nothing is published. The candidate is the `release/data-hub-ga-completion` head; publication
+> **Superseded.** As of R4 nothing was published. Publication has since been executed under
+> SM-DH-GA-01-FINAL — see §R6.
+
+Nothing was published at R4 time. The candidate is the `release/data-hub-ga-completion` head; publication
 requires TL acceptance and owner merge (§12), with the publication sequence now including
 `@smilodon/core@1.25.0` first (see `DATA-HUB-1.0.0-PUBLICATION-PLAN.md`).
 
@@ -432,7 +443,8 @@ waiver — and it remains a tracked item outside Data Hub's scope.
    blocker. Not claimed to be "always passing" — the claim is only that the failing set is
    non-deterministic and lies entirely outside Data Hub.
 4. **NodeNext `.d.ts` limitation** — documented; `Bundler`/`Node10` is the supported contract.
-5. **Publication remains HELD** — nothing is on npm; the publish procedure (§13) is not run.
+5. **Publication — PUBLISHED (was HELD at R3/R4 time)** — all four packages are on npm; see §R6.
+   The publish procedure (§13) was executed with the approved (non-rebuilt) archives.
 
 ---
 
@@ -495,4 +507,101 @@ all four, re-run the packed-consumer fixture against the **published** packages.
   `PUBLIC-REGISTRY-DRY-RUN.log`, 4 tarballs).
 - R4 qualification: `docs/releases/DATA-HUB-1.0.0-ARTIFACTS-R4/` (`R4-SECTION-6-QUALIFICATION.md`,
   `MATRIX-A.log`, `MATRIX-B.log`, `MATRIX-ARCHIVES.json`).
-- Publication plan (held): `docs/releases/DATA-HUB-1.0.0-PUBLICATION-PLAN.md`.
+- Publication plan: `docs/releases/DATA-HUB-1.0.0-PUBLICATION-PLAN.md` (status: **PUBLISHED**, see §R6).
+
+---
+
+## R6. PUBLICATION — SM-DH-GA-01 FINAL (authoritative; supersedes all "HELD" statements)
+
+This section is the **authoritative, current** state. Everything above that says "PUBLICATION HELD
+/ NOT PUBLISHED" is the historical R3/R4 narrative, preserved for the audit trail.
+
+### R6.1 Directive
+
+Directive **SM-DH-GA-01-FINAL** (merge GO / conditional publication GO) authorized: do **not**
+self-merge (owner merges); publish the four approved artifacts in order **Core → Data Hub →
+Vanilla → React**; verify the registry; create the tags `v1.25.0` and `data-hub-v1.0.0` and the
+two GitHub Releases; update this report HELD→PUBLISHED; preserve history; **do not rebuild, do not
+repack, do not republish** the existing Select packages.
+
+### R6.2 Merge
+
+- Accepted candidate commit `55e2de9`; base `d7f8a4f`; PR **#185**.
+- **Merged by the owner** at `2026-12-08T11:24:03Z`. Merge commit
+  **`4f19b3b9d3c347ed1f3edee8857bcb090ffa41ef`** (parents `d7f8a4f` + `55e2de9`);
+  `origin/main` = `4f19b3b9`.
+- The merged tree is **byte-identical to the candidate** (empty diff; all four archive blobs
+  identical) — i.e. what was qualified is exactly what was merged.
+- Post-merge **Data Hub** workflow: **PASS** (run `48049385905`), including
+  `[docs:verify-examples] PASS`.
+
+### R6.3 Published artifacts (registry-verified)
+
+All four were published from the approved **non-rebuilt** archives in
+`docs/releases/DATA-HUB-1.0.0-FINAL/`, in the mandated order. For each, the registry
+`dist.integrity` / integrity hash matches `FINAL-MANIFEST.json`, and `latest` resolves to the new
+version.
+
+| # | Package | Version | SHA-256 (archive) | `latest` | Integrity verified |
+|---|---------|---------|-------------------|----------|--------------------|
+| 1 | `@smilodon/core`          | 1.25.0 | `f564ff6a…daa9442` | ✅ | ✅ |
+| 2 | `@smilodon/data-hub`      | 1.0.0  | `0f310214…be66fc7` | ✅ | ✅ (deps `{}`, installs standalone) |
+| 3 | `@smilodon/data-hub-vanilla` | 1.0.0 | `7553f3a2…0bbff689` | ✅ | ✅ (peers: vanilla `^1.13`, data-hub `^1.0`) |
+| 4 | `@smilodon/data-hub-react` | 1.0.0 | `d2157870…a383314` | ✅ | ✅ (peers: react `>=16.8`, `@smilodon/react ^1.16`, data-hub `^1.0`) |
+
+- Preflight: npm identity `navid_rezadoost`, `@smilodon` scope read-write, all four versions
+  `E404` (available), `npm publish --dry-run` on the exact tarballs exited 0 with integrity
+  matching the manifest.
+
+### R6.4 Registry-consumer re-verification (post-publish)
+
+In an isolated consumer (`/tmp/dh-registry-consumer`), installing the **published** exact versions:
+
+- Exact-version install from registry of all four packages — **PASS**.
+- `@smilodon/data-hub` installs and imports **without** `@smilodon/core` (standalone) — **PASS**.
+- ESM + CJS imports — **PASS**.
+- `tsc` declaration resolution (Bundler) — **PASS**.
+- Real Chromium (Playwright): worker ping→pong and scan→`["a","c"]` — **PASS**.
+- Gated install + read (10 rows) + gate-deny (`RevokedError`) — **PASS**.
+- Cursor paging (250 rows / 3 pages via `afterKey`) — **PASS**.
+- Vanilla + React entry exports — **PASS**.
+- Sparse compatibility (`FixedHeightGeometry(40)`, `FenwickGeometry(40)`, `SparseNavigator`,
+  `@smilodon/core/sparse` resolves) — **PASS**.
+
+### R6.5 Canonical npm README
+
+The registry-served tarball README for `@smilodon/data-hub@1.0.0` equals the approved archive
+README (`ab165a1e…`, 1886 lines, 76 headers); npm metadata `readme` is populated; it contains the
+§10.2 Framework integration section. Note: the packaged README retains the pre-`b7e7cda` §11.7
+"Verification" prose (harness-internals wording only) — see R6.6.
+
+### R6.6 Provenance note (documented, accepted)
+
+`FINAL-MANIFEST.json`'s `gitSha` field (`638ef84`) points at a stale tarball (`de8e102e`); the
+**approved** tarball (`0f310214`) was packed at commit **`e0ad9c7`**. Between `e0ad9c7` and the
+accepted candidate `55e2de9` **no package source/code/dist/exports changed** — only docs, the
+README §11.7 "Verification" prose (commit `b7e7cda`), the qualification harness, and workflow
+files. All user-facing API / quick-start / §10.2 sections are identical. Per the no-rebuild
+directive, the approved archive was published as-is; this discrepancy is recorded here rather than
+re-packed.
+
+### R6.7 Tags & GitHub Releases
+
+- Annotated tags `v1.25.0` and `data-hub-v1.0.0`, both → `4f19b3b9`, pushed to `origin`.
+- GitHub Releases (non-draft):
+  - `v1.25.0` — https://github.com/navidrezadoost/Smilodon/releases/tag/v1.25.0
+  - `data-hub-v1.0.0` — https://github.com/navidrezadoost/Smilodon/releases/tag/data-hub-v1.0.0
+    (marked **Latest**)
+
+### R6.8 Remaining known limitations (carried forward, non-blocking)
+
+- WebKit **E5** keyboard-reopen scenario — documented limitation (environment/engine behavior).
+- Provisional APIs — see package README capability markers.
+- React **StrictMode** ownership — documented consumer guidance.
+- README §11.7 "Verification" prose in the packaged tarball predates `b7e7cda` (doc-only; see R6.6).
+
+### R6.9 Final state
+
+**SM-DH-GA-01 — PRODUCTION ACCEPTED, INDEPENDENTLY PUBLISHED AND CLOSED.** `origin/main` =
+`4f19b3b9`; all four packages live on public npm; tags and GitHub Releases created; history
+preserved; no packages beyond the approved four were (re)published.
