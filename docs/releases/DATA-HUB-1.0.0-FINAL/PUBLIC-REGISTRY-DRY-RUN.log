@@ -1,0 +1,430 @@
+# Public-registry dry-run — Data Hub 1.0.0 GA + Core 1.25.0 candidate
+# git=bd5f27c2c7398e6b9b8937f1c43feb883396bfe9  node=v24.13.1  npm=11.8.0  2026-12-08T04:13:14Z
+
+===== npm publish --workspace @smilodon/core --dry-run --access public =====
+
+> @smilodon/core@1.25.0 prepublishOnly
+> npm run build
+
+
+> @smilodon/core@1.25.0 build
+> rollup -c && tsc --project tsconfig.build.json --emitDeclarationOnly --outDir dist/types
+
+[36m
+[1msrc/index.ts[22m → [1mdist/index.js[22m...[39m
+[1m[33m(!) Use of eval is strongly discouraged[39m[22m
+[90mhttps://rollupjs.org/troubleshooting/#avoiding-eval[39m
+[1msrc/utils/security.ts[22m
+[90m134:     hasEval() {
+135:         try {
+136:             eval('true');
+                 ^
+137:             return true;
+138:         }[39m
+[32mcreated [1mdist/index.js[22m in [1m1.7s[22m[39m
+[36m
+[1msrc/index.ts[22m → [1mdist/index.min.js[22m...[39m
+[1m[33m(!) Use of eval is strongly discouraged[39m[22m
+[90mhttps://rollupjs.org/troubleshooting/#avoiding-eval[39m
+[1msrc/utils/security.ts[22m
+[90m134:     hasEval() {
+135:         try {
+136:             eval('true');
+                 ^
+137:             return true;
+138:         }[39m
+[32mcreated [1mdist/index.min.js[22m in [1m1.9s[22m[39m
+[36m
+[1msrc/index.ts[22m → [1mdist/index.umd.js[22m...[39m
+[1m[33m(!) Use of eval is strongly discouraged[39m[22m
+[90mhttps://rollupjs.org/troubleshooting/#avoiding-eval[39m
+[1msrc/utils/security.ts[22m
+[90m134:     hasEval() {
+135:         try {
+136:             eval('true');
+                 ^
+137:             return true;
+138:         }[39m
+[32mcreated [1mdist/index.umd.js[22m in [1m1.4s[22m[39m
+[36m
+[1msrc/index.ts[22m → [1mdist/index.umd.min.js[22m...[39m
+[1m[33m(!) Use of eval is strongly discouraged[39m[22m
+[90mhttps://rollupjs.org/troubleshooting/#avoiding-eval[39m
+[1msrc/utils/security.ts[22m
+[90m134:     hasEval() {
+135:         try {
+136:             eval('true');
+                 ^
+137:             return true;
+138:         }[39m
+[32mcreated [1mdist/index.umd.min.js[22m in [1m1.9s[22m[39m
+[36m
+[1msrc/index.ts[22m → [1mdist/index.cjs[22m...[39m
+[1m[33m(!) Use of eval is strongly discouraged[39m[22m
+[90mhttps://rollupjs.org/troubleshooting/#avoiding-eval[39m
+[1msrc/utils/security.ts[22m
+[90m134:     hasEval() {
+135:         try {
+136:             eval('true');
+                 ^
+137:             return true;
+138:         }[39m
+[32mcreated [1mdist/index.cjs[22m in [1m1.3s[22m[39m
+[36m
+[1msrc/sparse/index.ts[22m → [1mdist/sparse.js[22m...[39m
+[32mcreated [1mdist/sparse.js[22m in [1m1.2s[22m[39m
+[36m
+[1msrc/sparse/index.ts[22m → [1mdist/sparse.cjs[22m...[39m
+[32mcreated [1mdist/sparse.cjs[22m in [1m1.2s[22m[39m
+npm notice
+npm notice 📦  @smilodon/core@1.25.0
+npm notice Tarball Contents
+npm notice 70.3kB README.md
+npm notice 784.0kB dist/index.cjs
+npm notice 1.4MB dist/index.cjs.map
+npm notice 782.2kB dist/index.js
+npm notice 1.4MB dist/index.js.map
+npm notice 400.1kB dist/index.min.js
+npm notice 1.2MB dist/index.min.js.map
+npm notice 847.7kB dist/index.umd.js
+npm notice 1.4MB dist/index.umd.js.map
+npm notice 402.0kB dist/index.umd.min.js
+npm notice 1.2MB dist/index.umd.min.js.map
+npm notice 47.6kB dist/sparse.cjs
+npm notice 109.8kB dist/sparse.cjs.map
+npm notice 47.0kB dist/sparse.js
+npm notice 109.7kB dist/sparse.js.map
+npm notice 23.8kB dist/types/src/components/enhanced-select.d.ts
+npm notice 264.2kB dist/types/src/components/enhanced-select.js
+npm notice 14.5kB dist/types/src/components/enhanced/acknowledged-request-controller.d.ts
+npm notice 61.0kB dist/types/src/components/enhanced/acknowledged-request-controller.js
+npm notice 6.5kB dist/types/src/components/enhanced/acknowledged-snapshot-projector.d.ts
+npm notice 10.9kB dist/types/src/components/enhanced/acknowledged-snapshot-projector.js
+npm notice 3.3kB dist/types/src/components/enhanced/busy-presentation.d.ts
+npm notice 4.0kB dist/types/src/components/enhanced/busy-presentation.js
+npm notice 4.0kB dist/types/src/components/enhanced/component-structure.d.ts
+npm notice 11.9kB dist/types/src/components/enhanced/component-structure.js
+npm notice 2.8kB dist/types/src/components/enhanced/configuration-lifecycle.d.ts
+npm notice 2.7kB dist/types/src/components/enhanced/configuration-lifecycle.js
+npm notice 2.3kB dist/types/src/components/enhanced/connection-lifecycle.d.ts
+npm notice 3.0kB dist/types/src/components/enhanced/connection-lifecycle.js
+npm notice 3.2kB dist/types/src/components/enhanced/custom-option-realizer.d.ts
+npm notice 8.8kB dist/types/src/components/enhanced/custom-option-realizer.js
+npm notice 84.2kB dist/types/src/components/enhanced/default-styles.d.ts
+npm notice 76.7kB dist/types/src/components/enhanced/default-styles.js
+npm notice 2.7kB dist/types/src/components/enhanced/dom-realizer.d.ts
+npm notice 3.7kB dist/types/src/components/enhanced/dom-realizer.js
+npm notice 4.2kB dist/types/src/components/enhanced/global-style-mirroring.d.ts
+npm notice 14.5kB dist/types/src/components/enhanced/global-style-mirroring.js
+npm notice 5.8kB dist/types/src/components/enhanced/guarded-virtualization.d.ts
+npm notice 17.8kB dist/types/src/components/enhanced/guarded-virtualization.js
+npm notice 2.1kB dist/types/src/components/enhanced/interactive-event-binding.d.ts
+npm notice 2.5kB dist/types/src/components/enhanced/interactive-event-binding.js
+npm notice 3.6kB dist/types/src/components/enhanced/keyboard-intents.d.ts
+npm notice 4.4kB dist/types/src/components/enhanced/keyboard-intents.js
+npm notice 3.2kB dist/types/src/components/enhanced/navigation-executor.d.ts
+npm notice 2.8kB dist/types/src/components/enhanced/navigation-executor.js
+npm notice 4.1kB dist/types/src/components/enhanced/open-selected-scroll.d.ts
+npm notice 8.3kB dist/types/src/components/enhanced/open-selected-scroll.js
+npm notice 3.2kB dist/types/src/components/enhanced/option-realizer.d.ts
+npm notice 3.4kB dist/types/src/components/enhanced/option-realizer.js
+npm notice 4.3kB dist/types/src/components/enhanced/popup-geometry.d.ts
+npm notice 6.9kB dist/types/src/components/enhanced/popup-geometry.js
+npm notice 4.5kB dist/types/src/components/enhanced/render-planning.d.ts
+npm notice 4.1kB dist/types/src/components/enhanced/render-planning.js
+npm notice 3.8kB dist/types/src/components/enhanced/render-scheduler.d.ts
+npm notice 5.7kB dist/types/src/components/enhanced/render-scheduler.js
+npm notice 15.9kB dist/types/src/components/enhanced/selected-presentation.d.ts
+npm notice 43.2kB dist/types/src/components/enhanced/selected-presentation.js
+npm notice 4.4kB dist/types/src/components/enhanced/selected-value-resolver.d.ts
+npm notice 3.4kB dist/types/src/components/enhanced/selected-value-resolver.js
+npm notice 7.1kB dist/types/src/components/enhanced/selection-compatibility.d.ts
+npm notice 7.7kB dist/types/src/components/enhanced/selection-compatibility.js
+npm notice 2.2kB dist/types/src/components/native-select.d.ts
+npm notice 17.9kB dist/types/src/components/native-select.js
+npm notice 2.9kB dist/types/src/components/select-option.d.ts
+npm notice 22.3kB dist/types/src/components/select-option.js
+npm notice 14.4kB dist/types/src/config/global-config.d.ts
+npm notice 5.1kB dist/types/src/config/global-config.js
+npm notice 1.0kB dist/types/src/config/public-config.d.ts
+npm notice 4.7kB dist/types/src/config/public-config.js
+npm notice 4.7kB dist/types/src/data-loading/presentation-refresh.d.ts
+npm notice 11B dist/types/src/data-loading/presentation-refresh.js
+npm notice 260B dist/types/src/data-loading/public-config.d.ts
+npm notice 4.8kB dist/types/src/data-loading/public-config.js
+npm notice 8.0kB dist/types/src/data-loading/public-types.d.ts
+npm notice 11B dist/types/src/data-loading/public-types.js
+npm notice 13.5kB dist/types/src/data-loading/request-coordinator.d.ts
+npm notice 54.5kB dist/types/src/data-loading/request-coordinator.js
+npm notice 3.3kB dist/types/src/data-provider.d.ts
+npm notice 4.5kB dist/types/src/engine/accessibility.d.ts
+npm notice 3.7kB dist/types/src/engine/accessibility.js
+npm notice 293B dist/types/src/engine/contracts.d.ts
+npm notice 11B dist/types/src/engine/contracts.js
+npm notice 319B dist/types/src/engine/index.d.ts
+npm notice 319B dist/types/src/engine/index.js
+npm notice 1.3kB dist/types/src/engine/item-adapter.d.ts
+npm notice 4.0kB dist/types/src/engine/item-adapter.js
+npm notice 1.6kB dist/types/src/engine/item-registry.d.ts
+npm notice 2.3kB dist/types/src/engine/item-registry.js
+npm notice 535B dist/types/src/engine/select-effects.d.ts
+npm notice 11B dist/types/src/engine/select-effects.js
+npm notice 1.3kB dist/types/src/engine/select-events.d.ts
+npm notice 11B dist/types/src/engine/select-events.js
+npm notice 469B dist/types/src/engine/select-machine.d.ts
+npm notice 8.1kB dist/types/src/engine/select-machine.js
+npm notice 754B dist/types/src/engine/select-state.d.ts
+npm notice 507B dist/types/src/engine/select-state.js
+npm notice 1.2kB dist/types/src/engine/selection-policy.d.ts
+npm notice 2.8kB dist/types/src/engine/selection-policy.js
+npm notice 837B dist/types/src/engine/selectors.d.ts
+npm notice 604B dist/types/src/engine/selectors.js
+npm notice 3.0kB dist/types/src/engine/virtualization.d.ts
+npm notice 3.0kB dist/types/src/engine/virtualization.js
+npm notice 2.7kB dist/types/src/index.d.ts
+npm notice 1.6kB dist/types/src/index.js
+npm notice 350B dist/types/src/native-types.d.ts
+npm notice 11B dist/types/src/native-types.js
+npm notice 985B dist/types/src/platform/web/accessibility-effects.d.ts
+npm notice 3.9kB dist/types/src/platform/web/accessibility-effects.js
+npm notice 86B dist/types/src/platform/web/index.d.ts
+npm notice 86B dist/types/src/platform/web/index.js
+npm notice 3.3kB dist/types/src/platform/web/popup-presentation.d.ts
+npm notice 7.1kB dist/types/src/platform/web/popup-presentation.js
+npm notice 579B dist/types/src/platform/web/select-effect-runner.d.ts
+npm notice 737B dist/types/src/platform/web/select-effect-runner.js
+npm notice 493B dist/types/src/platform/web/select-engine-bridge.d.ts
+npm notice 475B dist/types/src/platform/web/select-engine-bridge.js
+npm notice 460B dist/types/src/renderers/contracts.d.ts
+npm notice 1.6kB dist/types/src/renderers/contracts.js
+npm notice 2.0kB dist/types/src/sparse/geometry.d.ts
+npm notice 2.1kB dist/types/src/sparse/index.d.ts
+npm notice 2.9kB dist/types/src/sparse/measured-geometry.d.ts
+npm notice 7.0kB dist/types/src/sparse/measurement.d.ts
+npm notice 5.5kB dist/types/src/sparse/resize-observer-adapter.d.ts
+npm notice 5.6kB dist/types/src/sparse/scroll-anchor.d.ts
+npm notice 1.8kB dist/types/src/sparse/sparse-navigation.d.ts
+npm notice 6.6kB dist/types/src/sparse/sparse-viewport-controller.d.ts
+npm notice 10.3kB dist/types/src/sparse/viewport-data-source.d.ts
+npm notice 3.1kB dist/types/src/themes/importer.d.ts
+npm notice 4.9kB dist/types/src/types.d.ts
+npm notice 216B dist/types/src/types.js
+npm notice 4.6kB dist/types/src/types/custom-option.d.ts
+npm notice 236B dist/types/src/types/custom-option.js
+npm notice 352B dist/types/src/types/limitation.d.ts
+npm notice 11B dist/types/src/types/limitation.js
+npm notice 4.9kB dist/types/src/utils/csp-styles.d.ts
+npm notice 6.3kB dist/types/src/utils/csp-styles.js
+npm notice 2.4kB dist/types/src/utils/custom-option-pool.d.ts
+npm notice 6.0kB dist/types/src/utils/custom-option-pool.js
+npm notice 1.4kB dist/types/src/utils/data-source.d.ts
+npm notice 4.0kB dist/types/src/utils/data-source.js
+npm notice 2.0kB dist/types/src/utils/dom-pool.d.ts
+npm notice 5.4kB dist/types/src/utils/dom-pool.js
+npm notice 2.0kB dist/types/src/utils/fenwick-tree.d.ts
+npm notice 3.8kB dist/types/src/utils/fenwick-tree.js
+npm notice 2.3kB dist/types/src/utils/option-renderer.d.ts
+npm notice 7.9kB dist/types/src/utils/option-renderer.js
+npm notice 4.0kB dist/types/src/utils/security.d.ts
+npm notice 6.9kB dist/types/src/utils/security.js
+npm notice 976B dist/types/src/utils/selected-options-projection.d.ts
+npm notice 1.2kB dist/types/src/utils/selected-options-projection.js
+npm notice 225B dist/types/src/utils/selected-target-resolver.d.ts
+npm notice 527B dist/types/src/utils/selected-target-resolver.js
+npm notice 2.2kB dist/types/src/utils/telemetry.d.ts
+npm notice 7.4kB dist/types/src/utils/telemetry.js
+npm notice 547B dist/types/src/utils/value-equality.d.ts
+npm notice 1.1kB dist/types/src/utils/value-equality.js
+npm notice 3.8kB dist/types/src/utils/virtualizer.d.ts
+npm notice 12.3kB dist/types/src/utils/virtualizer.js
+npm notice 1.1kB dist/types/src/utils/visual-navigation.d.ts
+npm notice 2.0kB dist/types/src/utils/visual-navigation.js
+npm notice 2.8kB dist/types/src/utils/worker-manager.d.ts
+npm notice 10.7kB dist/types/src/utils/worker-manager.js
+npm notice 11B dist/types/tests/accessibility-contract.spec.d.ts
+npm notice 11B dist/types/tests/capabilities-tracking.spec.d.ts
+npm notice 137B dist/types/tests/csp.spec.d.ts
+npm notice 11B dist/types/tests/data-loading/public-config.spec.d.ts
+npm notice 11B dist/types/tests/data-loading/public-facade.spec.d.ts
+npm notice 11B dist/types/tests/data-loading/request-coordinator.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-option-renderer.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-accessibility-integration.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-active-authority.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-active-parity.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-authority.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-compatibility-projection.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-selection-parity.spec.d.ts
+npm notice 11B dist/types/tests/enhanced-select-virtualization-integration.spec.d.ts
+npm notice 11B dist/types/tests/interaction.spec.d.ts
+npm notice 11B dist/types/tests/item-adapter.spec.d.ts
+npm notice 11B dist/types/tests/item-registry.spec.d.ts
+npm notice 11B dist/types/tests/lifecycle.spec.d.ts
+npm notice 11B dist/types/tests/memory-lifecycle.spec.d.ts
+npm notice 11B dist/types/tests/phase-1-environment-risk-characterization.spec.d.ts
+npm notice 11B dist/types/tests/phase-1-search-pagination-characterization.spec.d.ts
+npm notice 11B dist/types/tests/phase-2e-acknowledged-data-loading.spec.d.ts
+npm notice 11B dist/types/tests/phase-2f-external-presentation-busy.spec.d.ts
+npm notice 11B dist/types/tests/phase-2f-public-facade.spec.d.ts
+npm notice 11B dist/types/tests/public-config-integration.spec.d.ts
+npm notice 11B dist/types/tests/select-accessibility.spec.d.ts
+npm notice 11B dist/types/tests/select-selection.spec.d.ts
+npm notice 11B dist/types/tests/selection-contract-characterization.spec.d.ts
+npm notice 11B dist/types/tests/selection-identity-safety.spec.d.ts
+npm notice 11B dist/types/tests/selection-key-api.spec.d.ts
+npm notice 174B dist/types/tests/setup.d.ts
+npm notice 138B dist/types/tests/shadow-dom.spec.d.ts
+npm notice 11B dist/types/tests/smoke.spec.d.ts
+npm notice 134B dist/types/tests/stress.spec.d.ts
+npm notice 11B dist/types/tests/styling-contract.spec.d.ts
+npm notice 11B dist/types/tests/virtualization-contract.spec.d.ts
+npm notice 11B dist/types/tests/virtualizer.spec.d.ts
+npm notice 11B dist/types/tests/web-accessibility-effects.spec.d.ts
+npm notice 2.4kB package.json
+npm notice Tarball Details
+npm notice name: @smilodon/core
+npm notice version: 1.25.0
+npm notice filename: smilodon-core-1.25.0.tgz
+npm notice package size: 2.5 MB
+npm notice unpacked size: 11.3 MB
+npm notice shasum: 16f24390789b7a308ed05edf59d58460a98575f9
+npm notice integrity: sha512-6tEuqt7sPt2iT[...]cHLmZfmH/XF1Q==
+npm notice total files: 201
+npm notice
+npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access (dry-run)
++ @smilodon/core@1.25.0
+== exit: 0 ==
+
+===== npm publish --workspace @smilodon/data-hub --dry-run --access public =====
+npm notice
+npm notice 📦  @smilodon/data-hub@1.0.0
+npm notice Tarball Contents
+npm notice 32.4kB README.md
+npm notice 9.2kB SUPPORT.md
+npm notice 263.0kB dist/index.cjs
+npm notice 707.0kB dist/index.cjs.map
+npm notice 257.8kB dist/index.mjs
+npm notice 699.0kB dist/index.mjs.map
+npm notice 2.8kB dist/types/access/access-gate.d.ts
+npm notice 4.3kB dist/types/access/operation-authorization.d.ts
+npm notice 6.3kB dist/types/access/scoped-hub.d.ts
+npm notice 7.2kB dist/types/bootstrap.d.ts
+npm notice 1.7kB dist/types/config.d.ts
+npm notice 903B dist/types/environment.d.ts
+npm notice 7.1kB dist/types/errors.d.ts
+npm notice 3.1kB dist/types/index.d.ts
+npm notice 2.4kB dist/types/normalize.d.ts
+npm notice 1.2kB dist/types/search/index.d.ts
+npm notice 1.3kB dist/types/search/indexeddb-range.d.ts
+npm notice 4.7kB dist/types/search/registry.d.ts
+npm notice 1.7kB dist/types/search/runtime.d.ts
+npm notice 6.4kB dist/types/search/spi.d.ts
+npm notice 4.0kB dist/types/search/worker-scan.d.ts
+npm notice 3.2kB dist/types/sparse/data-hub-navigation-index.d.ts
+npm notice 5.8kB dist/types/sparse/data-hub-sparse-provider.d.ts
+npm notice 2.5kB dist/types/sparse/index.d.ts
+npm notice 4.7kB dist/types/sparse/nav-build.d.ts
+npm notice 5.2kB dist/types/sparse/nav-projection.d.ts
+npm notice 5.1kB dist/types/sparse/nav-store.d.ts
+npm notice 6.6kB dist/types/sparse/offthread-build.d.ts
+npm notice 4.1kB dist/types/sparse/spi.d.ts
+npm notice 19.5kB dist/types/storage/idb-store.d.ts
+npm notice 24.7kB dist/types/storage/installer.d.ts
+npm notice 2.2kB dist/types/storage/integrity.d.ts
+npm notice 6.7kB dist/types/storage/schema.d.ts
+npm notice 8.7kB dist/types/sync/backend.d.ts
+npm notice 9.9kB dist/types/sync/coordinator.d.ts
+npm notice 15.7kB dist/types/sync/cross-tab.d.ts
+npm notice 5.6kB dist/types/sync/freshness.d.ts
+npm notice 2.8kB dist/types/sync/host-transport-backend.d.ts
+npm notice 9.2kB dist/types/sync/idle-gc.d.ts
+npm notice 3.7kB dist/types/sync/index.d.ts
+npm notice 28.3kB dist/types/sync/leader.d.ts
+npm notice 4.9kB dist/types/sync/mock-backend.d.ts
+npm notice 7.2kB dist/types/sync/policies/index.d.ts
+npm notice 6.1kB dist/types/sync/protocol.d.ts
+npm notice 5.6kB dist/types/sync/revision-consistency.d.ts
+npm notice 4.8kB dist/types/sync/sse-notifications.d.ts
+npm notice 2.9kB dist/types/sync/state-machine.d.ts
+npm notice 616B dist/types/sync/testing.d.ts
+npm notice 7.4kB dist/types/sync/triggers.d.ts
+npm notice 5.3kB dist/types/sync/types.d.ts
+npm notice 1.2kB dist/types/transport/bounded-queue.d.ts
+npm notice 1.1kB dist/types/transport/protocol.d.ts
+npm notice 2.0kB dist/types/transport/stream-downloader.d.ts
+npm notice 2.2kB dist/types/transport/transport.d.ts
+npm notice 2.1kB dist/types/transport/worker-bridge.d.ts
+npm notice 5.0kB dist/types/types.d.ts
+npm notice 783B dist/types/worker/worker-entry.d.ts
+npm notice 1.1kB dist/types/worker/worker-url.d.ts
+npm notice 94.3kB dist/worker.mjs
+npm notice 258.3kB dist/worker.mjs.map
+npm notice 1.9kB package.json
+npm notice Tarball Details
+npm notice name: @smilodon/data-hub
+npm notice version: 1.0.0
+npm notice filename: smilodon-data-hub-1.0.0.tgz
+npm notice package size: 665.9 kB
+npm notice unpacked size: 2.6 MB
+npm notice shasum: 98a442c064dfc6f8122344ea680c04c1293aada4
+npm notice integrity: sha512-JYnCt48FJD9zQ[...]qWTvKgucrupZg==
+npm notice total files: 61
+npm notice
+npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access (dry-run)
++ @smilodon/data-hub@1.0.0
+== exit: 0 ==
+
+===== npm publish --workspace @smilodon/data-hub-vanilla --dry-run --access public =====
+npm notice
+npm notice 📦  @smilodon/data-hub-vanilla@1.0.0
+npm notice Tarball Contents
+npm notice 1.1kB LICENSE
+npm notice 5.1kB README.md
+npm notice 5.6kB dist/index.cjs
+npm notice 18.8kB dist/index.cjs.map
+npm notice 4.9kB dist/index.mjs
+npm notice 18.0kB dist/index.mjs.map
+npm notice 3.4kB dist/types/attach.d.ts
+npm notice 643B dist/types/index.d.ts
+npm notice 3.5kB dist/types/item-source.d.ts
+npm notice 1.8kB package.json
+npm notice Tarball Details
+npm notice name: @smilodon/data-hub-vanilla
+npm notice version: 1.0.0
+npm notice filename: smilodon-data-hub-vanilla-1.0.0.tgz
+npm notice package size: 13.6 kB
+npm notice unpacked size: 62.9 kB
+npm notice shasum: 46981992b94237505d18a889dcbb40474b0e96e0
+npm notice integrity: sha512-7nn2taKh5IGq8[...]2HpR/KgsJ8tdA==
+npm notice total files: 10
+npm notice
+npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access (dry-run)
++ @smilodon/data-hub-vanilla@1.0.0
+== exit: 0 ==
+
+===== npm publish --workspace @smilodon/data-hub-react --dry-run --access public =====
+npm notice
+npm notice 📦  @smilodon/data-hub-react@1.0.0
+npm notice Tarball Contents
+npm notice 1.1kB LICENSE
+npm notice 3.1kB README.md
+npm notice 8.2kB dist/index.cjs
+npm notice 24.3kB dist/index.cjs.map
+npm notice 6.9kB dist/index.mjs
+npm notice 23.0kB dist/index.mjs.map
+npm notice 741B dist/types/index.d.ts
+npm notice 3.8kB dist/types/select-context.d.ts
+npm notice 4.5kB dist/types/use-data-hub-select.d.ts
+npm notice 2.0kB package.json
+npm notice Tarball Details
+npm notice name: @smilodon/data-hub-react
+npm notice version: 1.0.0
+npm notice filename: smilodon-data-hub-react-1.0.0.tgz
+npm notice package size: 15.5 kB
+npm notice unpacked size: 77.6 kB
+npm notice shasum: b4d1ee0bdf5266f0269f18d7e7604ad765985006
+npm notice integrity: sha512-1FZSQcsGN9ZZz[...]EXOksIlrXW+8A==
+npm notice total files: 10
+npm notice
+npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access (dry-run)
++ @smilodon/data-hub-react@1.0.0
+== exit: 0 ==

@@ -90,10 +90,12 @@ npm install @smilodon/data-hub-vanilla   # framework-free item source + attachDa
 | **Sparse viewport** (windowed virtualization) | the above **plus** `@smilodon/core` with the additive **`./sparse`** subpath — see §11 |
 
 > **Core `./sparse` caveat.** The `@smilodon/core/sparse` (and types-only `@smilodon/core/data-provider`)
-> subpaths exist in the repository source and ship in a Core build that includes P04-S1. No published
-> `@smilodon/core` release on npm (through `1.24.1`) exports `./sparse` yet. Consumers using a
-> monorepo build or a future Core release can use the sparse viewport; a published-app consumer on
-> Core `1.24.1` uses Modes A/B (paged) only.
+> subpaths are **additive** to Core: the root `.` export is byte-for-byte unchanged, so upgrading is a
+> safe SemVer-minor bump. The **`@smilodon/core@1.25.0`** release candidate ships them, and
+> **`@smilodon/core@1.24.1`** (the latest published release) does **not**. Consumers on a published
+> `1.24.1` use Modes A/B (paged) only; consumers on `1.25.0+` (or a monorepo build) can also use the
+> sparse viewport (Mode C). See §11 and the Core `1.25.0` candidate record under
+> [`docs/releases/DATA-HUB-1.0.0-CANDIDATES/`](https://github.com/navidrezadoost/smilodon/tree/main/docs/releases/DATA-HUB-1.0.0-CANDIDATES).
 
 ## 4. The three integration modes
 
@@ -107,6 +109,25 @@ Full detail, lifecycle guarantees and framework matrix: [`docs/architecture/DATA
 
 The sparse provider is **never** touched by the paged path; the paged adapters do not use the sparse
 provider. Pick the one that matches how your Select obtains data.
+
+### Choosing a mode
+
+- **Stay on everything published today (Core `1.24.1`)?** Use **Mode A** (any framework) or **Mode B**
+  (React / Vanilla adapters). These need only `@smilodon/data-hub` (+ an adapter) and work with the
+  published `@smilodon/core@1.24.1`. They page through the gated hub and hand Select a full,
+  replacement-ready array — correct for datasets up to the tens of thousands of rows.
+- **Have Core with `./sparse` (`1.25.0`+ / monorepo)?** Add **Mode C** for true windowed
+  virtualization of very large datasets (hundreds of thousands+ rows). Mode C replaces paging with
+  windowed reads answered from a nav projection; it is the only mode that renders a deep, unknown
+  row count without paging through preceding rows.
+- **Need Select to own the search/scroll protocol (`onSearch`/`onLoadMore`)?** Use **Mode B** (React
+  or Vanilla adapter). Mode A instead calls `hub.readPage` yourself and passes `items`/`setItems`.
+
+| You have… | Mode A | Mode B | Mode C |
+| --- | --- | --- | --- |
+| published `@smilodon/core@1.24.1` | ✓ | ✓ (React/Vanilla) | ✗ (no `./sparse`) |
+| `@smilodon/core@1.25.0`+ / monorepo | ✓ | ✓ | ✓ |
+| dataset of 10k–100k+ rows, needs deep scroll | — | — | ✓ |
 
 ## 5. Architecture at a glance
 
@@ -358,6 +379,52 @@ const sync = new SyncCoordinator({
 - **Host responsibilities:** HTTP transport, credentials, network retry, and the authorization
   decision behind `gate.unlock`. See [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/packages/data-hub/SUPPORT.md) §5.
 
+### The five sync policies
+
+A policy is a `SyncStrategy` the coordinator drives. All five persist through the **same** atomic
+`SnapshotInstaller.install` / `applyDelta` path and re-check authorization inside the publish
+transaction (SEC-01), so the invariants hold uniformly. They differ **only** in how they obtain a
+new revision:
+
+| `SyncPolicyKind` | Policy class | First run (no local data) | Subsequent runs |
+| --- | --- | --- | --- |
+| `snapshot-once` | `SnapshotOncePolicy` | Full snapshot | **No-op** (no revalidation) |
+| `snapshot-ttl` | `SnapshotTtlPolicy` | Full snapshot | Re-download a full snapshot once committed data is older than `ttlMs` |
+| `conditional-snapshot` | `ConditionalSnapshotPolicy` | Full snapshot | `If-None-Match` conditional request (`304` = no change) |
+| `incremental-since` | `IncrementalSincePolicy` | Full snapshot | Fetch changes since the stored checkpoint |
+| `versioned-delta` | `VersionedDeltaPolicy` | Full snapshot | Apply a versioned delta from the server |
+
+Wire a policy per identity with `makeStrategyResolver` (the W02 seam):
+
+```ts
+import {
+  SyncCoordinator, HostTransportBackend, makeStrategyResolver,
+} from '@smilodon/data-hub';
+
+const backend = new HostTransportBackend({
+  transport, definitionVersion: 'v3', baseUrl: 'https://api.example.com',
+});
+
+// deps shared by every policy instance
+const deps = { installer, backend };
+const resolveStrategy = makeStrategyResolver(deps, (identity) => {
+  // identity: { scopeIdentity, datasetKey, definitionVersion }
+  // example: re-download each dataset from a full snapshot at most every 5 minutes
+  return { kind: 'snapshot-ttl', ttlMs: 5 * 60_000 };
+});
+
+const coordinator = new SyncCoordinator({ gate, resolveStrategy });
+```
+
+`makePolicy({ kind, ttlMs? }, deps)` returns a single `SyncStrategy` directly. The same policy
+classes and config types are re-exported from the package root (`SnapshotOncePolicy`,
+`SnapshotTtlPolicy`, `ConditionalSnapshotPolicy`, `IncrementalSincePolicy`, `VersionedDeltaPolicy`,
+`makePolicy`, `makeStrategyResolver`, plus `PolicyConfig` / `PolicyResolver` / `PolicyDeps`).
+
+> **Host implements `SyncBackend`.** The policies call a `SyncBackend` for `fetchSnapshot`,
+> `fetchConditional`, `fetchIncremental`, and `fetchVersionedDelta`. `HostTransportBackend` adapts a
+> `HostTransport` (your HTTP + auth) to that interface; supply it to every policy via `PolicyDeps.backend`.
+
 ## 15. Security & authorization fencing
 
 - **Capture-at-start, re-check-at-commit (SEC-01).** Long-running publish/destructive operations
@@ -414,6 +481,59 @@ Only React and Vanilla have first-class adapter packages; the hub and sparse pro
 framework-agnostic, so other frameworks use Modes A/C directly. React Native is **out of scope** for
 the 1.0.0 GA (IndexedDB-backed; no RN-qualified storage backend). See
 [`DATA-HUB-CONSUMER-MODES.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/docs/architecture/DATA-HUB-CONSUMER-MODES.md).
+
+### Mode A per framework
+
+Mode A is "read a page from the gated hub yourself, then hand Select a full, replacement-ready
+array". It needs **no** data-hub adapter. `@smilodon/angular` is a **published** package
+(`1.13.0`); Vue/Svelte/Solid use their published Select components.
+
+```ts
+// Shape a page of records into Select items (any framework).
+async function readItems(hub: ScopedHub, ref: DatasetRef, revision: DatasetRevision) {
+  const page = await hub.readPage(ref, revision, { limit: 50 });
+  return page.records.map((r) => ({ value: r.optionKey, label: r.optionKey }));
+}
+```
+
+```ts
+// Vanilla
+import { createSelect } from '@smilodon/vanilla';
+const el = createSelect({ items: [] });
+// element.setItems(await readItems(hub, ref, revision)); — pass ALL items (replacement model)
+```
+
+```tsx
+// React (standalone — no adapter) or React (Mode B, see §16)
+import { Select } from '@smilodon/react';
+return <Select items={items} searchable />;
+```
+
+```vue
+<!-- Vue 3 -->
+<Select :items="items" searchable v-model="sel" />
+```
+
+```svelte
+<!-- Svelte 5 -->
+<Select items={items} />
+<!-- let items = $state(await readItems(hub, ref, revision)); -->
+```
+
+```tsx
+// Solid
+<Select items={items()} />
+// const [items, setItems] = createSignal(await readItems(hub, ref, revision));
+```
+
+```html
+<!-- Angular (@smilodon/angular) — Mode A -->
+<smilodon-angular-select [items]="items" searchable></smilodon-angular-select>
+```
+
+All the snippets above are mirrored as typechecked code in
+[`examples/readme-examples.ts`](https://github.com/navidrezadoost/smilodon/blob/main/examples/readme-examples.ts)
+(see §22).
 
 ## 18. Lifecycle: logout, scope switch, StrictMode
 
@@ -486,11 +606,11 @@ npm run build
 npm run verify:packed   # uses qualification/packed-consumer.mjs; writes docs/releases/DATA-HUB-1.0.0-ARTIFACTS/
 ```
 
-The code samples in this README are kept honest by two typechecked copies of the same snippets:
-`examples/readme-examples.ts` (checked against the workspace source by the root `tsc --noEmit`) and a
-non-sparse subset compiled into the packed-consumer fixture (checked against the packed `.d.ts` under
-both `moduleResolution: Bundler` and `NodeNext`). If an example drifts from the API, one of those
-checks fails.
+The code samples in this README are kept honest by a typechecked copy of the same snippets,
+[`examples/readme-examples.ts`](https://github.com/navidrezadoost/smilodon/blob/main/examples/readme-examples.ts),
+compiled by the root `tsc --noEmit` against the workspace source. If an example drifts from the API,
+that check fails. The packed-consumer fixture additionally typechecks its bundler/runtime smoke
+against the packed `.d.ts` under both `moduleResolution: Bundler` and `NodeNext`.
 
 Native 100k browser qualification (Chromium/Firefox/WebKit):
 
@@ -507,8 +627,8 @@ worker bridge and worker protocol wire shapes are `@provisional` but stable. The
 
 ## 24. Known limitations
 
-- **Core `./sparse`:** shipped only in the source/future Core build — Mode C is unavailable to apps on
-  published Core `1.24.1` (§3).
+- **Core `./sparse`:** shipped in the additive `@smilodon/core@1.25.0` release candidate, **not** in
+  published `@smilodon/core@1.24.1` — Mode C is unavailable to apps on published `1.24.1` (§3).
 - **Webpack 5:** warns on direct `import.meta` access while still bundling the worker (§12).
 - **Acknowledged protocol:** not implemented by data-hub adapters (legacy only, §16).
 - **React Native:** out of scope for 1.0.0 (§17).

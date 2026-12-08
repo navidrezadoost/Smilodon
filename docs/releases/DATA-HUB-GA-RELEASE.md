@@ -1,6 +1,13 @@
 # Data Hub 1.0.0 — GA Delivery Settlement Report
 
-**Status: SETTLEMENT CANDIDATE (SM-DH-GA-01-R3) — PUBLICATION HELD. NOT PUBLISHED.**
+**Status: SETTLEMENT CANDIDATE (SM-DH-GA-01-R4) — PUBLICATION HELD. NOT PUBLISHED.**
+
+> **⚠️ R4 update (directive SM-DH-GA-01-R4) — read this first.** This section supersedes the
+> factual state recorded in the body of this report, which is preserved below as the historical
+> **SM-DH-GA-01-R3** settlement narrative. Where they disagree, **this R4 section is
+> authoritative**. See §R4 for the deltas (branch/commit, resolved NodeNext, the new FINAL
+> artifacts + hashes, the added Core 1.25.0 candidate, the consolidated README examples, and the
+> R4 qualification results).
 
 This is the settlement report for the Data Hub 1.0.0 GA. It records the completed finalization
 work (workstreams D1, C1, E1, E2, F, G1, G2), the post-merge settlement work under directive
@@ -22,6 +29,93 @@ procedure that remains **blocked** until the Technical Lead accepts the consolid
 > **Do not self-merge the settlement PR. Do not publish any package until the Technical Lead
 > accepts the consolidated final candidate.** No package in this family is on npm yet
 > (`@smilodon/data-hub@1.0.0` → 404 confirmed).
+
+---
+
+## R4. SM-DH-GA-01-R4 — completion deltas (authoritative over §1–§14)
+
+This section records the SM-DH-GA-01-R4 workstream (§2–§7). It is the current, authoritative
+state; the numbered sections below remain as the R3 historical record.
+
+### R4.1 Branch and commit
+
+- **Settlement branch:** `release/data-hub-ga-completion`, branched from `origin/main` =
+  `f94f115`. R4 work is carried as a series of commits on this branch and is **not** self-merged
+  (see §12).
+- The R3 body's references to the merged PR **#182** / `main = 5e61e3f` and the older settlement
+  branch `release/data-hub-1.0.0-settlement` describe the **R3** state. They are kept as history;
+  the R4 candidate is the `release/data-hub-ga-completion` branch head.
+- **`@smilodon/core`:** `1.25.0` is a **candidate** (additive `./sparse` subpath; root `.` export
+  byte-identical to `1.24.1`) and is required by the sparse projection path. It is **not
+  published**.
+
+### R4.2 NodeNext — RESOLVED
+
+The R3 §7 "Known limitation" that `moduleResolution: NodeNext` could not see extensionless
+sub-exports is **resolved** in R4. The packed-consumer qualification now typechecks the packed
+`.d.ts` under **NodeNext** and passes for all sub-exports (`search`, `sync`, `sparse`). The
+supported contract is now **Bundler / NodeNext**; the R3 note below is superseded.
+
+### R4.3 FINAL artifacts (authoritative hashes)
+
+R4 packs the final artifacts with `final-pack.mjs` into
+`docs/releases/DATA-HUB-1.0.0-FINAL/` and records them in **`FINAL-MANIFEST.json`** (the single
+authoritative manifest). These hashes **supersede** the R3 `DATA-HUB-1.0.0-ARTIFACTS/` values in
+§7 and §13:
+
+| Package | Version | File | Bytes | SHA-256 |
+| --- | ---: | --- | ---: | --- |
+| `@smilodon/core` | `1.25.0` | `smilodon-core-1.25.0.tgz` | 2,504,703 | `f564ff6a4e0992575e3277569e4395393dcf0c5e5b3d517f77786fda3daa9442` |
+| `@smilodon/data-hub` | `1.0.0` | `smilodon-data-hub-1.0.0.tgz` | 665,912 | `c2bcb0594098f193e9cad3ce96bdf30058b51d96ad1768cc83cdd86361f70a22` |
+| `@smilodon/data-hub-vanilla` | `1.0.0` | `smilodon-data-hub-vanilla-1.0.0.tgz` | 13,642 | `7553f3a2a843bd8dca59f232c06ad0fb2e2d63d00a2bbf40775b808a0bbff689` |
+| `@smilodon/data-hub-react` | `1.0.0` | `smilodon-data-hub-react-1.0.0.tgz` | 15,502 | `d21578703991a3496d7610a09915e758a985331cacd2a46912ea0ced5a383314` |
+
+All four tarballs run `npm publish --dry-run --access public` cleanly
+(`DATA-HUB-1.0.0-FINAL/PUBLIC-REGISTRY-DRY-RUN.log`). The full per-package inventory, SHA-512, and
+`integrity` strings are in `FINAL-MANIFEST.json`. **Publish order** (R4.7 / `FINAL-MANIFEST.json`): `@smilodon/core@1.25.0` → `@smilodon/data-hub@1.0.0` → `-vanilla` →
+`-react`.
+
+### R4.4 Consolidated README examples
+
+The README code samples are now typed **once**, in the canonical, root-level
+**`examples/readme-examples.ts`**, and compiled by the root `tsc --noEmit` (which is clean, exit 0).
+This reproduces every snippet including §8 (installing a snapshot), §14 (the five sync policies),
+and §17 (Mode A per framework: Vanilla / React / Vue / Svelte / Solid / Angular). The R3-era
+`packages/data-hub/examples/readme-examples.ts` was removed to avoid two drifting mirrors. The
+README itself is `packages/data-hub/README.md` (rewritten in R4 §4 — §3 caveat, §4 choosing-a-mode
++ matrix, §14 five-policy table, §17 per-framework Mode A, §22/§24 fixes).
+
+### R4.5 R4 qualification results
+
+Recorded in `docs/releases/DATA-HUB-1.0.0-ARTIFACTS-R4/R4-SECTION-6-QUALIFICATION.md`:
+
+- **Packed-consumer (two matrices):** Matrix **A** = registry peers (`@smilodon/core@1.24.1`,
+  `@smilodon/react@1.16.0`, `@smilodon/vanilla@1.13.0`) + data-hub candidates, standalone +
+  legacy-paged, `sparse:false`; Matrix **B** = `@smilodon/core@1.25.0` candidate + data-hub
+  candidates, with `./sparse`. Both matrices **PASS** across bundler strategies, all 7 stages, and
+  **NodeNext**. Evidence: `MATRIX-A.log`, `MATRIX-B.log`, `MATRIX-ARCHIVES.json`.
+- **Unit:** data-hub 608 passed / 14 skipped; react 22; vanilla 28; 5-framework 7.
+- **Typecheck:** root `tsc --noEmit` clean.
+- **Browser smoke:** Chromium + Firefox **PASS**; WebKit **environment-blocked** (missing host
+  `libicu74` / `libxml2` / `libflite1`, no sudo — same `DE-10` host constraint noted in §8.1; the
+  version-matched container used for §3 was not available for this run).
+- **Legacy E2E:** the `CI` Playwright E2E flakes remain **pre-existing and outside Data Hub scope**
+  (6 distinct Legacy failures seen across three CI runs — union of 47507437127 / 47512018147 /
+  47549425006). R4 reproduces **78/78 PASS** locally on Firefox **and** Chromium (including
+  `react-adapter:837`); the branch touches **zero** E2E specs and **zero** select source (the core
+  diff is the version string only). This confirms the R3 §9 classification: non-deterministic,
+  outside Data Hub.
+
+### R4.6 Governance unchanged
+
+The **H.2G.16 settlement is CLOSED** (1114/1114, digest `d5fe3ebd…`, runner PASS,
+`docs/architecture/h2g16/H2G16-R3-COMPARISON-RESULT.json`). R4 does not reopen it.
+
+### R4.7 Publication remains HELD
+
+Nothing is published. The candidate is the `release/data-hub-ga-completion` head; publication
+requires TL acceptance and owner merge (§12), with the publication sequence now including
+`@smilodon/core@1.25.0` first (see `DATA-HUB-1.0.0-PUBLICATION-PLAN.md`).
 
 ---
 
@@ -177,6 +271,8 @@ sources visible) and checked:
 (`search`, `sync`, `sparse`) are not visible (e.g. `SyncCoordinator`,
 `createModuleScanWorkerFactory`, `DataHubSparseProvider`). The supported contract is
 `Bundler` / `Node10`; NodeNext is documented but not guaranteed.
+> **R4: resolved** — see §R4.2. NodeNext now passes for all sub-exports; supported contract is
+> Bundler / NodeNext. This R3 note is retained for history only.
 
 **Packed artifacts** (`docs/releases/DATA-HUB-1.0.0-ARTIFACTS/`, integrity verified against
 `ARTIFACTS.json`):
@@ -193,9 +289,9 @@ sources visible) and checked:
 **F — README.** The single authoritative `packages/data-hub/README.md` is a 27-section document
 with a linked TOC. Every example was re-verified against source; one real error was corrected
 (vanilla `createDataHubItemSource` takes **no** `revision` option — it pages at revision 0 until
-`source.refresh(revision)`). All snippets are encoded as typed functions in
-`packages/data-hub/examples/readme-examples.ts`, typechecked against the workspace source by
-root `tsc`.
+`source.refresh(revision)`). All snippets are encoded as typed functions in the root-level
+`examples/readme-examples.ts` (the R3 `packages/data-hub/examples/readme-examples.ts` was
+consolidated into it in R4 — see §R4.4), typechecked against the workspace source by root `tsc`.
 
 ---
 
@@ -362,15 +458,16 @@ The candidate is **not** accepted and **not** published. Publication may proceed
 > The summary below is the short form.
 
 Publish in this order, from the owner-merged **settlement** commit (after §12 is satisfied),
-verifying each tarball against §7:
+verifying each tarball against the R4 FINAL manifest (§R4.3 / `DATA-HUB-1.0.0-FINAL/FINAL-MANIFEST.json`):
 
-1. `npm publish` `@smilodon/data-hub@1.0.0` (from `smilodon-data-hub-1.0.0.tgz`,
-   SHA-256 `e5cb99cc…`).
-2. `npm publish` `@smilodon/data-hub-vanilla@1.0.0` (`1f733a47…`).
-3. `npm publish` `@smilodon/data-hub-react@1.0.0` (`2b3c298d…`).
+1. `npm publish` `@smilodon/core@1.25.0` (from `smilodon-core-1.25.0.tgz`,
+   SHA-256 `f564ff6a…`) — **first**, because the Data Hub sparse path requires it.
+2. `npm publish` `@smilodon/data-hub@1.0.0` (`c2bcb059…`).
+3. `npm publish` `@smilodon/data-hub-vanilla@1.0.0` (`7553f3a2…`).
+4. `npm publish` `@smilodon/data-hub-react@1.0.0` (`d2157870…`).
 
-After each publish: confirm the registry `dist.integrity` matches §7, and, after all three,
-re-run the packed-consumer fixture against the **published** packages.
+After each publish: confirm the registry `dist.integrity` matches `FINAL-MANIFEST.json`, and, after
+all four, re-run the packed-consumer fixture against the **published** packages.
 
 ---
 
@@ -392,5 +489,10 @@ re-run the packed-consumer fixture against the **published** packages.
 - Packaging evidence: `docs/releases/DATA-HUB-1.0.0-ARTIFACTS/` (`ARTIFACTS.json`,
   `SHA256SUMS.txt`, `CONSUMER-FIXTURE.md`, `REGISTRY-DRY-RUN.log`, `TYPECHECK-NODENEXT.log`,
   tarballs).
-- README + examples: `packages/data-hub/README.md`, `packages/data-hub/examples/readme-examples.ts`.
+- README + examples: `packages/data-hub/README.md`, `examples/readme-examples.ts` (R4; consolidated
+  from the R3 `packages/data-hub/examples/readme-examples.ts`).
+- Final R4 artifacts (authoritative): `docs/releases/DATA-HUB-1.0.0-FINAL/` (`FINAL-MANIFEST.json`,
+  `PUBLIC-REGISTRY-DRY-RUN.log`, 4 tarballs).
+- R4 qualification: `docs/releases/DATA-HUB-1.0.0-ARTIFACTS-R4/` (`R4-SECTION-6-QUALIFICATION.md`,
+  `MATRIX-A.log`, `MATRIX-B.log`, `MATRIX-ARCHIVES.json`).
 - Publication plan (held): `docs/releases/DATA-HUB-1.0.0-PUBLICATION-PLAN.md`.

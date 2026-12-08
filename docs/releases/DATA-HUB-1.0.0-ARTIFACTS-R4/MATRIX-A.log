@@ -1,0 +1,11 @@
+# Matrix A — registry peers (core 1.24.1 / react 1.16.0 / vanilla 1.13.0) + data-hub candidates
+# modes exercised: standalone, legacy-paged
+
+installed @smilodon/core@1.24.1 (registry)
+installed @smilodon/react@1.16.0 (registry)
+installed @smilodon/vanilla@1.13.0 (registry)
+typecheck Bundler: PASS
+typecheck NodeNext: PASS
+Node ESM + CJS smokes: PASS
+Vite browser smoke: stages=init->install->gated-read->worker-start->worker-search->worker-terminate->disposal scanKeys=["a","c"]
+Webpack browser smoke: stages=init->install->gated-read->worker-start->worker-search->worker-terminate->disposal scanKeys=["a","c"]
