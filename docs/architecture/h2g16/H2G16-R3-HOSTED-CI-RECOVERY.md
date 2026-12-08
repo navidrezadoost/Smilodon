@@ -67,15 +67,52 @@ suites pass locally (9 + 14 + 11). The other four H.2G.16 jobs (security audit, 
 build/type/unit/contracts, Core Node18 consumer, packed Svelte consumer) were already
 success in run 47871987460.
 
-## C. Disposition for the settlement branch (final candidate)
+## C. Actual completed results for the settlement branch (final candidate)
 
-- The settlement branch (`release/data-hub-1.0.0-settlement`) is the **first** ref to carry
-  both the NodeNext `.d.ts` fix (§5) and the accepted H.2G.16 identities (§2). Its CI runs are
-  the authoritative completed results for the final candidate; they are captured in the
-  settlement PR once pushed.
-- **Expected:** Data Hub ✅ (NodeNext gate now green, §5); H.2G.16 ✅ (diff 0, §2); Tests/
-  Phase 4 ✅; CI may still show the inherited web-component E2E flake (same 5, 0 data-hub
-  refs) — classified above, **not a Data Hub blocker**.
-- No blanket waiver: the H.2G.16 failure is *fixed* (not waived); the CI E2E flake is
-  *classified with evidence* as pre-existing and out-of-scope, tracked separately.
-- Publication remains **held**; the settlement PR is **not self-merged**.
+Settlement branch `release/data-hub-1.0.0-settlement` @ `370028b` (draft PR #183). The branch
+was pushed and a draft PR opened, which triggered **real** `push` + `pull_request` runs that
+this time executed (unlike post-#182):
+
+| Workflow | Event | Result |
+| --- | --- | --- |
+| Data Hub | push | ✅ success |
+| Data Hub | pull_request | ✅ success |
+| **H.2G.16 Qualification Readiness** | pull_request | ✅ **success** (was ❌ on `main`) |
+| Phase 4 Certification | pull_request | ✅ success |
+| Phase 4 Performance Baseline | pull_request | ✅ success |
+| Phase 4 End-key Controlled Replication | pull_request | ✅ success |
+| Tests | pull_request | ✅ success |
+| **CI** | pull_request | ❌ failure (run 47978064037) |
+
+- **H.2G.16 now PASSES** on the settlement branch — confirming §2 fixes the 96-diff. All five
+  H.2G.16 jobs (incl. the baseline comparison step 7 that previously failed) are green.
+- **Data Hub now PASSES** with the NodeNext gate active — confirming §5.
+
+### CI → `build-and-test` → E2E (run 47978064037)
+
+`1059 passed, 6 failed` (14.3m); every non-E2E step passed. The 6 failures:
+
+| Browser | Spec : line | Data-hub refs in spec |
+| --- | --- | --- |
+| firefox | `group-loading-style-customization.spec.ts:123:3` | 0 |
+| firefox | `group-loading-style-customization.spec.ts:159:3` | 0 |
+| firefox | `react-adapter.spec.ts:837:1` | 0 |
+| webkit | `chip-enter-exit-animation.spec.ts:389:3` (ANIM-03) | 0 |
+| webkit | `react-adapter.spec.ts:560:3` | 0 |
+| webkit | `selected-label-tooltip.spec.ts:253:3` | 0 |
+
+This is the **same inherited web-component E2E flake**: the failing set again differs from the
+prior run (5→6; different members), confirming non-determinism. Sealed:
+`git diff origin/main..HEAD -- tests/e2e/` is **empty** (the branch touches no E2E spec) and
+`grep -c data-hub` in each of the 4 failed spec files → **0** each. **Not a Data Hub regression;
+out of Data Hub scope; tracked with the pre-existing web-component E2E work.**
+
+## D. Disposition
+
+- Both hosted failures observed on `main` (PR #181 merge) are now addressed for the final
+  candidate: **H.2G.16 = fixed (§2, now ✅ hosted)**; **CI E2E = classified as pre-existing
+  flake with per-run evidence** (not waived — the *Data Hub* workflows it comprises all pass).
+- No blanket waiver: every non-CI-E2E workflow is green on the settlement branch; the sole red
+  check is the inherited Select E2E flake with 0 data-hub references and no data-hub spec
+  changes.
+- Publication remains **held**; draft PR #183 is **not self-merged** (owner decision).
