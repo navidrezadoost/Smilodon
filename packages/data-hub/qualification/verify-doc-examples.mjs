@@ -24,8 +24,8 @@
  * (or: npm run docs:verify-examples -w @smilodon/data-hub)
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -212,15 +212,21 @@ for (const [name, body] of written) writeFileSync(join(outDir, name), body + '\n
 const rootTsconfig = JSON.parse(readFileSync(join(repoRoot, 'tsconfig.json'), 'utf8'));
 const rootPaths = rootTsconfig.compilerOptions?.paths ?? {};
 
-// Resolve `@smilodon/*` to each package's BUILT type declarations (`dist/types`), i.e. exactly the
-// surface a consumer imports from npm — not the internal source. This (a) checks the documented
-// examples against the real published API shape, and (b) pulls each framework's own bundled JSX
-// augmentations (e.g. Solid's `enhanced-select` intrinsic) that only ship in its emitted `.d.ts`.
+// Resolve `@smilodon/*` to each package's BUILT type declarations (`dist/types`) when they exist —
+// exactly the surface a consumer imports from npm — and fall back to the workspace SOURCE path (from
+// the root tsconfig `paths`) when a package has not been built. The fallback is essential so the
+// check runs in a clean checkout where only @smilodon/data-hub has been built (the Data Hub CI job
+// does not build react/solid/vue/svelte). Both mappings describe the same public API; the built
+// `.d.ts` is preferred because it also carries each framework's bundled JSX augmentations (e.g.
+// Solid's `enhanced-select` intrinsic) that only ship in the emitted declarations.
 function builtTypesEntry(pkgRel) {
   try {
     const pj = JSON.parse(readFileSync(join(repoRoot, 'packages', pkgRel, 'package.json'), 'utf8'));
     const t = (pj.exports && pj.exports['.'] && pj.exports['.'].types) || pj.types || pj.typings;
-    return t ? join('packages', pkgRel, t.replace(/^\.\//, '')) : null;
+    if (!t) return null;
+    const rel = join('packages', pkgRel, t.replace(/^\.\//, ''));
+    // Only use the built entry if the declaration file is actually present on disk.
+    return existsSync(join(repoRoot, rel)) ? rel : null;
   } catch { return null; }
 }
 const PACKAGES = {
@@ -235,11 +241,44 @@ const PACKAGES = {
   '@smilodon/data-hub-vanilla': 'data-hub-vanilla',
 };
 const distPaths = {};
+const resolvedFrom = {};
 for (const [spec, rel] of Object.entries(PACKAGES)) {
   const entry = builtTypesEntry(rel);
-  if (entry) distPaths[spec] = [entry];
+  if (entry) { distPaths[spec] = [entry]; resolvedFrom[spec] = 'dist/types'; }
+  else if (rootPaths[spec]) { resolvedFrom[spec] = 'source'; }
 }
-// Data Hub subpaths still map through source (they are additive and present only in source builds).
+
+// Ambient module augmentations (e.g. Solid's `custom-elements.d.ts` declaring the `enhanced-select`
+// JSX intrinsic) live in `src/**/*.d.ts` but are not imported by `src/index.tsx`, so resolving a
+// package from SOURCE does not load them automatically (the built `.d.ts` bundle does). Collect
+// these so a source-resolved package behaves like its built declarations.
+// Returned paths are RELATIVE to `outDir` (the fixture directory), so the generated tsconfigs are
+// portable — they contain no machine-specific absolute paths and compile identically in CI.
+function ambientDts(pkgRel) {
+  const srcDir = join(repoRoot, 'packages', pkgRel, 'src');
+  const found = [];
+  const walk = (dir) => {
+    let ents;
+    try { ents = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.name.endsWith('.d.ts')) found.push(full);
+    }
+  };
+  walk(srcDir);
+  return found.map((full) => relative(outDir, full));
+}
+const sourceAmbient = {};
+for (const [spec, rel] of Object.entries(PACKAGES)) {
+  if (resolvedFrom[spec] === 'source') {
+    const files = ambientDts(rel);
+    if (files.length) sourceAmbient[spec] = files;
+  }
+}
+// Overlay built dist/types where available; everything else keeps the root SOURCE paths, so a
+// spec that was not built does not silently lose its mapping (which surfaced in CI as
+// "Cannot find module '@smilodon/react'").
 const paths = { ...rootPaths, ...distPaths };
 const tsconfig = {
   compilerOptions: {
@@ -256,7 +295,9 @@ const tsconfig = {
     allowJs: false,
     lib: ['ES2020', 'DOM', 'DOM.Iterable'],
     types: [],
-    baseUrl: repoRoot,
+    // Relative to `outDir` (this tsconfig's directory) so the generated configs are portable and
+    // contain no machine-specific absolute paths. `paths` entries are resolved against `baseUrl`.
+    baseUrl: relative(outDir, repoRoot),
     paths,
   },
   include: [],
@@ -265,9 +306,19 @@ writeFileSync(join(outDir, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2) +
 
 // Per-fixture tsconfigs so each example compiles in isolation with the correct jsxImportSource
 // (Solid fixtures need solid-js; React fixtures need react). We detect the framework by imports.
+// Any source-resolved `@smilodon/*` spec used by the fixture contributes its ambient `.d.ts`
+// augmentations to `include` (so it behaves like the built declarations).
+function ambientForBody(body) {
+  const files = [];
+  for (const [spec, dts] of Object.entries(sourceAmbient)) {
+    const re = new RegExp(`from\\s+['"]${spec.replace(/[/]/g, '\\/')}(['"/])`);
+    if (re.test(body)) files.push(...dts);
+  }
+  return files;
+}
 function tsconfigFor(name, body) {
   const base = JSON.parse(JSON.stringify(tsconfig));
-  base.include = [name];
+  base.include = [name, ...ambientForBody(body)];
   if (/from\s+['"]@smilodon\/solid['"]|from\s+['"]solid-js['"]/.test(body)) {
     base.compilerOptions.jsxImportSource = 'solid-js';
   } else if (/\.tsx$/.test(name)) {
@@ -314,7 +365,7 @@ for (const [name, body] of written) {
         const scriptSrc = scriptContent.replace(/from\s+['"]\.\/shared-init['"]/g, `from './${sharedInitFile?.replace(/\.ts$/, '') ?? 'shared-init'}'`);
         writeFileSync(join(outDir, tsName), shim + '\n' + scriptSrc + '\n');
         const cfg = tsconfigFor(tsName, scriptSrc);
-        cfg.include = [tsName];
+        cfg.include = [tsName, ...ambientForBody(scriptSrc)];
         writeFileSync(join(outDir, `tsconfig.__sfc_${name.replace(/\.vue$/, '')}.json`), JSON.stringify(cfg, null, 2) + '\n');
         try {
           execFileSync(process.execPath, [tscBin, '-p', join(outDir, `tsconfig.__sfc_${name.replace(/\.vue$/, '')}.json`)], { cwd: outDir, stdio: 'pipe', encoding: 'utf8' });
@@ -349,6 +400,10 @@ const svelteCount = written.filter(([n]) => n.endsWith('.svelte')).length;
 console.log('[docs:verify-examples] compiled:');
 console.log(`  ts: ${tsCount}  tsx: ${tsxCount}  vue(SFC): ${vueCount}  svelte: ${svelteCount}`);
 console.log(`  skipped as non-self-contained excerpts (ambient context from surrounding prose): ${excerpts.length}`);
+const fromDist = Object.keys(resolvedFrom).filter((s) => resolvedFrom[s] === 'dist/types');
+const fromSrc = Object.keys(resolvedFrom).filter((s) => resolvedFrom[s] === 'source');
+console.log(`  @smilodon/* resolved from dist/types: ${fromDist.length ? fromDist.join(', ') : '(none)'}`);
+console.log(`  @smilodon/* resolved from source:     ${fromSrc.length ? fromSrc.join(', ') : '(none)'}`);
 for (const b of excerpts) {
   const first = b.body.find((l) => l.trim())?.slice(0, 60) ?? '';
   console.log(`    - README line ${b.start} (${b.lang}): refs undeclared \`${b.missing}\` — ${first}`);

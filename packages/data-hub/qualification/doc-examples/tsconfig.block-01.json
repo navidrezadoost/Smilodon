@@ -17,7 +17,7 @@
       "DOM.Iterable"
     ],
     "types": [],
-    "baseUrl": "/home/navidrezadoost/Documents/Github/Smilodon",
+    "baseUrl": "../../../..",
     "paths": {
       "@smilodon/core": [
         "packages/core/dist/types/src/index.d.ts"

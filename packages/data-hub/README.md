@@ -1861,8 +1861,8 @@ non-executable reference material and are excluded from compilation.
   1. extracts every fenced `ts`/`tsx`/`vue`/`svelte` block from this README into
      `packages/data-hub/qualification/doc-examples/` (excluding the signature-illustration blocks that
      are explicitly marked non-executable),
-  2. typechecks the TypeScript/TSX fixtures with `tsc -p` against the workspace source (`paths`
-     mapping), and
+  2. typechecks the TypeScript/TSX fixtures with `tsc -p` against the public API (`paths` mapping
+     to each package's built `dist/types` where present, falling back to workspace source otherwise), and
   3. compiles the Vue SFC and Svelte component with their real compilers (`@vue/compiler-sfc`,
      `svelte/compiler`) to confirm they parse and their `<script>` blocks typecheck.
 
@@ -1877,8 +1877,10 @@ non-executable reference material and are excluded from compilation.
   `tsconfig.json`, and a per-fixture `tsconfig.<block>.json` derived from it (so each example compiles
   in isolation at the correct `jsxImportSource`); the Solid JSX fixture is compiled under
   `jsxImportSource: solid-js` so its compilation is a real framework check rather than a suppressed
-  error. The `paths` in the generated tsconfigs resolve `@smilodon/*` to each package's built
-  `dist/types`, so examples are checked against the real published type surface.
+  error. `@smilodon/*` resolves to each package's built `dist/types` when it exists (the real published
+  type surface); for packages not built in the current checkout it falls back to the workspace source
+  path — so the check runs both in a full local build and in the Data Hub CI job (which builds only
+  `@smilodon/data-hub`).
 
 ---
 
