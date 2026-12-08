@@ -3,15 +3,15 @@
   "id": "@smilodon/data-hub@1.0.0",
   "name": "@smilodon/data-hub",
   "version": "1.0.0",
-  "size": 664110,
-  "unpackedSize": 2606191,
-  "shasum": "03914b1ad6834c1bf7edfef315599ccb549ff442",
-  "integrity": "sha512-2cw9L+fB4XeVbw6eBEy9d37QbvQY2WfgVteHe6SxS2bN0/k2BtICGpEFsZklY7aB17eVT+1YghV5GRqo4tZWJg==",
+  "size": 664168,
+  "unpackedSize": 2606788,
+  "shasum": "14a3a9cc7fa7e7a8204f7049b5606ed8ae7d64e8",
+  "integrity": "sha512-Mo3XZtxluysE3/gaJ37K1D+mZLcL9UV5xUcF5gThrcHzafTlyGp3WfRcvR+dQG6S5dz3LWagWN2IgtHub6t5jQ==",
   "filename": "smilodon-data-hub-1.0.0.tgz",
   "files": [
     {
       "path": "README.md",
-      "size": 26842,
+      "size": 26773,
       "mode": 420
     },
     {
@@ -21,12 +21,12 @@
     },
     {
       "path": "dist/index.cjs",
-      "size": 263070,
+      "size": 263049,
       "mode": 420
     },
     {
       "path": "dist/index.cjs.map",
-      "size": 706980,
+      "size": 706970,
       "mode": 420
     },
     {
@@ -46,17 +46,17 @@
     },
     {
       "path": "dist/types/access/operation-authorization.d.ts",
-      "size": 4257,
+      "size": 4260,
       "mode": 420
     },
     {
       "path": "dist/types/access/scoped-hub.d.ts",
-      "size": 6316,
+      "size": 6337,
       "mode": 420
     },
     {
       "path": "dist/types/bootstrap.d.ts",
-      "size": 7179,
+      "size": 7203,
       "mode": 420
     },
     {
@@ -76,7 +76,7 @@
     },
     {
       "path": "dist/types/index.d.ts",
-      "size": 3003,
+      "size": 3114,
       "mode": 420
     },
     {
@@ -86,52 +86,52 @@
     },
     {
       "path": "dist/types/search/index.d.ts",
-      "size": 1166,
+      "size": 1193,
       "mode": 420
     },
     {
       "path": "dist/types/search/indexeddb-range.d.ts",
-      "size": 1307,
+      "size": 1310,
       "mode": 420
     },
     {
       "path": "dist/types/search/registry.d.ts",
-      "size": 4697,
+      "size": 4706,
       "mode": 420
     },
     {
       "path": "dist/types/search/runtime.d.ts",
-      "size": 1672,
+      "size": 1687,
       "mode": 420
     },
     {
       "path": "dist/types/search/spi.d.ts",
-      "size": 6409,
+      "size": 6415,
       "mode": 420
     },
     {
       "path": "dist/types/search/worker-scan.d.ts",
-      "size": 4017,
+      "size": 4020,
       "mode": 420
     },
     {
       "path": "dist/types/sparse/data-hub-navigation-index.d.ts",
-      "size": 3217,
+      "size": 3223,
       "mode": 420
     },
     {
       "path": "dist/types/sparse/data-hub-sparse-provider.d.ts",
-      "size": 5808,
+      "size": 5826,
       "mode": 420
     },
     {
       "path": "dist/types/sparse/index.d.ts",
-      "size": 2433,
+      "size": 2475,
       "mode": 420
     },
     {
       "path": "dist/types/sparse/nav-build.d.ts",
-      "size": 4692,
+      "size": 4695,
       "mode": 420
     },
     {
@@ -141,12 +141,12 @@
     },
     {
       "path": "dist/types/sparse/nav-store.d.ts",
-      "size": 5048,
+      "size": 5060,
       "mode": 420
     },
     {
       "path": "dist/types/sparse/offthread-build.d.ts",
-      "size": 6639,
+      "size": 6645,
       "mode": 420
     },
     {
@@ -156,12 +156,12 @@
     },
     {
       "path": "dist/types/storage/idb-store.d.ts",
-      "size": 19521,
+      "size": 19533,
       "mode": 420
     },
     {
       "path": "dist/types/storage/installer.d.ts",
-      "size": 24667,
+      "size": 24676,
       "mode": 420
     },
     {
@@ -171,72 +171,72 @@
     },
     {
       "path": "dist/types/storage/schema.d.ts",
-      "size": 6657,
+      "size": 6660,
       "mode": 420
     },
     {
       "path": "dist/types/sync/backend.d.ts",
-      "size": 8695,
+      "size": 8698,
       "mode": 420
     },
     {
       "path": "dist/types/sync/coordinator.d.ts",
-      "size": 9852,
+      "size": 9870,
       "mode": 420
     },
     {
       "path": "dist/types/sync/cross-tab.d.ts",
-      "size": 15669,
+      "size": 15672,
       "mode": 420
     },
     {
       "path": "dist/types/sync/freshness.d.ts",
-      "size": 5612,
+      "size": 5624,
       "mode": 420
     },
     {
       "path": "dist/types/sync/host-transport-backend.d.ts",
-      "size": 2818,
+      "size": 2830,
       "mode": 420
     },
     {
       "path": "dist/types/sync/idle-gc.d.ts",
-      "size": 9152,
+      "size": 9167,
       "mode": 420
     },
     {
       "path": "dist/types/sync/index.d.ts",
-      "size": 3586,
+      "size": 3679,
       "mode": 420
     },
     {
       "path": "dist/types/sync/leader.d.ts",
-      "size": 28280,
+      "size": 28292,
       "mode": 420
     },
     {
       "path": "dist/types/sync/mock-backend.d.ts",
-      "size": 4906,
+      "size": 4912,
       "mode": 420
     },
     {
       "path": "dist/types/sync/policies/index.d.ts",
-      "size": 7138,
+      "size": 7150,
       "mode": 420
     },
     {
       "path": "dist/types/sync/protocol.d.ts",
-      "size": 6115,
+      "size": 6118,
       "mode": 420
     },
     {
       "path": "dist/types/sync/revision-consistency.d.ts",
-      "size": 5569,
+      "size": 5572,
       "mode": 420
     },
     {
       "path": "dist/types/sync/sse-notifications.d.ts",
-      "size": 4752,
+      "size": 4758,
       "mode": 420
     },
     {
@@ -246,17 +246,17 @@
     },
     {
       "path": "dist/types/sync/testing.d.ts",
-      "size": 607,
+      "size": 616,
       "mode": 420
     },
     {
       "path": "dist/types/sync/triggers.d.ts",
-      "size": 7407,
+      "size": 7425,
       "mode": 420
     },
     {
       "path": "dist/types/sync/types.d.ts",
-      "size": 5270,
+      "size": 5276,
       "mode": 420
     },
     {
@@ -271,17 +271,17 @@
     },
     {
       "path": "dist/types/transport/stream-downloader.d.ts",
-      "size": 2001,
+      "size": 2013,
       "mode": 420
     },
     {
       "path": "dist/types/transport/transport.d.ts",
-      "size": 2150,
+      "size": 2153,
       "mode": 420
     },
     {
       "path": "dist/types/transport/worker-bridge.d.ts",
-      "size": 2117,
+      "size": 2120,
       "mode": 420
     },
     {
@@ -311,7 +311,7 @@
     },
     {
       "path": "package.json",
-      "size": 1771,
+      "size": 1886,
       "mode": 420
     }
   ],
@@ -324,10 +324,10 @@
   "id": "@smilodon/data-hub-vanilla@1.0.0",
   "name": "@smilodon/data-hub-vanilla",
   "version": "1.0.0",
-  "size": 13595,
-  "unpackedSize": 62838,
-  "shasum": "b6ee29bd8e1c37d800c3852735f019869685d2b7",
-  "integrity": "sha512-UdHQuom2tPY3rjADa7an0AINsg1hql8B6MPY/T3BkByd/GE2J2uiN85mX0unTwJB32XWH2stsMyVeRn5gZhjuA==",
+  "size": 13642,
+  "unpackedSize": 62927,
+  "shasum": "46981992b94237505d18a889dcbb40474b0e96e0",
+  "integrity": "sha512-7nn2taKh5IGq8if5W0mohsnvNFavuqwEXUdrTrdurmKxUPZexXz5GIhmhCmKWxV+9nucS5wIO2HpR/KgsJ8tdA==",
   "filename": "smilodon-data-hub-vanilla-1.0.0.tgz",
   "files": [
     {
@@ -342,7 +342,7 @@
     },
     {
       "path": "dist/index.cjs",
-      "size": 5599,
+      "size": 5593,
       "mode": 420
     },
     {
@@ -362,12 +362,12 @@
     },
     {
       "path": "dist/types/attach.d.ts",
-      "size": 3389,
+      "size": 3392,
       "mode": 420
     },
     {
       "path": "dist/types/index.d.ts",
-      "size": 631,
+      "size": 643,
       "mode": 420
     },
     {
@@ -377,7 +377,7 @@
     },
     {
       "path": "package.json",
-      "size": 1762,
+      "size": 1842,
       "mode": 420
     }
   ],
@@ -390,10 +390,10 @@
   "id": "@smilodon/data-hub-react@1.0.0",
   "name": "@smilodon/data-hub-react",
   "version": "1.0.0",
-  "size": 15452,
-  "unpackedSize": 77508,
-  "shasum": "fca1336d04cb8033a8cf7914104bb5fbe65e539d",
-  "integrity": "sha512-P4zXdkJw4IOlO5rBXe9fDb4pU34YJVTjA5dpEa1BaG2n8Es7iSbdO/mggVpF3tayySJcYD57z3uZpiyXnj5LDQ==",
+  "size": 15502,
+  "unpackedSize": 77597,
+  "shasum": "b4d1ee0bdf5266f0269f18d7e7604ad765985006",
+  "integrity": "sha512-1FZSQcsGN9ZZzj5/mgBZlmtu65m1UeRFxOD2OQ3Y0MruMW6UJXZFBjnE9Rp32sVdudo0kEoKKEXOksIlrXW+8A==",
   "filename": "smilodon-data-hub-react-1.0.0.tgz",
   "files": [
     {
@@ -408,7 +408,7 @@
     },
     {
       "path": "dist/index.cjs",
-      "size": 8165,
+      "size": 8159,
       "mode": 420
     },
     {
@@ -428,7 +428,7 @@
     },
     {
       "path": "dist/types/index.d.ts",
-      "size": 729,
+      "size": 741,
       "mode": 420
     },
     {
@@ -438,12 +438,12 @@
     },
     {
       "path": "dist/types/use-data-hub-select.d.ts",
-      "size": 4477,
+      "size": 4480,
       "mode": 420
     },
     {
       "path": "package.json",
-      "size": 1893,
+      "size": 1973,
       "mode": 420
     }
   ],

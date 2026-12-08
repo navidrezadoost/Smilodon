@@ -1,14 +1,25 @@
 # Data Hub 1.0.0 — GA Delivery Settlement Report
 
-**Status: FINALIZATION CANDIDATE — PUBLICATION HELD. NOT MERGED. NOT PUBLISHED.**
+**Status: SETTLEMENT CANDIDATE (SM-DH-GA-01-R3) — PUBLICATION HELD. NOT PUBLISHED.**
 
-This is the Section 10 settlement report for the Data Hub 1.0.0 GA. It records the completed
-finalization work (workstreams D1, C1, E1, E2, F, G1, G2), the qualification evidence, the
-governance state of the two known CI signals, and the precise, ordered publication procedure
-that remains **blocked** until the Technical Lead accepts the consolidated candidate.
+This is the settlement report for the Data Hub 1.0.0 GA. It records the completed finalization
+work (workstreams D1, C1, E1, E2, F, G1, G2), the post-merge settlement work under directive
+**SM-DH-GA-01-R3** (§3 runtime evidence + H.2G.16 governance resolution), the qualification
+evidence, the governance state of the two known CI signals, and the precise, ordered publication
+procedure that remains **blocked** until the Technical Lead accepts the consolidated candidate.
+
+> **Merge status (factual).** The finalization PR **#182 is merged**: `origin/main` = `5e61e3f`
+> (merge of `release/data-hub-1.0.0-final`; merge parents `6f7f9e3` + `4212273`). The merge is
+> **kept** as instructed by the Technical Lead — it is not reopened, reverted, reset, or
+> force-pushed, and no branch was deleted. Consolidating "PR unmerged" into this report reflects
+> reality; nothing in this report reverses the merge.
+>
+> **Merge ≠ publication acceptance.** The settlement work continues on
+> `release/data-hub-1.0.0-settlement` (branched from `5e61e3f`) and a **new draft settlement PR**
+> will carry it for owner review. That PR is **not** self-merged.
 
 > Standing directive in force at report time:
-> **Do not self-merge the finalization PR. Do not publish any package until the Technical Lead
+> **Do not self-merge the settlement PR. Do not publish any package until the Technical Lead
 > accepts the consolidated final candidate.** No package in this family is on npm yet
 > (`@smilodon/data-hub@1.0.0` → 404 confirmed).
 
@@ -18,18 +29,23 @@ that remains **blocked** until the Technical Lead accepts the consolidated candi
 
 - **Packages:** `@smilodon/data-hub@1.0.0`, `@smilodon/data-hub-vanilla@1.0.0`,
   `@smilodon/data-hub-react@1.0.0` — publishable to public npm (E1), all `1.0.0`.
-- **Branch:** `release/data-hub-1.0.0-final`, based on the verified merged `main` `6f7f9e3`
-  (merge of PR #181). PR #181 is **already merged** and is neither reopened nor reverted.
-- **Finalization work on top of `6f7f9e3`:** 8 commits (D1, D1-CI, C1, E1, E2, F, G1, G2) —
-  see §4.
+- **Baseline:** `origin/main` = `5e61e3f` (merge of PR #182 of `release/data-hub-1.0.0-final`;
+  parents `6f7f9e3` + `4212273`). PR #182 is **merged and kept**.
+- **Settlement branch:** `release/data-hub-1.0.0-settlement` (branched from `5e61e3f`), carrying
+  the SM-DH-GA-01-R3 post-merge work: H.2G.16 governance resolution (§8) and §3 runtime evidence
+  (§8.1). A single **draft** settlement PR will carry it for owner review — not self-merged.
+- **Finalization work on top of `6f7f9e3` (merged into `5e61e3f` via PR #182):** 8 commits
+  (D1, D1-CI, C1, E1, E2, F, G1, G2) — see §4.
 - **Verification:** unit suite **608 passed / 14 skipped**, react **22 passed**, vanilla
   **28 passed**; root `tsc --noEmit` **clean (exit 0)**; packed-tarball consumer qualification
-  **passes** (E2); D1 integrated qualification **9/9 stages × Chromium/Firefox/WebKit**.
+  **passes** (E2); D1 integrated qualification **9/9 stages × Chromium/Firefox/WebKit**; §3
+  runtime evidence **PASS on Chromium + Firefox + WebKit** (WebKit via the version-matched container — see §8.1).
+- **Governance (H.2G.16):** the 96 candidate-only differences are **resolved under SM-DH-GA-01-R3**
+  — 96 corrected core-unit identities accepted, manifest digest **`d5fe3ebd…`**, runner reports a
+  verified **PASS** (accepted 1114 == expected 1114, differences 0, failures 0). See §8.
 - **CI:** Data Hub / Phase 4 Certification / Phase 4 Performance Baseline / Tests = **success**.
-  The only red checks (`H.2G.16`, `CI` E2E) are **inherited from `main`** and classified in §8
-  and §9. Neither is a Data Hub code regression.
-- **Governance:** the `H.2G.16` 96-difference failure is documented as a **96-record governance
-  proposal (G1)** awaiting Technical Lead ratification. The gate is intact and fail-closed.
+  The `CI` E2E check is the only cross-browser flake and is classified in §9. The `H.2G.16`
+  signal is now governed (resolved), not failing. Neither is a Data Hub code regression.
 
 ---
 
@@ -63,9 +79,10 @@ npm (`publishConfig.access: public`) per E1.
 
 ---
 
-## 4. Finalization workstreams (this branch)
+## 4. Finalization workstreams (merged into `5e61e3f` via PR #182)
 
-All commits are on `release/data-hub-1.0.0-final`, `6f7f9e3..HEAD`:
+The eight finalization commits were authored on `release/data-hub-1.0.0-final` and are now part of
+`origin/main` (`5e61e3f`), `6f7f9e3..5e61e3f`:
 
 | # | Commit | Workstream | Summary |
 | --- | --- | --- | --- |
@@ -77,6 +94,17 @@ All commits are on `release/data-hub-1.0.0-final`, `6f7f9e3..HEAD`:
 | 6 | `721d795` | **F** | Single authoritative README (27 sections) + typechecked examples. |
 | 7 | `63545a4` | **G1** | Bounded governance proposal for the 96 candidate-only differences (proposal + proposed records). |
 | 8 | `28f0358` | **G2** | Actual CI conclusions recorded and classified vs `main`. |
+
+### 4.1 Settlement work — SM-DH-GA-01-R3 (this branch, on top of `5e61e3f`)
+
+| # | Commit | Workstream | Summary |
+| --- | --- | --- | --- |
+| 1 | `9302641` | **§2 / H.2G.16** | Accept the 96 corrected core-unit identities; manifest digest → `d5fe3ebd…`; verified runner PASS. |
+| 2 | `a82e8b6` | **§2** | SM-DH-GA-01-R3 decision record + verified PASS evidence. |
+| 3 | `f08588f` | **§3** | Runtime evidence: idle-GC liveness, integrated sync, raw retained-storage accounting (Chromium + Firefox + WebKit). |
+
+Later settlement commits (§4 compatibility contract, §5 packed artifact qualification, §6 README,
+§7 hosted CI, §8 report) are appended as they land; see the settlement PR for the full commit list.
 
 ---
 
@@ -171,32 +199,82 @@ root `tsc`.
 
 ---
 
-## 8. G1 — H.2G.16 governance proposal (the 96 differences)
+## 8. H.2G.16 governance — resolved (SM-DH-GA-01-R3)
 
-The `H.2G.16 Qualification Readiness` workflow compares a certified baseline
-(`c1e95d6`) against the candidate and fails closed on any net-new assertion identity. It reports
-**96 differences**, all of the shape `{ candidate test, baseline: "missing", candidate: "passed" }`
-— net-new assertions, **no** removed assertions and **no** `passed`→`failed` regressions.
+The `H.2G.16 Qualification Readiness` workflow compares a certified baseline (`c1e95d6`) against
+the candidate and fails closed on any net-new assertion identity. It had reported **96 differences**,
+all of the shape `{ candidate test, baseline: "missing", candidate: "passed" }` — net-new
+assertions, **no** removed assertions and **no** `passed`→`failed` regressions — introduced **after**
+`c1e95d6` by commits `393f19f`, `5702198`, `36d8103`, `3fe5fc7`, `bca4ce5`, `b8c5271` (8 P00/P04
+spec files).
 
-- The 96 are ancestors of HEAD, introduced **after** `c1e95d6` by commits `393f19f`, `5702198`,
-  `36d8103`, `3fe5fc7`, `bca4ce5`, `b8c5271` (8 P00/P04 spec files).
-- Status: **95 passed + 1 `it.fails()`** expected-fail (`p00-fenwick-resize` — "DEFECT (expected
-  fail): add into a grown slot after resize is lost"). The expected-fail documents a live
-  `FenwickTree.resize()` grow-after-update defect with no production call-site (pending ADR-010);
-  it is flagged because it will flip when the defect is fixed and will then require a transition.
+**Resolution (directive SM-DH-GA-01-R3, workstream §2).** Rather than leave the G1 proposal as an
+open ratification item, the 96 identities were **corrected and accepted** as governed records:
 
-**The proposal (`docs/architecture/h2g16/H2G16-G1-96-DIFFERENCES-PROPOSAL.md` +
-`H2G16-G1-96-PROPOSED-RECORDS.json`)** supplies all 96 literal records and a combined digest.
-The merge was verified to pass `validateManifest` (1060 historical-additions + 3 successors):
+- The G1 proposal's identities had been recorded without the runner's mandated suite prefix. They
+  were corrected to the canonical `core-unit :: <relativeFile> :: <ancestors> :: <title>` form and
+  re-verified 1:1 against the runner's candidate-only inventory — **96 in each direction, 0
+  discrepancies**. The one `it.fails()` (`p00-fenwick-resize`) counts as *passed* in the runner
+  inventory (the `FenwickTree.resize()` grow-after-update defect has **no production call-site**;
+  the virtualizer rebuilds via `createFenwickTree`).
+- The manifest (`docs/architecture/h2g16/historical-acceptance-manifest.json`) was updated to the
+  corrected identity set:
 
-| Digest | Value |
+| Field | Value |
 | --- | --- |
-| existing manifest (967 records) | `3b186209…` (valid) |
-| 96-only | `70f4c1d9…` |
-| **combined (967 + 96 = 1063)** | `8043207b637052e43e8c491c3553571e42dd2bdad872a75a84246685e6b6d570` |
+| total records | 1063 (historical 1060, semantic-transition successors 3) |
+| legacy approved changes | 51 |
+| expected accepted changes | 1114 |
+| decision | `SM-DH-GA-01-R3` — **APPROVED** |
+| **authorized identity-set digest** | **`d5fe3ebd14b34289fb3113e9765e097eb2b26f249a58a14aaf138464d3b244ab`** |
+| certified baseline | `c1e95d6` |
+| stale previous digest | `8043207b…` (superseded) |
 
-**This is a Technical Lead decision** — accept-as-is (include the expected-fail record) or
-exclude it. The proposal does **not** modify the manifest and does **not** weaken the gate.
+- **Verified runner PASS** (`H.2G.16` assertion comparison): accepted **1114 == expected 1114**,
+  differences **0**, failures **0**, candidate `9302641`. Recorded in
+  `docs/architecture/h2g16/H2G16-R3-COMPARISON-RESULT.json` and the decision record
+  `H2G16-SM-DH-GA-01-R3-DECISION.md`.
+
+The manifest validator (`scripts/tests/h2g16-acceptance-manifest.test.mjs`, 11 tests) passes.
+The gate remains intact and fail-closed; this is a governed, recorded acceptance, not a bypass.
+
+> Informational note: the manifest's `requiredCandidate` field still names the older `3f6a0dd…`
+> candidate. It is informational (not used for gating decisions in the runner) and may be advanced
+> to the settlement candidate SHA in a follow-up; it does not affect the PASS result above.
+
+### 8.1 §3 — Runtime evidence (idle-GC liveness · integrated sync · raw retained-storage accounting)
+
+Directive SM-DH-GA-01-R3, workstream §3, added real-browser runtime evidence for three production
+mechanisms that unit tests only exercised with fakes. Executed against the **shipped built bundle**
+(`dist/index.mjs`) in **real** IndexedDB / Web Locks / BroadcastChannel. Full detail and per-engine
+JSON: `docs/architecture/h2g16/H2G16-R3-RUNTIME-EVIDENCE.md`.
+
+| Signal | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| All stages `ok`, `errors:[]` | ✓ | ✓ | ✓ |
+| §3.2 publications (full/delta/delta/full), state `idle`, freshness matches | 4 (rev 1→4) | 4 | 4 |
+| §3.2 post-publish GC passes all `complete` | 4 | 4 | 4 |
+| §3.2 no-change settlement | `{kind:'no-change',rev:4}` | same | same |
+| §3.3 rows before GC → after GC (resolved active 40) | **86 → 40** | **86 → 40** | **86 → 40** |
+| §3.3 reclaimed = retired rows | 46 = 46 | 46 = 46 | 46 = 46 |
+| §3.1 defer before floor / reclaim after floor / dispose inert | ✓/✓/✓ | ✓/✓/✓ | ✓/✓/✓ |
+
+Interpretation: every committed publication schedules and completes a real post-publish GC pass
+(full **and** delta installer paths proven) and a repeat refresh settles as `no-change`; raw
+retained storage is measurable across the whole dataset scope (86 held rows vs 40 live) and drops
+to exactly the active revision's 40 rows after idle GC, with reclaimed rows equal to retired rows;
+the real `IdleGcScheduler` defers before the retention floor, reclaims after it with no live lease,
+and does nothing after `dispose()`.
+
+**WebKit** is qualified in the sanctioned version-matched Playwright container
+(`mcr.microsoft.com/playwright:v1.59.1-noble`, WebKit 26.4 / `webkit-2272`) — the documented `DE-10`
+resolution for the host's missing `libicu74`/`libflite1`. WebKit is genuinely exercised (not
+substituted) and produces results identical to Chromium and Firefox. See the §3 evidence doc §5.
+
+> Harness fixes required for honest multi-engine results (no product change): the Playwright config
+> strips ambient `HTTP(S)_PROXY` from the browser environment (the host proxy caused Firefox to fail
+> all localhost navigation with `NS_ERROR_NET_ERROR_RESPONSE`), and `run.mjs` resolves the hoisted
+> workspace-root Playwright CLI and always releases the port. See the §3 evidence doc, §3.1.
 
 ---
 
@@ -204,26 +282,28 @@ exclude it. The proposal does **not** modify the manifest and does **not** weake
 
 Recorded in `docs/architecture/h2g16/H2G16-G2-CI-CONCLUSIONS.md`. Key facts:
 
-- **This branch (`63545a4`) is unpushed → no CI runs exist for it yet.** The finalization PR
-  will produce the first runs.
-- **PR #181 head (`a46f0e3`) and `main` (`6f7f9e3`) DO have runs.** Data Hub, Phase 4
-  Certification, Phase 4 Performance Baseline, and Tests = **success** in every run.
+- **PR #182 is merged (`main` = `5e61e3f`)**, so the finalization commits have hosted CI runs. Data
+  Hub, Phase 4 Certification, Phase 4 Performance Baseline, and Tests = **success**.
+- A `Data Hub` push run on `main` was observed with a `startup_failure` (1 s) — a workflow
+  bootstrap condition, not a test failure; `workflow_dispatch` was accepted. The settlement PR
+  will produce fresh runs for the settlement candidate (directive §7, hosted CI recovery).
 
-**The two failing checks, both inherited from `main` and not Data Hub regressions:**
+**CI signals and their disposition:**
 
-| Check | Nature | Deterministic? | In Data Hub scope? |
-| --- | --- | --- | --- |
-| `H.2G.16 Qualification Readiness` | 96 candidate-only assertions | Yes | It *is* the gate over Data Hub spec files → G1 (§8) |
-| `CI` → `build-and-test` → Playwright E2E | Cross-browser web-component E2E | No (flake) | No — 0 data-hub refs across all 7 failing specs |
+| Check | Nature | Deterministic? | In Data Hub scope? | Disposition |
+| --- | --- | --- | --- | --- |
+| `H.2G.16 Qualification Readiness` | 96 candidate-only assertions | Yes | It *is* the gate over Data Hub spec files → §8 | **Resolved** — 96 identities accepted, digest `d5fe3ebd…`, runner PASS (§8) |
+| `CI` → `build-and-test` → Playwright E2E | Cross-browser web-component E2E | No (flake) | No — 0 data-hub refs across all 7 failing specs | Tracked separately; not a Data Hub regression (§9 classification below) |
 
 **E2E flake evidence (three runs, ~1080 cases each, `5 failed / ~1060 passed`):** the failing
 *set* varies run to run — union of **10** distinct failing tests, only **1** shared across all
 three runs (`react-adapter.spec.ts:837:1`, firefox). None of the 7 failing spec files
 (`react-adapter`, `chip-enter-exit-animation`, `chip-removal-scroll`, `latest-chip-scroll`,
 `option-reopen-active-state`, `selected-label-tooltip`, `group-loading-style-customization`)
-reference Data Hub, none were modified by any data-hub commit (`git log 6f7f9e3..HEAD --
-tests/e2e/scenarios/` is empty), and prior commits already characterize these exact scenarios
-as cross-engine flake (`eb824e7`, `187e8ba`, `ab485a2`, `d998c34`, `4ec9207`).
+reference Data Hub, none were modified by any data-hub commit, and prior commits already
+characterize these exact scenarios as cross-engine flake (`eb824e7`, `187e8ba`, `ab485a2`,
+`d998c34`, `4ec9207`). This is a precise, per-test classification — **not** a blanket flake
+waiver — and it remains a tracked item outside Data Hub's scope.
 
 ---
 
@@ -237,6 +317,8 @@ as cross-engine flake (`eb824e7`, `187e8ba`, `ab485a2`, `d998c34`, `4ec9207`).
 | Root `tsc --noEmit` (incl. tests + qualification + README examples) | **clean, exit 0** |
 | `npm run verify:packed` (E2) | **passes** (Bundler typecheck incl. README fixture, Vite + Webpack bundles, ESM/CJS smoke) |
 | D1 integrated qualification | **9/9 stages × Chromium / Firefox / WebKit** |
+| §3 runtime evidence (SM-DH-GA-01-R3) | **PASS on Chromium + Firefox + WebKit** (rows 86→40, reclaimed 46=46, GC 4/4; WebKit via version-matched container) |
+| H.2G.16 manifest validator (11 tests) | **pass**; digest `d5fe3ebd…`; runner PASS (1114==1114, 0 diff, 0 fail) |
 | Tarball integrity | SHA-256 == `ARTIFACTS.json` == `SHA256SUMS.txt` |
 | npm registry | `@smilodon/data-hub@1.0.0` → **404** (not yet published) |
 
@@ -244,14 +326,17 @@ as cross-engine flake (`eb824e7`, `187e8ba`, `ab485a2`, `d998c34`, `4ec9207`).
 
 ## 11. Risks and open items
 
-1. **G1 ratification pending** — the `H.2G.16` failure persists until the Technical Lead decides
-   accept-as-is vs exclude the expected-fail record, and a separate reviewed change updates the
-   manifest digest.
-2. **Pre-existing E2E flake in `CI`** — inherited from `main`; tracked separately; not a Data Hub
+1. **H.2G.16 governance — resolved** — the 96 identities are accepted (digest `d5fe3ebd…`, runner
+   PASS). Remaining follow-up: the manifest's informational `requiredCandidate` field still names
+   `3f6a0dd…`; advancing it is optional and does not affect the PASS.
+2. **§3 WebKit runtime evidence — obtained** — the §3 scenario passes on all three engines; WebKit was
+   run in the sanctioned version-matched Playwright container (`v1.59.1-noble`, WebKit 26.4), the
+   documented `DE-10` resolution. No open environment gap remains for §3.
+3. **Pre-existing E2E flake in `CI`** — inherited from `main`; tracked separately; not a Data Hub
    blocker. Not claimed to be "always passing" — the claim is only that the failing set is
    non-deterministic and lies entirely outside Data Hub.
-3. **NodeNext `.d.ts` limitation** — documented; `Bundler`/`Node10` is the supported contract.
-4. **Publication remains HELD** — nothing is on npm; the publish procedure (§13) is not run.
+4. **NodeNext `.d.ts` limitation** — documented; `Bundler`/`Node10` is the supported contract.
+5. **Publication remains HELD** — nothing is on npm; the publish procedure (§13) is not run.
 
 ---
 
@@ -259,16 +344,25 @@ as cross-engine flake (`eb824e7`, `187e8ba`, `ab485a2`, `d998c34`, `4ec9207`).
 
 The candidate is **not** accepted and **not** published. Publication may proceed only after:
 
-- [ ] Technical Lead accepts the consolidated final candidate.
-- [ ] The finalization PR is merged (do **not** self-merge).
-- [ ] G1 disposition recorded for `H.2G.16`.
-- [ ] A green `Data Hub` workflow run exists for the merged finalization commit.
+- [x] Finalization PR **#182 merged** (`main` = `5e61e3f`) — merged and kept.
+- [x] H.2G.16 disposition recorded — 96 identities accepted (SM-DH-GA-01-R3, §8).
+- [x] §3 runtime evidence recorded (Chromium + Firefox + WebKit; WebKit via version-matched container).
+- [ ] Technical Lead **accepts the consolidated settlement candidate** (the draft settlement PR).
+- [ ] The **settlement PR is merged by the owner** (do **not** self-merge).
+- [ ] A green `Data Hub` workflow run exists for the merged settlement commit (directive §7).
+- [ ] Final archive integrity re-established for the final inputs (directive §5.3) before publish.
 
 ---
 
 ## 13. Publication procedure (to execute ONLY after §12 is satisfied)
 
-Publish in this order, from the merged finalization commit, verifying each tarball against §7:
+> The full, executable plan — preconditions, ordered sequence, `npm view` verification per step,
+> annotated tag (`data-hub-v1.0.0`) and GitHub Release — is in
+> [`DATA-HUB-1.0.0-PUBLICATION-PLAN.md`](./DATA-HUB-1.0.0-PUBLICATION-PLAN.md) (directive §9).
+> The summary below is the short form.
+
+Publish in this order, from the owner-merged **settlement** commit (after §12 is satisfied),
+verifying each tarball against §7:
 
 1. `npm publish` `@smilodon/data-hub@1.0.0` (from `smilodon-data-hub-1.0.0.tgz`,
    SHA-256 `e5cb99cc…`).
@@ -282,15 +376,21 @@ re-run the packed-consumer fixture against the **published** packages.
 
 ## 14. Artifact index
 
-- Workstreams: commits `1404828`, `af989a4`, `40fe91b`, `76c3c1b`, `de548db`, `721d795`,
-  `63545a4`, `28f0358` (on `6f7f9e3`).
-- Qualification: `packages/data-hub/qualification/` (`integrated-browser.*`, `packed-consumer.mjs`,
-  `README.md`).
+- Finalization workstreams (merged into `5e61e3f`): commits `1404828`, `af989a4`, `40fe91b`,
+  `76c3c1b`, `de548db`, `721d795`, `63545a4`, `28f0358`.
+- Settlement work (SM-DH-GA-01-R3, on `5e61e3f`): commits `9302641`, `a82e8b6`, `f08588f`, plus
+  later settlement commits listed in the settlement PR.
+- Qualification: `packages/data-hub/qualification/` (`integrated-browser.*`, `runtime-evidence.*`,
+  `packed-consumer.mjs`, `README.md`).
 - Consumer modes: `docs/architecture/DATA-HUB-CONSUMER-MODES.md`.
 - Governance: `docs/architecture/h2g16/H2G16-G1-96-DIFFERENCES-PROPOSAL.md`,
-  `H2G16-G1-96-PROPOSED-RECORDS.json`, `H2G16-G2-CI-CONCLUSIONS.md`,
-  `historical-acceptance-manifest.json`.
+  `H2G16-G1-96-PROPOSED-RECORDS.json`, `H2G16-SM-DH-GA-01-R3-DECISION.md`,
+  `H2G16-R3-COMPARISON-RESULT.json`, `H2G16-G2-CI-CONCLUSIONS.md`,
+  `historical-acceptance-manifest.json` (digest `d5fe3ebd…`).
+- §3 runtime evidence: `docs/architecture/h2g16/H2G16-R3-RUNTIME-EVIDENCE.md` (+ per-engine
+  `test-results/runtime-evidence-{chromium,firefox}.json` from a run).
 - Packaging evidence: `docs/releases/DATA-HUB-1.0.0-ARTIFACTS/` (`ARTIFACTS.json`,
   `SHA256SUMS.txt`, `CONSUMER-FIXTURE.md`, `REGISTRY-DRY-RUN.log`, `TYPECHECK-NODENEXT.log`,
   tarballs).
 - README + examples: `packages/data-hub/README.md`, `packages/data-hub/examples/readme-examples.ts`.
+- Publication plan (held): `docs/releases/DATA-HUB-1.0.0-PUBLICATION-PLAN.md`.

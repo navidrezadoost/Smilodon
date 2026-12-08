@@ -19,7 +19,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "vite build && esbuild src/index.ts --bundle --format=cjs --platform=neutral --external:@smilodon/* --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "vite build && esbuild src/index.ts --bundle --format=cjs --platform=neutral --external:@smilodon/* --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly && node ../data-hub/qualification/fix-dts-extensions.mjs --types-dir dist/types",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "vitest run --config vitest.config.ts"
   },

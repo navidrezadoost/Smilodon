@@ -24,8 +24,9 @@
     "SUPPORT.md"
   ],
   "scripts": {
-    "build": "vite build && vite build --config vite.worker.config.ts && esbuild src/index.ts --bundle --format=cjs --platform=neutral --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "vite build && vite build --config vite.worker.config.ts && esbuild src/index.ts --bundle --format=cjs --platform=neutral --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly && node qualification/fix-dts-extensions.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "check:dts": "node qualification/fix-dts-extensions.mjs --check",
     "test": "vitest run --config vitest.config.ts",
     "qualify:100k": "node qualification/run.mjs",
     "verify:packed": "node qualification/packed-consumer.mjs"

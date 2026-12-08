@@ -15,9 +15,9 @@ imports or modifies Core — Core behavior is unchanged whether or not this pack
 
 > **This README is the single authoritative manual.** The capability inventory, stability tiers and
 > **host-responsibility boundaries** live in [`SUPPORT.md`](./SUPPORT.md)
-> ([source](https://github.com/navidrezadoost/smilodon/blob/main/packages/data-hub/SUPPORT.md)) — read
+> ([source](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/packages/data-hub/SUPPORT.md)) — read
 > it before shipping. The release record is
-> [`docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md`](https://github.com/navidrezadoost/smilodon/blob/main/docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md).
+> [`docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md).
 
 ---
 
@@ -97,7 +97,7 @@ npm install @smilodon/data-hub-vanilla   # framework-free item source + attachDa
 
 ## 4. The three integration modes
 
-Full detail, lifecycle guarantees and framework matrix: [`docs/architecture/DATA-HUB-CONSUMER-MODES.md`](https://github.com/navidrezadoost/smilodon/blob/main/docs/architecture/DATA-HUB-CONSUMER-MODES.md).
+Full detail, lifecycle guarantees and framework matrix: [`docs/architecture/DATA-HUB-CONSUMER-MODES.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/docs/architecture/DATA-HUB-CONSUMER-MODES.md).
 
 | Mode | How | Packages |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ A locked, revoked, stale-epoch, or cross-scope request throws **before any stora
 
 > The gate is a **client-side** control. It is **not** a server-side authorization system — it
 > enforces "the app has not dropped its authorization yet". Real authorization happens on your
-> backend. See [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/main/packages/data-hub/SUPPORT.md) §5.
+> backend. See [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/packages/data-hub/SUPPORT.md) §5.
 
 ## 8. Installing a snapshot
 
@@ -280,7 +280,7 @@ await controller.seekToRow(250_000);                   // answered from the proj
   `revision` that is not the active one is rejected (no time travel).
 - **Requirement:** `@smilodon/core` with the additive `./sparse` subpath (see §3 caveat).
 - Tier: `@provisional` — the constructor/options are stable; the mirrored structural surface tracks
-  the evolving Core contract (see [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/main/packages/data-hub/SUPPORT.md) §2.7).
+  the evolving Core contract (see [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/packages/data-hub/SUPPORT.md) §2.7).
 
 ## 12. Worker URL strategies
 
@@ -356,7 +356,7 @@ const sync = new SyncCoordinator({
 - **Leader-gated GC.** Post-publish reclaim runs only under a leadership epoch; a former leader is
   fenced after a takeover.
 - **Host responsibilities:** HTTP transport, credentials, network retry, and the authorization
-  decision behind `gate.unlock`. See [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/main/packages/data-hub/SUPPORT.md) §5.
+  decision behind `gate.unlock`. See [`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/packages/data-hub/SUPPORT.md) §5.
 
 ## 15. Security & authorization fencing
 
@@ -413,7 +413,7 @@ identity) is a Core/Select feature and is **not** a data-hub feature; mixing the
 Only React and Vanilla have first-class adapter packages; the hub and sparse provider are
 framework-agnostic, so other frameworks use Modes A/C directly. React Native is **out of scope** for
 the 1.0.0 GA (IndexedDB-backed; no RN-qualified storage backend). See
-[`DATA-HUB-CONSUMER-MODES.md`](https://github.com/navidrezadoost/smilodon/blob/main/docs/architecture/DATA-HUB-CONSUMER-MODES.md).
+[`DATA-HUB-CONSUMER-MODES.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/docs/architecture/DATA-HUB-CONSUMER-MODES.md).
 
 ## 18. Lifecycle: logout, scope switch, StrictMode
 
@@ -476,8 +476,10 @@ IDB semantics in Node.
 ## 22. Packaged-consumer verification
 
 Beyond building the repo `dist/`, the GA qualification installs **real `npm pack` tarballs** into a
-throwaway consumer that cannot see monorepo sources and verifies typecheck (Bundler), Vite/Webpack
-bundling, and ESM/CJS runtime + worker strategies:
+throwaway consumer that cannot see monorepo sources and verifies typecheck under **both `Bundler` and
+`NodeNext`** resolution, Vite/Webpack bundling, and ESM/CJS runtime + worker strategies. The shipped
+`dist/types/*.d.ts` are normalised at build time (`qualification/fix-dts-extensions.mjs`) so relative
+specifiers carry `.js` and `export *` sub-exports resolve under NodeNext too:
 
 ```sh
 npm run build
@@ -487,7 +489,8 @@ npm run verify:packed   # uses qualification/packed-consumer.mjs; writes docs/re
 The code samples in this README are kept honest by two typechecked copies of the same snippets:
 `examples/readme-examples.ts` (checked against the workspace source by the root `tsc --noEmit`) and a
 non-sparse subset compiled into the packed-consumer fixture (checked against the packed `.d.ts` under
-`moduleResolution: Bundler`). If an example drifts from the API, one of those checks fails.
+both `moduleResolution: Bundler` and `NodeNext`). If an example drifts from the API, one of those
+checks fails.
 
 Native 100k browser qualification (Chromium/Firefox/WebKit):
 
@@ -499,18 +502,13 @@ npm run qualify:100k
 
 Public API is tagged `@stable` (SemVer-guarded) or `@provisional` (public; shape may tune in a minor).
 The full inventory, tiers, and host-responsibility boundaries are the source of truth in
-[`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/main/packages/data-hub/SUPPORT.md). The
+[`SUPPORT.md`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/packages/data-hub/SUPPORT.md). The
 worker bridge and worker protocol wire shapes are `@provisional` but stable. The package is optional.
 
 ## 24. Known limitations
 
 - **Core `./sparse`:** shipped only in the source/future Core build — Mode C is unavailable to apps on
   published Core `1.24.1` (§3).
-- **TypeScript `moduleResolution: nodenext`:** the shipped `dist/types/*.d.ts` use extensionless
-  relative imports, so members re-exported via `export *` (the `search`, `sync`, and `sparse`
-  sub-exports — e.g. `SyncCoordinator`, `createModuleScanWorkerFactory`, `DataHubSparseProvider`) are
-  not visible under NodeNext. Use `moduleResolution: Bundler` (or `Node10`) — the supported consumer
-  contract for Vite/Webpack/Next apps. The Bundler resolution is the qualification gate.
 - **Webpack 5:** warns on direct `import.meta` access while still bundling the worker (§12).
 - **Acknowledged protocol:** not implemented by data-hub adapters (legacy only, §16).
 - **React Native:** out of scope for 1.0.0 (§17).
@@ -525,7 +523,7 @@ worker bridge and worker protocol wire shapes are `@provisional` but stable. The
 | `StaleSnapshotError` (sparse) | Active revision advanced / scope switched. | Re-`openQuery` under the new state. |
 | `StorageVersionError` | DB opened at a newer schema. | Use the matching `CURRENT_SCHEMA_VERSION`/migration. |
 | Worker never runs | URL not resolved. | Use the `./worker` subpath or `dataHubWorkerUrl()`; else fall back to `indexeddb-range`. |
-| `DataHubSparseProvider` "not exported" | `moduleResolution: nodenext`. | Use `Bundler`/`Node10` (§24). |
+| `DataHubSparseProvider` "not exported" | Sparse `./sparse` not present in your `@smilodon/core` (§3). | Use a Core build that ships `./sparse`, or use Modes A/B (§11). |
 
 ## 26. Browser & accessibility qualification
 
@@ -538,4 +536,4 @@ accessibility conformance beyond the qualification above.
 
 ## 27. License
 
-MIT © Navid Rezadoost. See [`LICENSE`](https://github.com/navidrezadoost/smilodon/blob/main/LICENSE).
+MIT © Navid Rezadoost. See [`LICENSE`](https://github.com/navidrezadoost/smilodon/blob/data-hub-v1.0.0/LICENSE).
