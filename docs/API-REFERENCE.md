@@ -146,7 +146,8 @@ select.clearError();
 | `getSelectedItems` | `() => unknown[]` | Returns selected item objects. |
 | `getSelectedValues` | `() => unknown[]` | Returns selected values. |
 | `setSelectedValues` | `(values: unknown[]) => Promise<void>` | Replaces selection by value; can fetch missing selected items when configured. |
-| `clear` / `clearSearch` | `() => void` | Clears selection or search query. |
+| `clear` | `() => void` | Removes the current selection. Does not change the search text, coordinator query, or accepted dataset. |
+| `clearSearch` | `() => void` | Clears the search text. Under acknowledged loading it resets the coordinator query to `''` via the canonical search path (advancing the query generation, so an in-flight completion for the previous query becomes `stale`) and issues **no** request. Under acknowledged **local** search it does **not** restore a browse dataset — call `replaceDataSet()` to return to the unfiltered list; under `remote` search it restores the retained browse snapshot. Legacy loading clears the component query and re-renders. |
 | `open` / `close` | `() => void` | Opens or closes the popup. |
 | `updateConfig` | `(config: Partial<GlobalSelectConfig>) => void` | Applies partial runtime configuration. |
 | `setError` | `(message: string) => void` | Marks the internal combobox invalid and associates its internal error description. |

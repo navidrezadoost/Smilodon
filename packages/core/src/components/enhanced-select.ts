@@ -4984,9 +4984,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   clearSearch(): void {
     if (
       this._dataLoadingConfig.protocol === 'acknowledged'
-      && (this._dataLoadingConfig.searchMode === 'remote' || this._dataLoadingConfig.searchMode === 'hybrid')
       && this._dataRequestCoordinator
     ) {
+      // Acknowledged (remote, hybrid, AND local-page) search: route through the
+      // canonical search path so the coordinator query/generation stay in sync
+      // and its query-generation invalidation rules apply. Before this, the
+      // local-page path cleared only the component query and left the
+      // coordinator query/generation stale, so an in-flight completion for the
+      // cleared query was still `accepted` after clearing (Issue #191). Local
+      // mode issues no search request and leaves the accepted dataset untouched;
+      // remote/hybrid restore their retained browse snapshot via setQuery('').
       this._input.value = '';
       this._handleSearch('');
       return;
