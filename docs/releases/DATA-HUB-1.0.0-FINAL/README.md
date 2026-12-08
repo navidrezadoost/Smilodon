@@ -26,6 +26,29 @@ and the exact artifacts the publication plan publishes (in the order below).
 > is byte-identical to the one already qualified in `../DATA-HUB-1.0.0-CANDIDATES/`
 > (`sha256 = f564ff6a…`), confirming build reproducibility from the current source.
 
+## R6 regeneration (authoritative README)
+
+This archive was regenerated once for R6 to ship the **authoritative, typechecked README** inside
+`@smilodon/data-hub` (the only artifact whose bytes changed):
+
+| Package | sha256 (R5 → R6) | Changed? |
+| --- | --- | --- |
+| `@smilodon/core@1.25.0` | `f564ff6a…` → `f564ff6a…` | No — byte-identical |
+| `@smilodon/data-hub@1.0.0` | `de8e102e…` → `0f310214…` | **Yes** (README + one dev-only script entry) |
+| `@smilodon/data-hub-vanilla@1.0.0` | `7553f3a2…` → `7553f3a2…` | No — byte-identical |
+| `@smilodon/data-hub-react@1.0.0` | `d2157870…` → `d2157870…` | No — byte-identical |
+
+The `data-hub` tarball's file inventory is unchanged; only `README.md` content changed (verified
+identical to the workspace README) plus one maintainer-only `package.json` script entry
+(`docs:verify-examples`, which — like the pre-existing `build`/`test`/`qualify`/`verify:packed`
+scripts — references repo-only files and is inert in the published tarball). The `gitSha` in
+`FINAL-MANIFEST.json` records the pack-time tree SHA; the publication candidate SHA is the commit
+that introduces this regenerated archive.
+
+The **R5 `PUBLIC-REGISTRY-DRY-RUN.log` is stale** (it reflects the `de8e102e` data-hub tarball and the
+`8c92d1a` candidate) and is retained only as a historical record. A fresh registry dry-run against the
+R6 tarballs must be produced before publication.
+
 Regenerate with:
 
 ```sh
