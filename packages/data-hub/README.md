@@ -16,11 +16,11 @@ imports or modifies Core — Core behavior is unchanged whether or not this pack
 > **This README is the single authoritative consumer manual.** Everything you need to build against
 > `@smilodon/data-hub` — configuration, the wire protocol, the five sync policies, lifecycle recipes,
 > the public API, the error taxonomy, framework apps and troubleshooting — is here. Two companion
-> documents exist but are **not required reading**: [`SUPPORT.md`](./SUPPORT.md) (capability inventory,
+> documents exist but are **not required reading**: [`SUPPORT.md`](https://github.com/navidrezadoost/Smilodon/blob/main/packages/data-hub/SUPPORT.md) (capability inventory,
 > stability tiers, host-responsibility boundaries) and the release record
-> [`docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md`](../../docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md).
+> [`docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md`](https://github.com/navidrezadoost/Smilodon/blob/main/docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md).
 > Where this README and `SUPPORT.md` overlap, they agree; where this README is more detailed (the API
-> and error references in §3.3, the recipes in §3.3), this README is the operative guide.
+> and error references in §9, the recipes in §10), this README is the operative guide.
 
 ---
 
@@ -53,7 +53,8 @@ imports or modifies Core — Core behavior is unchanged whether or not this pack
 | Pick and configure a sync policy | [§7 The five sync policies](#7-the-five-sync-policies) |
 | Handle logout, offline, tenants, background GC, upgrades | [§8 Lifecycle & advanced topics](#8-lifecycle--advanced-topics) |
 | Look up an export's signature or an error's meaning | [§9 Public API & error reference](#9-public-api--error-reference) |
-| Wire a Vue/Svelte/Solid/React/Vanilla app, or debug a failure | [§10 Recipes & troubleshooting](#10-recipes-troubleshooting--faq) |
+| Wire a Vanilla/React/Vue/Svelte/Solid app | [§10.2 Framework integration](#102-framework-integration-complete-apps) |
+| Debug a failure | [§10.5 Troubleshooting](#105-troubleshooting) |
 
 ---
 
@@ -71,7 +72,7 @@ its own cache database.
 - **Off-thread friendly.** A bundled module worker (`./worker`) does scans and nav builds without a
   main-thread Long Task.
 - **Host owns the network.** Data Hub never constructs auth headers and never sees credentials; you
-  inject an authenticated `HostTransport` (§3.3).
+  inject an authenticated `HostTransport` (§6).
 
 ### 1.1 Architecture at a glance
 
@@ -127,7 +128,7 @@ npm install @smilodon/data-hub-vanilla   # framework-free item source + attachDa
 > safe SemVer-minor bump. The **`@smilodon/core@1.25.0`** release ships them, and
 > **`@smilodon/core@1.24.1`** (the prior published release) does **not**. Consumers on `1.24.1` use
 > Modes A/B (paged) only; consumers on `1.25.0+` (or a monorepo build) can also use the sparse
-> viewport (Mode C). See the sparse provider section in §3.3.
+> viewport (Mode C). See the sparse provider section in §6.7.
 
 ## 3 The three integration modes
 
@@ -190,7 +191,7 @@ console.log(page.records, page.nextCursor);
 ```
 
 That is the whole shape: **unlock → install → read pinned to the returned revision**. The gate is
-covered in §3.3; installing and reading in §3.3–§3.3; the full constructor inventory in §3.3.
+covered in §8.1; installing and reading in §4 and §9.3; the full constructor inventory in §9.
 
 ## 5 Configuration reference
 
@@ -217,7 +218,7 @@ const config = resolveConfig({ databaseName: 'my-app-hub', offlinePolicy: 'bound
 | `maxQueuedChunks` | `number` | `64` | Bounded count of buffered chunks awaiting persistence (`BoundedQueue`). Positive integer. |
 | `downloadConcurrency` | `number` | `4` | Bounded parallel chunk downloads during bootstrap. Positive integer. |
 | `eagerAcquire` | `boolean` | `false` | If `true`, first boot eagerly downloads the full dataset. Default is manifest-first only (no bulk download on boot). |
-| `offlinePolicy` | `'strict-online' \| 'bounded-offline'` | `'strict-online'` | How cached data may be served without a network check. See §3.3. |
+| `offlinePolicy` | `'strict-online' \| 'bounded-offline'` | `'strict-online'` | How cached data may be served without a network check. See §8.3. |
 | `maxStalenessMs` | `number` | `5 * 60 * 1000` (5 min) | Max age a cached snapshot may be served under `bounded-offline`. Non-negative integer. |
 
 ### 5.2 `resolveConfig` behavior
@@ -242,24 +243,24 @@ try {
 ### 5.3 Which components consume the resolved config
 
 Each field flows to a specific subsystem. The table below is the authoritative wiring (see the
-signatures in §3.3 for the exact option objects); it is what the coverage matrix (§3.3) checks.
+signatures in §9 for the exact option objects); it is what the coverage matrix (§11) checks.
 
 | Config field | Consumed by | How |
 | --- | --- | --- |
 | `databaseName` | `IdbStore` | `new IdbStore({ databaseName, schemaVersion })` opens the DB. |
-| `schemaVersion` | `IdbStore` | Object-store layout version (see §3.3 migration). |
+| `schemaVersion` | `IdbStore` | Object-store layout version (see §8.10 migration). |
 | `accessMode` | `AccessGate` | Initial gate posture (`'locked'` default). |
 | `maxChunkBytes` | `SnapshotInstaller` / ingest | Rejects any chunk larger than this before staging. |
 | `maxInFlightBytes` | `ByteBudget`, `StreamDownloader` | Backpressure: acquisition waits when the budget is exhausted. |
 | `maxQueuedChunks` | `BoundedQueue` | Buffered-chunk ceiling; overflow surfaces backpressure. |
 | `downloadConcurrency` | bootstrap/stream download | Bound on parallel chunk fetch. |
 | `eagerAcquire` | `bootstrap` | Whether `bootstrap` downloads up-front vs manifest-first. |
-| `offlinePolicy` | `bootstrap` / `decideReuse` | Cache-servability decision (see §3.3). |
+| `offlinePolicy` | `bootstrap` / `decideReuse` | Cache-servability decision (see §8.3). |
 | `maxStalenessMs` | `bootstrap` / `decideReuse` | Staleness floor under `bounded-offline`. |
 
 > `DataHubConfig` is intentionally **flat and small**. There is no "sync config" or "transport config"
-> field: synchronization lives in the `SyncCoordinator` + policies (§3.3), and transport lives in the
-> host-supplied `HostTransport` (§3.3). Both are **runtime collaborators**, not config fields.
+> field: synchronization lives in the `SyncCoordinator` + policies (§7), and transport lives in the
+> host-supplied `HostTransport` (§6). Both are **runtime collaborators**, not config fields.
 
 ## 6 Transport & backend guide
 
@@ -273,29 +274,61 @@ Everything network-shaped in Data Hub flows through **your** code. Data Hub defi
 
 ### 6.1 Implement `HostTransport`
 
+**The application-owned credential provider.** Data Hub never sees credentials. Your app supplies a
+credential provider — an ordinary function you own — that returns a bearer token (or `null` when the
+user is signed out). This is the explicit seam between your auth system and the transport:
+
+```ts
+// APPLICATION-OWNED. You control storage, refresh, and expiry. Never expose tokens to Data Hub.
+export type CredentialProvider = () => string | null | Promise<string | null>;
+
+// A concrete example backed by an in-memory token your auth flow sets:
+let currentToken: string | null = null;
+export function setAccessToken(token: string | null): void { currentToken = token; }
+export const credentials: CredentialProvider = () => currentToken;
+```
+
 ```ts
 import type { HostTransport, TransportRequest, TransportResponse } from '@smilodon/data-hub';
 
-export const transport: HostTransport = {
-  async request(req: TransportRequest): Promise<TransportResponse> {
-    const res = await fetch(req.url, {
-      method: req.method,
-      headers: {
-        ...req.headers,                         // NON-AUTH headers from Data Hub
-        Authorization: `Bearer ${getToken()}`,  // ← YOUR credentials, added here, never by Data Hub
-      },
-      body: req.body,
-      signal: req.signal,                       // honor cancellation
-    });
-    return {
-      ok: res.ok,
-      status: res.status,
-      etag: res.headers.get('etag') ?? undefined,
-      body: await res.json().catch(() => res.text()),
-      headers: { 'content-type': res.headers.get('content-type') ?? '' },
-    };
-  },
-};
+export function createTransport(credentials: CredentialProvider): HostTransport {
+  return {
+    async request(req: TransportRequest): Promise<TransportResponse> {
+      const token = await credentials();          // ← YOUR credentials, resolved here
+      const res = await fetch(req.url, {
+        method: req.method,
+        headers: {
+          ...req.headers,                         // NON-AUTH headers from Data Hub
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: req.body,
+        signal: req.signal,                       // honor cancellation
+      });
+
+      const etag = res.headers.get('etag') ?? undefined;
+      const headers = { 'content-type': res.headers.get('content-type') ?? '' };
+
+      // 304 Not Modified: there is NO body to read. Return it verbatim so the conditional
+      // policy sees `not-modified`; do not attempt to parse a body.
+      if (res.status === 304) {
+        return { ok: res.ok, status: 304, etag, headers };
+      }
+
+      // Read the body EXACTLY ONCE. `res.text()` consumes the stream, so calling `.json()`
+      // afterwards would throw on an already-used body. Read once, then parse defensively.
+      const raw = await res.text();
+      let body: unknown;
+      if (raw.length > 0) {
+        try { body = JSON.parse(raw); } catch { body = raw; }  // non-JSON body stays a string
+      }
+      // Empty body (e.g. 204 / empty 200) leaves `body` undefined — never `{}` and never a parse error.
+
+      return { ok: res.ok, status: res.status, etag, body, headers };
+    },
+  };
+}
+
+export const transport = createTransport(credentials);
 ```
 
 **Contract (`TransportRequest` → `TransportResponse`):**
@@ -474,7 +507,7 @@ expects.
   committed revision is **never** applied — the policy recovers with a full snapshot.
 - **Integrity** is checked locally: the installer computes per-chunk and aggregate digests
   (`digestChunk`, `digestChunks`, `fnv1a32`) and verifies the record count before publishing; a mismatch
-  is `SnapshotIntegrityError`. The aggregate digest is **not** a server validator (§3.3.6).
+  is `SnapshotIntegrityError`. The aggregate digest is **not** a server validator (see §6.5).
 - **Resync** is how incremental continuity is restored: a `409`, a `resync-required` body, a base
   mismatch, an inconsistent page (`intervalId`/`fromCursor` drift, `hasMore` with no `nextCursor`, or a
   runaway `maxPages`), or a mid-interval switch all fall back to a **full snapshot install**.
@@ -743,7 +776,7 @@ unchanged remains valid.
 
 > **Gate ≠ server auth.** The gate is a **client-side** session-drop detector. It is **not** a
 > server-side authorization system and does not protect against same-origin JavaScript. Your server
-> must re-authorize every request (§3.3.11).
+> must re-authorize every request (§6.2).
 
 ### 8.2 Cold-start & warm cache (`bootstrap`)
 
@@ -906,7 +939,7 @@ upgrade can proceed.
 
 ### 8.12 Known limits & host boundaries
 
-- **Gate != server authorization.** Section 3.5.1. The server must re-authorize every request.
+- **Gate != server authorization.** See §8.1 and §6.2. The server must re-authorize every request.
 - **IndexedDB is not encrypted.** At-rest encryption, if required, is a host/browser responsibility;
   Data Hub stores records as given.
 - **Checksum != encryption.** Digests (`fnv1a32`, `digestChunks`) detect corruption, not tampering, and
@@ -921,6 +954,13 @@ This is the complete public surface. Every item below is reachable from the pack
 (`@smilodon/data-hub`) unless noted as a subpath (`./worker`) or the testing entrypoint
 (`src/sync/testing.ts`). Stability tiers: **`@stable`** (SemVer-guarded), **`@provisional`** (public;
 shape may tune in a minor), **`@internal`** (not supported; deep imports unsupported).
+
+> **Stability and versioning policy.** `@stable` APIs follow SemVer: a breaking change to any `@stable`
+> export requires a major version bump. `@provisional` exports are public and safe to depend on, but
+> their *shape* may be tuned in a **minor** release under a **separate, documented stability policy**
+> (see [`SUPPORT.md`](https://github.com/navidrezadoost/Smilodon/blob/main/packages/data-hub/SUPPORT.md))
+> — they are explicitly designated experimental contracts, not SemVer-guaranteed to a major boundary.
+> Do not assume provisional types are frozen across minor releases.
 
 ### 9.1 Stability summary
 
@@ -1095,13 +1135,13 @@ methods `attachSnapshot`, `seekToRow`, `seekToOffset`, `setSelectedKeys`, `isSel
 - Interfaces: `SyncBackend`, `SyncCheckpoint`, `SnapshotResponse`, `ConditionalResponse`,
   `IncrementalResponse`, `IncrementalChanges`, `IncrementalOp`, `VersionedDeltaResponse`, `VersionedDeltaOp`.
 
-**Policies** (see §3.3)
+**Policies** (see §7)
 - `SnapshotOncePolicy`, `SnapshotTtlPolicy`, `ConditionalSnapshotPolicy`, `IncrementalSincePolicy`,
   `VersionedDeltaPolicy`, `makePolicy(config, deps)`, `makeStrategyResolver(deps, resolveConfig)`.
 - Types: `PolicyDeps`, `PolicyConfig`, `PolicyResolver`, `SnapshotOnceOptions`, `SnapshotTtlOptions`,
   `ConditionalSnapshotOptions`, `IncrementalSinceOptions`, `VersionedDeltaOptions`.
 
-**Wire protocol** (see §3.3.4)
+**Wire protocol** (see §6.4)
 - `PROTOCOL_VERSION`, `HEADERS`, `snapshotPath`, `incrementalPath`, `deltaPath`.
 - `validateEnvelope`, `validateSnapshotBody`, `validateChangesBody`, `validateDeltaBody`,
   `validateNoChangeBody`, `validateResyncBody`, `chunksFromWire`.
@@ -1268,7 +1308,387 @@ try {
 }
 ```
 
-### 10.2 Upgrading
+### 10.2 Framework integration (complete apps)
+
+This subsection shows **complete, runnable-shaped** applications for each supported framework. Every
+app performs the same lifecycle against one dataset:
+
+1. build the shared Data Hub objects (**init**),
+2. read the pinned **dataset revision** (page 1),
+3. **bind** items into `Select`,
+4. handle **loading** and **error**,
+5. handle **selection**,
+6. **refresh** on a new revision,
+7. **mount/unmount** and clean up (dispose workers/coordinator, cancel in-flight reads).
+
+**Integration mode per framework.** Mode A/B use the existing Select packages directly:
+`@smilodon/react` (+ `@smilodon/data-hub-react`), `@smilodon/vanilla` (+ `@smilodon/data-hub-vanilla`),
+and `@smilodon/vue` / `@smilodon/svelte` / `@smilodon/solid` (Mode A, paged `items`). **Mode C is a
+different contract**: it is an **application-owned rendering-host** — you own the scroll DOM and render
+`SparseViewportController`'s materialized `window.rows` yourself (see §6.7). Mode C is **not** a drop-in
+sparse binding for every existing Select adapter; it only applies where you build the scroll host and
+the viewport around `DataHubSparseProvider`.
+
+> **Scope.** Angular is **discontinued** (no supported adapter). React Native is **outside the supported
+> IndexedDB runtime scope** (it does not provide a browser IndexedDB + DOM worker environment). Both are
+> intentionally omitted.
+
+#### 10.2.1 Shared Data Hub initialization
+
+All five apps reuse the same explicitly defined initialization. This is the **only** Data-Hub-specific
+code; the framework examples below import `createDataHub` and the per-framework `Select` component.
+
+```ts
+import {
+  AccessGate, IdbStore, SnapshotInstaller, ScopedHub, CURRENT_SCHEMA_VERSION,
+  resolveConfig,
+} from '@smilodon/data-hub';
+import type { DatasetRef, DatasetRevision } from '@smilodon/data-hub';
+
+export interface DataHub {
+  readonly hub: ScopedHub;
+  readonly gate: AccessGate;
+  readonly ref: DatasetRef;
+  readonly config: ReturnType<typeof resolveConfig>;
+  /** Read one page pinned to `revision`. */
+  page(revision: DatasetRevision, afterKey?: string): Promise<{ items: { value: string; label: string }[]; nextCursor: string | null }>;
+  dispose(): void;
+}
+
+export function createDataHub(scopeIdentity: string, datasetKey: string): DataHub {
+  const config = resolveConfig({ databaseName: 'app-data', offlinePolicy: 'strict-online' });
+  const store = new IdbStore({ databaseName: config.databaseName, schemaVersion: CURRENT_SCHEMA_VERSION });
+  const installer = new SnapshotInstaller(store, { schemaVersion: 1 });
+  const gate = new AccessGate();
+  const hub = new ScopedHub(gate, store, installer);
+  const ref: DatasetRef = { datasetKey, scopeIdentity };
+
+  // Unlock after your backend authorizes (epoch must strictly increase).
+  gate.unlock(scopeIdentity, 1);
+
+  return {
+    hub, gate, ref, config,
+    async page(revision, afterKey) {
+      const res = await hub.readPage(ref, revision, { limit: 50, afterKey });
+      const items = res.records.map((r) => ({ value: String(r.optionKey), label: String(r.optionKey) }));
+      return { items, nextCursor: res.nextCursor ?? null };
+    },
+    dispose() { gate.revoke(); },
+  };
+}
+```
+
+The apps below assume a `revision` known to the host (e.g. from `hub.installSnapshot(...)` or a prior
+`bootstrap` — see §8.2). Each demonstrates loading/error/selection/refresh/cleanup explicitly.
+
+#### 10.2.2 Vanilla / Web Components (Mode A + Mode B)
+
+Exact install and compatible versions:
+
+```sh
+npm install @smilodon/data-hub@^1.0.0 @smilodon/vanilla@^1.13.0
+npm install @smilodon/data-hub-vanilla@^1.0.0   # optional Mode B (attachDataHubSelect)
+```
+
+Mode A — page the gated hub and call `setItems` (the `@smilodon/vanilla` element is replacement-model):
+
+```ts
+import { createSelect, setItems, setError } from '@smilodon/vanilla';
+import type { DatasetRevision } from '@smilodon/data-hub';
+import { createDataHub } from './shared-init';
+
+export function mountVanilla(container: HTMLElement, revision: DatasetRevision) {
+  const dh = createDataHub('tenant-42', 'customers');
+  let selected: string | undefined;
+  let disposed = false;
+
+  const element = createSelect({
+    items: [],
+    searchable: true,
+    placeholder: 'Search customers…',
+    onChange: (value) => { selected = String(value); },       // selection handling
+  });
+  container.appendChild(element);
+
+  const setBusy = (busy: boolean) => element.setAttribute('aria-busy', String(busy));
+
+  async function load(rev: DatasetRevision) {
+    setBusy(true);
+    try {
+      const { items } = await dh.page(rev);                    // dataset + revision access
+      if (disposed) return;
+      setItems(element, items);                                // Select binding (replacement model)
+    } catch (err) {
+      if (!disposed) setError(element, `Failed to load: ${(err as Error).message}`); // error handling
+    } finally {
+      if (!disposed) setBusy(false);                           // loading state
+    }
+  }
+
+  void load(revision);
+
+  return {
+    get selected() { return selected; },
+    refresh(next: DatasetRevision) { void load(next); },       // revision refresh
+    unmount() {                                                // mount/unmount + cleanup
+      disposed = true;
+      dh.dispose();
+      element.remove();
+    },
+  };
+}
+```
+
+Mode B — let the adapter own paging via `attachDataHubSelect`:
+
+```ts
+import { createDataHubItemSource, attachDataHubSelect, type SelectHost } from '@smilodon/data-hub-vanilla';
+import type { DatasetRevision } from '@smilodon/data-hub';
+import { createSelect, setItems, setError } from '@smilodon/vanilla';
+import { createDataHub } from './shared-init';
+
+export function mountVanillaModeB(container: HTMLElement, revision: DatasetRevision) {
+  const dh = createDataHub('tenant-42', 'customers');
+  const element = createSelect({ items: [], searchable: true, infiniteScroll: true });
+
+  // Adapt the vanilla element to the `SelectHost` interface the adapter expects. `setItems` is
+  // replacement-model, so the adapter re-sends the full accumulated list on every update.
+  const host: SelectHost = {
+    setItems: (items) => setItems(element, items),
+    addEventListener: (type, listener) => element.addEventListener(type, listener as EventListener),
+    removeEventListener: (type, listener) => element.removeEventListener(type, listener as EventListener),
+  };
+
+  const source = createDataHubItemSource({ hub: dh.hub, ref: dh.ref });
+  source.refresh(revision); // pin the source to `revision`
+  const binding = attachDataHubSelect({
+    host,
+    source,
+    onPage: () => element.setAttribute('aria-busy', 'false'),
+    onError: (err) => setError(element, `Load failed: ${(err as Error).message}`), // error handling
+  });
+  container.appendChild(element);
+  return { binding, unmount() { binding.detach(); dh.dispose(); element.remove(); } };
+}
+```
+
+#### 10.2.3 React (Mode A + Mode B)
+
+```sh
+npm install @smilodon/data-hub@^1.0.0 @smilodon/react@^1.16.0 @smilodon/data-hub-react@^1.0.0 react@>=18
+```
+
+Mode B with the `useDataHubSelect` hook (drives `onSearch`/`onLoadMore`):
+
+```tsx
+import { useEffect, useMemo, useState } from 'react';
+import { Select } from '@smilodon/react';
+import { useDataHubSelect } from '@smilodon/data-hub-react';
+import type { DatasetRevision } from '@smilodon/data-hub';
+import { createDataHub } from './shared-init';
+
+export function CustomersSelect({ revision }: { revision: DatasetRevision }) {
+  const dh = useMemo(() => createDataHub('tenant-42', 'customers'), []);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => () => dh.dispose(), [dh]);                  // cleanup on unmount
+
+  const { items, onSearch, onLoadMore, loading, error: loadError } = useDataHubSelect({
+    hub: dh.hub, ref: dh.ref, revision,                         // dataset + revision access + refresh
+    onError: (e) => setError((e as Error).message),             // error handling
+  });
+
+  useEffect(() => { if (loadError) setError((loadError as Error).message); }, [loadError]);
+
+  return (
+    <>
+      <Select
+        items={items}                                           // Select binding
+        searchable
+        loading={loading}                                       // loading state
+        error={error ? true : undefined}
+        value={selected ?? undefined}
+        onChange={(v) => setSelected(String(v))}                 // selection handling
+        onSearch={onSearch}
+        onLoadMore={onLoadMore}
+      />
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+```
+
+#### 10.2.4 Vue 3 (Mode A, SFC)
+
+```sh
+npm install @smilodon/data-hub@^1.0.0 @smilodon/vue@^1.13.0 vue@>=3.3
+```
+
+`CustomersSelect.vue` — an actual Vue 3 Single-File Component:
+
+```vue
+<script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue';
+import { Select } from '@smilodon/vue';
+import type { DatasetRevision } from '@smilodon/data-hub';
+import { createDataHub } from './shared-init';
+
+const props = defineProps<{ revision: DatasetRevision }>();
+
+const dh = createDataHub('tenant-42', 'customers');
+const items = ref<{ value: string; label: string }[]>([]);
+const selected = ref<string | number>('');
+const loading = ref(false);
+const error = ref<string | null>(null);
+
+async function load(rev: DatasetRevision) {
+  loading.value = true;
+  error.value = null;
+  try {
+    const res = await dh.page(rev);          // dataset + revision access
+    items.value = res.items;                 // Select binding
+  } catch (e) {
+    error.value = (e as Error).message;      // error handling
+  } finally {
+    loading.value = false;                   // loading state
+  }
+}
+
+watch(() => props.revision, (rev) => void load(rev), { immediate: true }); // revision refresh
+
+onBeforeUnmount(() => dh.dispose());         // mount/unmount cleanup
+</script>
+
+<template>
+  <!-- selection handling: v-model binds the selection back into `selected` -->
+  <Select
+    v-model="selected"
+    :items="items"
+    searchable
+    :error="error !== null"
+    placeholder="Search customers…"
+  />
+  <p v-if="loading">Loading…</p>
+  <p v-else-if="error" role="alert">{{ error }}</p>
+</template>
+```
+
+#### 10.2.5 Svelte 5 (Mode A, actual component)
+
+```sh
+npm install @smilodon/data-hub@^1.0.0 @smilodon/svelte@^2.3.0 svelte@>=5
+```
+
+`CustomersSelect.svelte` — an actual Svelte 5 component using runes:
+
+```svelte
+<script lang="ts">
+  import { onMount, onDestroy } from 'svelte';
+  import { Select } from '@smilodon/svelte';
+  import type { DatasetRevision } from '@smilodon/data-hub';
+  import { createDataHub } from './shared-init';
+
+  let { revision }: { revision: DatasetRevision } = $props();
+
+  const dh = createDataHub('tenant-42', 'customers');
+  let items = $state<{ value: string; label: string }[]>([]);
+  let selected = $state<string | number>('');
+  let loading = $state(false);
+  let error = $state<string | null>(null);
+
+  async function load(rev: DatasetRevision) {
+    loading = true;
+    error = null;
+    try {
+      const res = await dh.page(rev);        // dataset + revision access
+      items = res.items;                     // Select binding
+    } catch (e) {
+      error = (e as Error).message;          // error handling
+    } finally {
+      loading = false;                       // loading state
+    }
+  }
+
+  $effect(() => { void load(revision); });   // revision refresh (re-runs when `revision` changes)
+
+  onMount(() => {});
+  onDestroy(() => dh.dispose());             // mount/unmount cleanup
+</script>
+
+<Select
+  bind:value={selected}
+  {items}
+  searchable
+  error={error !== null}
+  placeholder="Search customers…"
+/>
+{#if loading}<p>Loading…</p>{:else if error}<p role="alert">{error}</p>{/if}
+```
+
+#### 10.2.6 SolidJS (Mode A, actual TSX)
+
+```sh
+npm install @smilodon/data-hub@^1.0.0 @smilodon/solid@^1.13.0 solid-js@>=1.8
+```
+
+`CustomersSelect.tsx` — an actual Solid component using signals:
+
+```tsx
+import { createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { Select } from '@smilodon/solid';
+import type { DatasetRevision } from '@smilodon/data-hub';
+import { createDataHub } from './shared-init';
+
+export function CustomersSelect(props: { revision: DatasetRevision }) {
+  const dh = createDataHub('tenant-42', 'customers');
+  const [items, setItems] = createSignal<{ value: string; label: string }[]>([]);
+  // `SelectValue` is `string | number | Array<string | number>`; mirror it so `value`/`onChange` typecheck.
+  const [selected, setSelected] = createSignal<string | number | Array<string | number>>('');
+  const [loading, setLoading] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+
+  async function load(rev: DatasetRevision) {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await dh.page(rev);        // dataset + revision access
+      setItems(res.items);                   // Select binding
+    } catch (e) {
+      setError((e as Error).message);        // error handling
+    } finally {
+      setLoading(false);                     // loading state
+    }
+  }
+
+  // revision refresh — tracks props.revision
+  createEffect(() => { void load(props.revision); });
+
+  onMount(() => {});
+  onCleanup(() => dh.dispose());             // mount/unmount cleanup
+
+  return (
+    <>
+      <Select
+        items={items()}
+        value={selected()}
+        onChange={(v) => setSelected(v)}     // selection handling
+        searchable
+        placeholder="Search customers…"
+      />
+      {loading() ? <p>Loading…</p> : error() ? <p role="alert">{error()}</p> : null}
+    </>
+  );
+}
+```
+
+> **Mode C note (all frameworks).** None of the examples above is a Mode C binding. For windowed
+> virtualization you construct `new DataHubSparseProvider({ hub, ref, ... })` (§6.7) and render
+> `SparseViewportController`'s windowed `onWindowChange` rows in **your own** scroll container. That is
+> an application-owned rendering-host contract, available on `@smilodon/core@1.25.0+` with `./sparse`,
+> not a prop on the Select adapters.
+
+### 10.3 Upgrading
 
 - **Core `1.24.1` -> `1.25.0`** is an **additive** bump; the root `.` export is byte-for-byte
   unchanged. It unlocks the sparse viewport (Mode C). No code changes needed to keep Modes A/B.
@@ -1277,7 +1697,7 @@ try {
 - **Storage schema** upgrades are additive (`nav` store); you do not migrate data by hand - reopen at
   `CURRENT_SCHEMA_VERSION`.
 
-### 10.3 Performance notes
+### 10.4 Performance notes
 
 - Reads are revision-pinned and cursor-disjoint; `streamOrdered` never materializes the full set.
 - Sparse navigation answers deep ordinals from a projection (O(1)/O(log n)); the projection build is
@@ -1285,7 +1705,7 @@ try {
 - For very large data, keep `downloadConcurrency`/`maxInFlightBytes` modest; use `bounded-offline` with
   a realistic `maxStalenessMs` to avoid re-downloads.
 
-### 10.4 Troubleshooting
+### 10.5 Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -1301,9 +1721,9 @@ try {
 | Worker never runs | URL not resolved. | Use the `./worker` subpath or `dataHubWorkerUrl()`; else fall back to `indexeddb-range`. |
 | `SyncAccessBlockedError` | Server returned 401/403. | Re-authenticate in your `HostTransport`. |
 | `SyncBackoffExhaustedError` | Network kept failing. | Retry later; raise `maxRetries`. |
-| `DataHubSparseProvider` "not exported" | Sparse `./sparse` not in your `@smilodon/core`. | Use a Core build that ships `./sparse`, or Modes A/B. |
+| `DataHubSparseProvider` "not exported" | Its package `@smilodon/data-hub` is not installed, or you imported it from `@smilodon/core`. `DataHubSparseProvider` is exported by **`@smilodon/data-hub`** (this package); it is *not* a Core export. | Import `DataHubSparseProvider` from `@smilodon/data-hub`. If `SparseViewportController` is also missing, the separate Core `./sparse` subpath is absent — use `@smilodon/core@1.25.0+` or Modes A/B. These are two independent package contracts. |
 
-### 10.5 FAQ
+### 10.6 FAQ
 
 **Do I need `@smilodon/core`?** Only for Mode C (sparse viewport). Modes A/B need only
 `@smilodon/data-hub` (+ an adapter for Mode B).
@@ -1322,7 +1742,7 @@ its own revision stream, cache and nav projection.
 
 **Which sync policy should I start with?** `conditional-snapshot` if your server supports ETags;
 `snapshot-once` for immutable reference data; `incremental-since`/`versioned-delta` for change-heavy
-data (§3.3.6).
+data (see §7).
 
 ## 11 Coverage matrix
 
@@ -1396,16 +1816,19 @@ Every `DataHubErrorCode` is documented in [§9.11 ](#911-error-reference). Mappi
 
 | Framework | Mode A | Mode B | Mode C |
 | --- | --- | --- | --- |
-| Vanilla | [§10.1 R1](#101-recipes-10) (`createSelect`) | `attachDataHubSelect` ([§9 ](#9-public-api--error-reference)) | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
-| React | `items` array ([§10.1 R8](#101-recipes-10)) | `useDataHubSelect` ([§10.1 R8](#101-recipes-10)) | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
-| Vue | Mode A only | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
-| Svelte | Mode A only | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
-| Solid | Mode A only | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
+| Vanilla / Web Components | [§10.2.2](#1022-vanilla--web-components-mode-a--mode-b) (`createSelect` + `setItems`) | [§10.2.2](#1022-vanilla--web-components-mode-a--mode-b) (`attachDataHubSelect`) | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
+| React | [§10.2.3](#1023-react-mode-a--mode-b) (`items` prop) | [§10.2.3](#1023-react-mode-a--mode-b) (`useDataHubSelect`) | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
+| Vue 3 (SFC) | [§10.2.4](#1024-vue-3-mode-a-sfc) | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
+| Svelte 5 (component) | [§10.2.5](#1025-svelte-5-mode-a-actual-component) | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
+| SolidJS (TSX) | [§10.2.6](#1026-solidjs-mode-a-actual-tsx) | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
 | Angular | **discontinued** | n/a | n/a |
-| React Native | out of scope | n/a | n/a |
+| React Native | out of scope (no browser IndexedDB/DOM worker) | n/a | n/a |
 
-Typechecked fixtures for these snippets live in
-[`examples/readme-examples.ts`](../../examples/readme-examples.ts) (compiled by root `tsc --noEmit`).
+The shared Data Hub initialization every app uses is
+[§10.2.1](#1021-shared-data-hub-initialization). Typechecked fixtures for these snippets live in
+[`examples/readme-examples.ts`](https://github.com/navidrezadoost/Smilodon/blob/main/examples/readme-examples.ts)
+(compiled by root `tsc --noEmit`); the framework components are additionally compiled by the
+doc-example verification described in [§11.7](#117-verification).
 
 ### 11.6 Lifecycle -> example
 
@@ -1425,16 +1848,40 @@ Typechecked fixtures for these snippets live in
 
 ### 11.7 Verification
 
-- **README example typecheck:** `examples/readme-examples.ts` is compiled by root `tsc --noEmit`
-  against workspace source. If an example drifts from the API, this fails. High-risk snippets
-  (quick-start, bootstrap, sync policies, sparse) are additionally executed by the packed-consumer
-  fixture against the real tarball.
-- **Packed-consumer isolation:** unrelated framework fixture errors (e.g. a Solid JSX intrinsic) are
-  isolated in a dedicated doc-example tsconfig rather than filtering compiler output to fake success —
-  the documented examples are typechecked as whole files.
+Everything in this manual that is presented as **executable-shaped code** is typechecked; the
+framework components are additionally compiled by their real framework compilers. Only
+**constructor-signature illustrations** (e.g. `new AccessGate(options?: AccessGateOptions)` in §9) are
+non-executable reference material and are excluded from compilation.
+
+- **Reproducible command:**
+  ```sh
+  npm run docs:verify-examples -w @smilodon/data-hub
+  ```
+  This:
+  1. extracts every fenced `ts`/`tsx`/`vue`/`svelte` block from this README into
+     `packages/data-hub/qualification/doc-examples/` (excluding the signature-illustration blocks that
+     are explicitly marked non-executable),
+  2. typechecks the TypeScript/TSX fixtures with `tsc -p` against the workspace source (`paths`
+     mapping), and
+  3. compiles the Vue SFC and Svelte component with their real compilers (`@vue/compiler-sfc`,
+     `svelte/compiler`) to confirm they parse and their `<script>` blocks typecheck.
+
+  It exits non-zero on any drift between an example and the public API. The fixtures are committed so
+  the check runs reproducibly in CI without re-parsing prose heuristics by hand.
+- **Typechecked vs executed (explicit).** The examples are **typechecked/compiled**, not executed
+  against a live IndexedDB store in this step; do not read this as runtime execution. Runtime execution
+  of high-risk paths (quick-start, bootstrap, sync policies, sparse provider) is covered separately by
+  the packed-consumer and packed-sparse-browser qualifications against the real tarballs
+  (`qualification/packed-consumer.mjs`, `qualification/packed-sparse-browser.mjs`).
+- **Fixtures:** `packages/data-hub/qualification/doc-examples/` holds the extracted fixtures, a base
+  `tsconfig.json`, and a per-fixture `tsconfig.<block>.json` derived from it (so each example compiles
+  in isolation at the correct `jsxImportSource`); the Solid JSX fixture is compiled under
+  `jsxImportSource: solid-js` so its compilation is a real framework check rather than a suppressed
+  error. The `paths` in the generated tsconfigs resolve `@smilodon/*` to each package's built
+  `dist/types`, so examples are checked against the real published type surface.
 
 ---
 
 ## 12 License
 
-MIT (c) Navid Rezadoost. See [`LICENSE`](../../LICENSE).
+MIT (c) Navid Rezadoost. See [`LICENSE`](https://github.com/navidrezadoost/Smilodon/blob/main/LICENSE).

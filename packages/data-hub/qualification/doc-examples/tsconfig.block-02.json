@@ -1,0 +1,66 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "solid-js",
+    "allowJs": false,
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "baseUrl": "/home/navidrezadoost/Documents/Github/Smilodon",
+    "paths": {
+      "@smilodon/core": [
+        "packages/core/dist/types/src/index.d.ts"
+      ],
+      "@smilodon/core/sparse": [
+        "packages/core/src/sparse/index.ts"
+      ],
+      "@smilodon/core/native-types": [
+        "packages/core/src/native-types.ts"
+      ],
+      "@smilodon/react": [
+        "packages/react/dist/types/index.d.ts"
+      ],
+      "@smilodon/react-native": [
+        "packages/react-native/src/index.ts"
+      ],
+      "@smilodon/solid": [
+        "packages/solid/dist/types/index.d.ts"
+      ],
+      "@smilodon/angular": [
+        "packages/angular/src/index.ts"
+      ],
+      "@smilodon/vue": [
+        "packages/vue/dist/types/index.d.ts"
+      ],
+      "@smilodon/svelte": [
+        "packages/svelte/dist/types/index.d.ts"
+      ],
+      "@smilodon/vanilla": [
+        "packages/vanilla/dist/types/index.d.ts"
+      ],
+      "@smilodon/data-hub": [
+        "packages/data-hub/dist/types/index.d.ts"
+      ],
+      "@smilodon/data-hub-vanilla": [
+        "packages/data-hub-vanilla/dist/types/index.d.ts"
+      ],
+      "@smilodon/data-hub-react": [
+        "packages/data-hub-react/dist/types/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "block-02.tsx"
+  ]
+}
