@@ -269,23 +269,22 @@ export type _UseDataHubSelect = typeof useDataHubSelect;
   console.log('E2 — typecheck (Bundler) [primary gate]…');
   run('npx', ['tsc', '--project', 'tsconfig.bundler.json', '--noEmit'], fixture);
 
-  // INFORMATIONAL: `moduleResolution: NodeNext` is stricter about extensioned relative
-  // imports. The shipped .d.ts use extensionless relative imports, so a deep sub-export
-  // re-exported via `export *` (e.g. DataHubSparseProvider through ./sparse) is not visible
-  // under NodeNext. Recorded (non-fatal) as a documented limitation; Bundler resolution is
-  // the supported consumer contract.
+  // `moduleResolution: NodeNext` requires extensioned relative specifiers in `.d.ts`. The shipped
+  // declarations are normalised by qualification/fix-dts-extensions.mjs (run as part of `build`),
+  // so deep sub-exports re-exported via `export *` (e.g. DataHubSparseProvider through ./sparse)
+  // now resolve under NodeNext too. This is a real gate (not informational).
   let nodenextReport;
   try {
     run('npx', ['tsc', '--project', 'tsconfig.nodenext.json', '--noEmit'], fixture);
-    nodenextReport = 'NodeNext typecheck PASSED (extensionless .d.ts resolved).';
+    nodenextReport = 'NodeNext typecheck PASSED (.d.ts relative specifiers carry .js extensions).';
     console.log('E2 — typecheck (NodeNext): passed');
   } catch (e) {
     nodenextReport =
-      'NodeNext typecheck did NOT fully pass — known limitation: shipped dist/types/*.d.ts use ' +
-      'extensionless relative imports, so `export *` sub-exports are not visible under NodeNext. ' +
-      'Use moduleResolution: Bundler/Node10. (Non-fatal; Bundler is the supported contract.)\n\n' +
-      `tsc output:\n${e.stdout || ''}`;
-    console.log('E2 — typecheck (NodeNext): known limitation recorded (non-fatal)');
+      'NodeNext typecheck FAILED — shipped dist/types/*.d.ts still fail to resolve under NodeNext. ' +
+      'Run `node qualification/fix-dts-extensions.mjs` as part of the build (it is wired into `build`).\n\n' +
+      `tsc output:\n${e.stdout || ''}\n${e.stderr || ''}`;
+    console.log('E2 — typecheck (NodeNext): FAILED');
+    throw new Error('NodeNext typecheck failed');
   }
   await writeFile(join(evidenceDir, 'TYPECHECK-NODENEXT.log'), `${nodenextReport}\n`);
 

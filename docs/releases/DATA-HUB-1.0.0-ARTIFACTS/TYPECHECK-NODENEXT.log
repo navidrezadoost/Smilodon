@@ -1,4 +1,1 @@
-NodeNext typecheck did NOT fully pass — known limitation: shipped dist/types/*.d.ts use extensionless relative imports, so `export *` sub-exports are not visible under NodeNext. Use moduleResolution: Bundler/Node10. (Non-fatal; Bundler is the supported contract.)
-
-tsc output:
-
+NodeNext typecheck PASSED (.d.ts relative specifiers carry .js extensions).
