@@ -6,8 +6,8 @@
   "requiredCandidate": "3f6a0dd1cb214725feb3321c9d99a3e597842bc4",
   "authorizedIdentitySetDigest": {
     "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
-    "count": 1063,
-    "digest": "d5fe3ebd14b34289fb3113e9765e097eb2b26f249a58a14aaf138464d3b244ab"
+    "count": 1068,
+    "digest": "4e7bcd0b45d68a08ff045642f6d61a6580c5470aae1dcf77c667f8c3b7448f44"
   },
   "decisions": {
     "D1": {
@@ -66,6 +66,26 @@
         "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: does not activate the first option when an empty single-select opens",
         "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: keeps empty multi-select unactivated and allows keyboard activation",
         "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: restores a selected item as active when opening a single-select"
+      ],
+      "successorsBelongToApprovedSet": true,
+      "doubleCounted": false
+    },
+    {
+      "transitionId": "SM-1.25.1-whitespace-render",
+      "introducingCommit": "281882ae3b1e103b4be080ba6c156faa57d1fe25",
+      "decision": "SM-1.25.1-CLIPBOARD-01-R3",
+      "description": "The option-render filter now trims leading/trailing whitespace exactly like the search filter and minSearchCharacters gate. The historical 'characterizes a whitespace-query mismatch' assertion characterized a known defect (rendered [] while the search event reported count:1); it is superseded and renamed to assert the corrected contract. Four net-new whitespace-render regression assertions were added.",
+      "supersededIdentity": {
+        "identity": "core-unit :: packages/core/tests/phase-1-search-pagination-characterization.spec.ts :: Phase 1 search and pagination characterization :: characterizes a whitespace-query mismatch between search event results and rendered options",
+        "baselineStatus": "passed",
+        "candidateStatus": "removed"
+      },
+      "successorIdentities": [
+        "core-unit :: packages/core/tests/phase-1-search-pagination-characterization.spec.ts :: Phase 1 search and pagination characterization :: renders the same trimmed result set that the search event reports for a whitespace query",
+        "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: trailing whitespace renders the same options as the trimmed query",
+        "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: leading whitespace renders the same options as the trimmed query",
+        "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: a whitespace-only query shows the full list, matching the trimmed-empty contract",
+        "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: renders trimmed matches after a host setItems replacement (legacy remote)"
       ],
       "successorsBelongToApprovedSet": true,
       "doubleCounted": false
@@ -10701,6 +10721,56 @@
       "acceptanceCategory": "historical-addition",
       "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
       "technicalLeadDecision": "SM-DH-GA-01-R3"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/phase-1-search-pagination-characterization.spec.ts :: Phase 1 search and pagination characterization :: renders the same trimmed result set that the search event reports for a whitespace query",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": null,
+      "introducingSubject": "",
+      "acceptanceCategory": "semantic-transition-successor",
+      "rationale": "Renamed successor of the whitespace-query characterization: now asserts the corrected contract (rendered options match the search-event count) instead of characterizing the old empty-render defect.",
+      "technicalLeadDecision": "SM-1.25.1-CLIPBOARD-01-R3"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: trailing whitespace renders the same options as the trimmed query",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": null,
+      "introducingSubject": "",
+      "acceptanceCategory": "semantic-transition-successor",
+      "rationale": "Net-new passing regression asserting whitespace-render parity for the corrected search contract (SM-1.25.1-CLIPBOARD-01).",
+      "technicalLeadDecision": "SM-1.25.1-CLIPBOARD-01-R3"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: leading whitespace renders the same options as the trimmed query",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": null,
+      "introducingSubject": "",
+      "acceptanceCategory": "semantic-transition-successor",
+      "rationale": "Net-new passing regression asserting whitespace-render parity for the corrected search contract (SM-1.25.1-CLIPBOARD-01).",
+      "technicalLeadDecision": "SM-1.25.1-CLIPBOARD-01-R3"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: a whitespace-only query shows the full list, matching the trimmed-empty contract",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": null,
+      "introducingSubject": "",
+      "acceptanceCategory": "semantic-transition-successor",
+      "rationale": "Net-new passing regression asserting whitespace-render parity for the corrected search contract (SM-1.25.1-CLIPBOARD-01).",
+      "technicalLeadDecision": "SM-1.25.1-CLIPBOARD-01-R3"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: renders trimmed matches after a host setItems replacement (legacy remote)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": null,
+      "introducingSubject": "",
+      "acceptanceCategory": "semantic-transition-successor",
+      "rationale": "Net-new passing regression asserting whitespace-render parity for the corrected search contract (SM-1.25.1-CLIPBOARD-01).",
+      "technicalLeadDecision": "SM-1.25.1-CLIPBOARD-01-R3"
     }
   ],
   "legacyApprovedChanges": [
