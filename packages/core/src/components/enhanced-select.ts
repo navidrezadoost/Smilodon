@@ -4982,21 +4982,27 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
    * Clear search query and restore full option list
    */
   clearSearch(): void {
-    if (
-      this._dataLoadingConfig.protocol === 'acknowledged'
-      && this._dataRequestCoordinator
-    ) {
-      // Acknowledged (remote, hybrid, AND local-page) search: route through the
-      // canonical search path so the coordinator query/generation stay in sync
-      // and its query-generation invalidation rules apply. Before this, the
-      // local-page path cleared only the component query and left the
-      // coordinator query/generation stale, so an in-flight completion for the
-      // cleared query was still `accepted` after clearing (Issue #191). Local
-      // mode issues no search request and leaves the accepted dataset untouched;
-      // remote/hybrid restore their retained browse snapshot via setQuery('').
-      this._input.value = '';
-      this._handleSearch('');
-      return;
+    if (this._dataLoadingConfig.protocol === 'acknowledged') {
+      if (this._acknowledged.acknowledgedSearchMode === 'local') {
+        // Local-page acknowledged clear (Issue #191): synchronize the
+        // coordinator query through the existing local dispatch path so its
+        // generation advances and a cleared query's in-flight completion becomes
+        // `stale`, WITHOUT routing through `_handleSearch('')`. `_handleSearch`
+        // opens the popup when closed and emits `onSearch`, which the previous
+        // local clear never did; this preserves both interaction boundaries. A
+        // pending projection defers the clear through the existing settlement
+        // mechanism (no separate state machine).
+        this._acknowledged.handleLocalSearchClear();
+        return;
+      }
+      if (this._dataRequestCoordinator) {
+        // Remote/hybrid acknowledged search: route through the canonical search
+        // path (owned by the acknowledged controller); it restores the retained
+        // browse snapshot and never falls through to the popup-opening path.
+        this._input.value = '';
+        this._handleSearch('');
+        return;
+      }
     }
     this._state.searchQuery = '';
     if (this._config.searchable) {

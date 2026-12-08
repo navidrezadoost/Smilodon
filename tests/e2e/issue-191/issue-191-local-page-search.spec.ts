@@ -71,7 +71,14 @@ async function boot(page: Page) {
   await page.waitForFunction(() => Boolean(customElements.get('enhanced-select')));
 }
 
-type InstallOptions = { initial: OptionRecord[]; searchMode?: 'local' | 'remote'; selectExisting?: boolean };
+type InstallOptions = {
+  initial: OptionRecord[];
+  searchMode?: 'local' | 'remote';
+  selectExisting?: boolean;
+  searchable?: boolean;
+  /** When true, `window.__filterOnLoadMore` filters load-more rows (consumer repro). */
+  filterOnLoadMore?: boolean;
+};
 
 /**
  * Installs a searchable grouped SingleSelect on the real acknowledged protocol.
@@ -79,7 +86,7 @@ type InstallOptions = { initial: OptionRecord[]; searchMode?: 'local' | 'remote'
  * `normalizedQuery` (exhausted) — the reported consumer behavior.
  */
 async function installSelect(page: Page, options: InstallOptions) {
-  await page.evaluate(({ initial, searchMode, selectExisting, dataset, pageSize }) => {
+  await page.evaluate(({ initial, searchMode, selectExisting, searchable, dataset, pageSize }) => {
     const w = window as any;
     w.__dataset = dataset;
     w.__events = [];
@@ -88,7 +95,7 @@ async function installSelect(page: Page, options: InstallOptions) {
     el.id = 'local-page';
     document.body.appendChild(el);
     el.updateConfig({
-      searchable: true,
+      searchable,
       multiple: false,
       groupBy: 'group',
       clearControl: { enabled: true, clearSearch: true, clearSelection: true, hideWhenEmpty: false },
@@ -122,6 +129,7 @@ async function installSelect(page: Page, options: InstallOptions) {
     initial: options.initial,
     searchMode: options.searchMode ?? 'local',
     selectExisting: options.selectExisting === true,
+    searchable: options.searchable !== false,
     dataset: DATASET,
     pageSize: PAGE_SIZE,
   });
@@ -183,9 +191,30 @@ function check<T>(actual: T, expected: T, hint: string, evidence?: Evidence) {
   expect(actual, `${hint}${evidence ? `\n${JSON.stringify(evidence, null, 2)}` : ''}`).toEqual(expected);
 }
 
+/** Waits (bounded) until a coordinator request is in flight, or `hasMore` allows one. */
+async function waitActiveOrEligible(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const el = document.querySelector('#local-page') as any;
+    const coord = el._dataRequestCoordinator;
+    const waitActive = async (ms: number) => {
+      const start = performance.now();
+      while (performance.now() - start < ms) {
+        if (coord.getSnapshot().activeRequest) return true;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return false;
+    };
+    const hasActive = await waitActive(300);
+    if (!hasActive && coord.getSnapshot().hasMore) {
+      el._loadMoreItems('manual');
+      await waitActive(1000);
+    }
+  });
+}
+
 /** Like `snapshot` but reads raw state WITHOUT settling — for while a request is in flight. */
 async function snapshotInFlight(page: Page, label: string): Promise<Evidence> {
-  await page.waitForTimeout(80);
+  await waitActiveOrEligible(page);
   return page.evaluate((lbl) => {
     const el = document.querySelector('#local-page') as any;
     const c = el._dataRequestCoordinator.getSnapshot();
@@ -224,9 +253,27 @@ async function typeQuery(page: Page, text: string) {
 }
 
 async function answerActiveFiltered(page: Page): Promise<{ kind: string; result: string } | null> {
-  const answered = await page.evaluate(() => {
+  // Deterministic across browsers: the sentinel IntersectionObserver may not have
+  // fired yet (Firefox is slower). If no request is active but pagination is
+  // still eligible, trigger the load-more through the public path, then answer.
+  const answered = await page.evaluate(async () => {
     const el = document.querySelector('#local-page') as any;
-    const request = el._dataRequestCoordinator.getSnapshot().activeRequest;
+    const coord = el._dataRequestCoordinator;
+    const waitActive = async (ms: number) => {
+      const start = performance.now();
+      while (performance.now() - start < ms) {
+        if (coord.getSnapshot().activeRequest) return true;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return false;
+    };
+    let hasActive = await waitActive(300);
+    if (!hasActive && coord.getSnapshot().hasMore) {
+      // Public load-more trigger (same entry the visible button uses).
+      el._loadMoreItems('manual');
+      hasActive = await waitActive(1000);
+    }
+    const request = coord.getSnapshot().activeRequest;
     if (!request) return null;
     const result = el.completeDataRequest(window.__answerFiltered(request));
     return { kind: request.kind, result } as const;
@@ -264,6 +311,18 @@ async function programmaticClear(page: Page) {
   await page.evaluate(() => document.querySelector('#local-page').clearSearch());
   await page.waitForTimeout(80);
 }
+
+const isOpen = (page: Page) => page.evaluate(() => Boolean((document.querySelector('#local-page') as any)._state.isOpen));
+const openPopup = (page: Page) => page.evaluate(() => (document.querySelector('#local-page') as any).open());
+const closePopup = (page: Page) => page.evaluate(() => (document.querySelector('#local-page') as any).close());
+const selectedLabelText = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector('#local-page')!.shadowRoot!;
+    const label = root.querySelector('[part="selected-label"], [part="single-selected"]') as HTMLElement | null;
+    return label?.textContent?.trim() ?? null;
+  });
+const eventsOfType = (page: Page, type: string) =>
+  page.evaluate((t) => (window as any).__events.filter((e: any) => e.type === t), type);
 
 /**
  * Triggers the public clear button/API for a path, then reports the disposition
@@ -444,5 +503,166 @@ test.describe('Issue #191 — acknowledged local-page search', () => {
     ev = await snapshot(page, 'B: after clear');
     // Remote retains + restores browse state — the opposite of local mode.
     check(ev.acceptedValues, FIRST_PAGE_VALUES, 'remote RESTORES browse snapshot on clear', ev);
+  });
+
+  // ---- Section 3: bounded correctness — interaction boundaries of the fix ----
+
+  test('CORRECTNESS: programmatic clearSearch() while closed does NOT open the popup and does NOT emit onSearch', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE) });
+    // Establish a real non-empty query via a typed search, then close the popup.
+    await typeQuery(page, 'rooyan');
+    await answerActiveFiltered(page);
+    await closePopup(page);
+    await expect.poll(() => isOpen(page)).toBe(false);
+    const searchBeforeClear = (await eventsOfType(page, 'search')).length;
+
+    await page.evaluate(() => (document.querySelector('#local-page') as any).clearSearch());
+    await page.waitForTimeout(120);
+
+    // Previous popup-opening contract preserved: clearing does not open a closed popup.
+    check(await isOpen(page), false, 'popup stays closed after programmatic clearSearch()');
+    // No NEW onSearch notification emitted by the clear itself.
+    check((await eventsOfType(page, 'search')).length, searchBeforeClear, 'clearSearch() emits no onSearch');
+    // Coordinator synchronized: query cleared, generation advanced past the typed query.
+    const ev = await snapshot(page, 'after closed clear');
+    check(ev.coordinatorQuery, '', 'coordinator query cleared', ev);
+    check(ev.componentQuery, '', 'component query cleared', ev);
+  });
+
+  test('CORRECTNESS: clearing preserves the selected option identity and selected-label presentation', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE), selectExisting: true });
+    const before = await page.evaluate(() => {
+      const el = document.querySelector('#local-page') as any;
+      return { selected: el.getSelectedValues() as string[], label: el.shadowRoot.querySelector('[part="selected-label"], [part="single-selected"]')?.textContent?.trim() ?? null };
+    });
+    check(before.selected, ['r2'], 'selection present before clear');
+
+    await typeQuery(page, 'rooyan');
+    await answerActiveFiltered(page);
+    await programmaticClear(page);
+
+    const after = await page.evaluate(() => {
+      const el = document.querySelector('#local-page') as any;
+      return { selected: el.getSelectedValues() as string[], label: el.shadowRoot.querySelector('[part="selected-label"], [part="single-selected"]')?.textContent?.trim() ?? null };
+    });
+    check(after.selected, ['r2'], 'selection identity preserved across clearSearch()');
+    check(after.label, before.label, 'selected-label presentation unchanged across clearSearch()');
+  });
+
+  test('CORRECTNESS: non-searchable acknowledged component — clearSearch() keeps coordinator query empty and issues no request', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE), searchable: false });
+    await programmaticClear(page);
+    await page.waitForTimeout(80);
+    const ev = await snapshot(page, 'non-searchable after clear');
+    check(ev.coordinatorQuery, '', 'coordinator query empty', ev);
+    check(ev.activeRequest, null, 'no request issued', ev);
+    // No pagination load-more fired by the clear.
+    check((await eventsOfType(page, 'loadMore')).length, 0, 'no load-more issued by clear');
+  });
+
+  test('CORRECTNESS: repeated clearSearch() on an already-empty query is idempotent (no notification/request/generation churn)', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE) });
+    // Ensure empty to start.
+    await programmaticClear(page);
+    const gen = (await snapshot(page, 'baseline empty')).queryGeneration;
+    const searchCount = (await eventsOfType(page, 'search')).length;
+    const loadMoreCount = (await eventsOfType(page, 'loadMore')).length;
+
+    await programmaticClear(page);
+    await programmaticClear(page);
+    const ev = await snapshot(page, 'after repeated clears');
+    check(ev.coordinatorQuery, '', 'still empty', ev);
+    check(ev.queryGeneration, gen, 'no generation churn on repeated empty clear', ev);
+    check((await eventsOfType(page, 'search')).length, searchCount, 'no extra onSearch on repeated empty clear');
+    check((await eventsOfType(page, 'loadMore')).length, loadMoreCount, 'no extra load-more on repeated empty clear');
+  });
+
+  test('CORRECTNESS: the next eligible pagination request after clear carries the empty normalized query and the post-clear generation', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE) });
+    await typeQuery(page, 'rooyan');
+    // Answer the rooyan load-more with filtered rows but keep hasMore:true, so a
+    // pagination request remains eligible after the clear.
+    const answered = await page.evaluate(async () => {
+      const el = document.querySelector('#local-page') as any;
+      const coord = el._dataRequestCoordinator;
+      const waitActive = async (ms: number) => {
+        const start = performance.now();
+        while (performance.now() - start < ms) {
+          if (coord.getSnapshot().activeRequest) return true;
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        return false;
+      };
+      if (!(await waitActive(300)) && coord.getSnapshot().hasMore) {
+        el._loadMoreItems('manual');
+        await waitActive(1000);
+      }
+      const req = coord.getSnapshot().activeRequest;
+      if (!req) return null;
+      const items = (window as any).__dataset.filter((i: OptionRecord) => i.label.toLowerCase().includes('rooyan'));
+      return { kind: req.kind, result: el.completeDataRequest({ requestId: req.requestId, queryGeneration: req.queryGeneration, status: 'succeeded', items, hasMore: true }) };
+    });
+    check(answered, { kind: 'loadMore', result: 'accepted' }, 'rooyan partial load-more accepted');
+    const preClear = await snapshot(page, 'rooyan hasMore:true');
+    check(preClear.hasMore, true, 'pagination still eligible before clear', preClear);
+
+    await programmaticClear(page);
+    const afterClear = await snapshot(page, 'after clear');
+    check(afterClear.coordinatorQuery, '', 'coordinator cleared', afterClear);
+
+    // Explicit public trigger of the next eligible pagination request.
+    const triggered = await page.evaluate(async () => {
+      const el = document.querySelector('#local-page') as any;
+      const coord = el._dataRequestCoordinator;
+      el._loadMoreItems('manual');
+      const start = performance.now();
+      while (performance.now() - start < 1000 && !coord.getSnapshot().activeRequest) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      const req = coord.getSnapshot().activeRequest;
+      return req ? { kind: req.kind, normalizedQuery: req.normalizedQuery, queryGeneration: req.queryGeneration } : null;
+    });
+    expect(triggered, 'a pagination request was emitted').not.toBeNull();
+    if (!triggered) return;
+    check(triggered.normalizedQuery, '', 'next pagination request carries empty normalized query');
+    check(triggered.queryGeneration, afterClear.queryGeneration, 'next pagination request carries the post-clear generation');
+    // Leaves no in-flight request behind for subsequent tests.
+    await page.evaluate(() => {
+      const el = document.querySelector('#local-page') as any;
+      const req = el._dataRequestCoordinator.getSnapshot().activeRequest;
+      if (req) el.completeDataRequest({ requestId: req.requestId, queryGeneration: req.queryGeneration, status: 'exhausted', items: [], hasMore: false });
+    });
+  });
+
+  test('CORRECTNESS: clearSearch() while a projection is pending defers and settles to a cleared coordinator query', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE) });
+    await typeQuery(page, 'rooyan');
+    const answered = await answerActiveFiltered(page); // triggers a projection
+    check(answered, { kind: 'loadMore', result: 'accepted' }, 'load-more accepted (projection begins)');
+
+    // Call clearSearch() immediately — may land during projection settlement;
+    // the fix must not leave a retained non-empty query. Wait for the deferred
+    // value to drain and assert the converged state (empty + advanced generation).
+    await page.evaluate(() => (document.querySelector('#local-page') as any).clearSearch());
+    await settle(page);
+    const ev = await snapshot(page, 'after deferred clear settles');
+    check(ev.coordinatorQuery, '', 'deferred clear converged to empty coordinator query', ev);
+    check(ev.componentQuery, '', 'component query empty', ev);
+    check(ev.inputValue, '', 'input empty', ev);
+    check(ev.activeRequest, null, 'no request left in flight', ev);
+  });
+
+  test('CORRECTNESS: search-notification and request counts are stable across a single clear', async ({ page }) => {
+    await installSelect(page, { initial: DATASET.slice(0, PAGE_SIZE) });
+    await typeQuery(page, 'rooyan');
+    await answerActiveFiltered(page);
+    const searchBefore = (await eventsOfType(page, 'search')).length;
+    const loadMoreBefore = (await eventsOfType(page, 'loadMore')).length;
+
+    await programmaticClear(page);
+    const searchAfter = (await eventsOfType(page, 'search')).length;
+    const loadMoreAfter = (await eventsOfType(page, 'loadMore')).length;
+    check(searchAfter, searchBefore, 'clearSearch() adds no onSearch notification');
+    check(loadMoreAfter, loadMoreBefore, 'clearSearch() adds no pagination request');
   });
 });
