@@ -1,0 +1,107 @@
+{
+  "scenario": "R5-S2 focused packed sparse browser integration (Chromium)",
+  "engine": "chromium",
+  "archives": {
+    "@smilodon/core": {
+      "version": "1.25.0",
+      "file": "smilodon-core-1.25.0.tgz",
+      "bytes": 2504703,
+      "sha256": "f564ff6a4e0992575e3277569e4395393dcf0c5e5b3d517f77786fda3daa9442"
+    },
+    "@smilodon/data-hub": {
+      "version": "1.0.0",
+      "file": "smilodon-data-hub-1.0.0.tgz",
+      "bytes": 679982,
+      "sha256": "de8e102e26b244f2580d36d5d693a3a4cdcfc4614b0825e136d91a6e481b6239"
+    }
+  },
+  "checkCount": 21,
+  "passed": 21,
+  "failures": [],
+  "checks": [
+    {
+      "ok": true,
+      "name": "openQuery pins the active revision"
+    },
+    {
+      "ok": true,
+      "name": "logical count equals dataset size"
+    },
+    {
+      "ok": true,
+      "name": "top window renders (bounded, >0)"
+    },
+    {
+      "ok": true,
+      "name": "top window first DOM row is the first option"
+    },
+    {
+      "ok": true,
+      "name": "DOM row count is far smaller than the dataset (windowed)"
+    },
+    {
+      "ok": true,
+      "name": "deep seek returns a window"
+    },
+    {
+      "ok": true,
+      "name": "deep seek DOM shows the exact expected key at the window start"
+    },
+    {
+      "ok": true,
+      "name": "deep window stays bounded"
+    },
+    {
+      "ok": true,
+      "name": "search snapshot totalRows is EXACTLY the matching set size"
+    },
+    {
+      "ok": true,
+      "name": "search totalOptions is EXACTLY the matching set size"
+    },
+    {
+      "ok": true,
+      "name": "search window returns EXACTLY the expected keys, in order"
+    },
+    {
+      "ok": true,
+      "name": "selected-first promotes the selected key to row 0"
+    },
+    {
+      "ok": true,
+      "name": "selected key is NOT in the far window (out of view)"
+    },
+    {
+      "ok": true,
+      "name": "selection identity retained while out of the rendered window"
+    },
+    {
+      "ok": true,
+      "name": "disabled options carry disabled:true exactly where declared"
+    },
+    {
+      "ok": true,
+      "name": "grouped snapshot emits group-header rows distinct from option rows"
+    },
+    {
+      "ok": true,
+      "name": "new install advances the active revision"
+    },
+    {
+      "ok": true,
+      "name": "stale snapshot rejects after revision advance (no time travel)"
+    },
+    {
+      "ok": true,
+      "name": "fresh openQuery pins the new revision"
+    },
+    {
+      "ok": true,
+      "name": "controller.isDisposed after disconnect"
+    },
+    {
+      "ok": true,
+      "name": "post-release read of a released snapshot rejects"
+    }
+  ]
+}
