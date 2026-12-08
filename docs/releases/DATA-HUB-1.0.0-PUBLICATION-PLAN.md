@@ -30,6 +30,10 @@ settlement candidate and the release gate below is cleared.
 
 ## 1. What is (not) being released
 
+> **Pre-execution state (historical).** The "npm state" column below records the plan-time state
+> (all four `not published`). After execution all four are **published and `latest`** on public npm
+> — see §8.
+
 | Package | Version | Role | npm state |
 | --- | ---: | --- | --- |
 | `@smilodon/core` | `1.25.0` | Core components; **candidate** adds the additive `./sparse` subpath the Data Hub sparse path requires | **not published** (1.24.1 is the latest published) |
@@ -182,8 +186,10 @@ gh release create data-hub-v1.0.0 \
   --verify-tag
 ```
 
-(Author `DATA-HUB-1.0.0-GITHUB-RELEASE.md` at freeze time from the sections above; it is **not**
-created now.)
+(At execution time the release-note bodies were authored and are now versioned:
+`docs/releases/DATA-HUB-1.0.0-GITHUB-RELEASE.md` (this Release) and
+`docs/releases/CORE-1.25.0-GITHUB-RELEASE.md` (the `v1.25.0` Release). They are verbatim copies of
+the live Release bodies.)
 
 ---
 
