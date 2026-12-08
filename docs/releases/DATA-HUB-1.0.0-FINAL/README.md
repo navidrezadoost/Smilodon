@@ -45,9 +45,11 @@ scripts — references repo-only files and is inert in the published tarball). T
 `FINAL-MANIFEST.json` records the pack-time tree SHA; the publication candidate SHA is the commit
 that introduces this regenerated archive.
 
-The **R5 `PUBLIC-REGISTRY-DRY-RUN.log` is stale** (it reflects the `de8e102e` data-hub tarball and the
-`8c92d1a` candidate) and is retained only as a historical record. A fresh registry dry-run against the
-R6 tarballs must be produced before publication.
+The `PUBLIC-REGISTRY-DRY-RUN.log` has been **regenerated for R6** against the current head: all four
+`npm publish --dry-run --access public` runs exit `0`, the data-hub section reflects the regenerated
+tarball (686.8 kB), and the preflight confirms each target version is available at `registry.npmjs.org`
+(E404 = unpublished) and that the authenticated publisher (`navid_rezadoost`) owns the `@smilodon`
+scope. A real publish still requires the release owner's explicit authorization.
 
 Regenerate with:
 
