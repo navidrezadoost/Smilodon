@@ -119,7 +119,7 @@ describe('Phase 1 search and pagination characterization', () => {
     expect(element.getSelectedValues()).toEqual(['apple', 'cherry']);
   });
 
-  it('characterizes a whitespace-query mismatch between search event results and rendered options', async () => {
+  it('renders the same trimmed result set that the search event reports for a whitespace query', async () => {
     const element = mountSelect();
     element.setItems(items);
     element.updateConfig({ searchable: true });
@@ -132,10 +132,13 @@ describe('Phase 1 search and pagination characterization', () => {
     search(element, ' Apple ');
     const searchDetail = (await searchEvent).detail;
 
-    // This records the current 1.10.0 behavior; it is not the intended search contract.
+    // Fixed by SM-1.25.1-CLIPBOARD-01: the render filter now trims like the search
+    // filter, so the rendered options match the emitted count instead of rendering
+    // empty for a query that merely carries leading/trailing whitespace (common when
+    // pasting clipboard text). Previously this matched count:1 but rendered [].
     expect(searchDetail).toMatchObject({ query: ' Apple ', count: 1 });
     expect(searchDetail.results.map(({ value }) => value)).toEqual(['apple']);
-    expect(optionIndexes(element)).toEqual([]);
+    expect(optionIndexes(element)).toEqual([0]);
   });
 
   it('applies a host-delivered result after the query changes without request-generation filtering', () => {

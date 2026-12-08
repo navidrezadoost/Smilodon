@@ -5811,10 +5811,15 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const getValue = this._config.serverSide.getValueFromItem || ((item) => (item as any)?.value ?? item);
     const getLabel = this._config.serverSide.getLabelFromItem || ((item) => (item as any)?.label ?? String(item));
     
-    // Filter items by search query
+    // Filter items by search query. Trim to match the search/notification
+    // lifecycle (_filterItemsByQuery and the minSearchCharacters gate both trim).
+    // Without the trim, a query carrying leading/trailing whitespace (common when
+    // pasting clipboard text) passes _handleSearch's trimmed filter and notifies a
+    // non-zero count, but the render filter below matches on the untrimmed string
+    // and renders an empty popup. See SM-1.25.1-CLIPBOARD-01.
     const query = this._acknowledgedSearchMode === 'remote'
       ? ''
-      : this._state.searchQuery.toLowerCase();
+      : this._state.searchQuery.toLowerCase().trim();
     if (this._guarded.measurementQuery !== null && this._guarded.measurementQuery !== query) {
       this._invalidateGuardedMeasurements();
     }
