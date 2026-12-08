@@ -23,6 +23,20 @@ const requested = (process.env.QUALIFICATION_BROWSERS || 'chromium,firefox,webki
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
+/**
+ * The qualification server is a plain localhost HTTP static server. On hosts that export an ambient
+ * proxy (`HTTP_PROXY` / `HTTPS_PROXY`, often set to a corporate or dev proxy), Playwright launches
+ * the browsers WITH that proxy, and Firefox refuses to fetch any `use.proxy`-less localhost content
+ * through it — every `page.goto('http://127.0.0.1:5178/...')` fails with `NS_ERROR_NET_ERROR_RESPONSE`
+ * even though Chromium (which bypasses loopback by default) succeeds on the exact same server. Strip
+ * proxy-related variables from the child browser env so all three engines talk to localhost directly.
+ */
+const PROXY_ENV_KEYS = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'];
+const browserEnv: Record<string, string> = {};
+for (const [k, v] of Object.entries(process.env)) {
+  if (v !== undefined && !PROXY_ENV_KEYS.includes(k)) browserEnv[k] = v;
+}
+
 const allProjects = [
   { name: 'chromium', use: { ...devices['Desktop Chrome'] }, envExe: 'PLAYWRIGHT_CHROMIUM_EXECUTABLE' },
   { name: 'firefox', use: { ...devices['Desktop Firefox'] }, envExe: 'PLAYWRIGHT_FIREFOX_EXECUTABLE' },
@@ -37,14 +51,21 @@ const projects = allProjects
       name: p.name,
       use: {
         ...p.use,
-        ...(exe ? { launchOptions: { executablePath: exe } } : {}),
+        launchOptions: {
+          ...(exe ? { executablePath: exe } : {}),
+          env: browserEnv,
+        },
       },
     };
   });
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'integrated-browser.spec.ts',
+  // Two focused scenarios share one config:
+  //   - integrated-browser.spec.ts — N=100k integrated lifecycle (D1);
+  //   - runtime-evidence.spec.ts   — SM-DH-GA-01-R3 §3 idle-GC liveness / integrated sync / raw
+  //                                   retained-storage accounting (small datasets, injected clock).
+  testMatch: ['integrated-browser.spec.ts', 'runtime-evidence.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

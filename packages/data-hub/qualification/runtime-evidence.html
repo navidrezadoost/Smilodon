@@ -1,0 +1,570 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>@smilodon/data-hub — runtime evidence: idle-GC liveness, integrated sync, retained-storage accounting (SM-DH-GA-01-R3 · §3)</title>
+  </head>
+  <body>
+    <p id="status">starting…</p>
+    <script type="module">
+      // SM-DH-GA-01-R3 · §3 — runtime evidence on the SHIPPED bundle (../../dist/index.mjs), on REAL
+      // IndexedDB / Web Locks / BroadcastChannel. This complements (does not replace) the N=100k
+      // integrated scenario: smaller datasets, but it exercises the missing REAL production wiring.
+      //
+      //   §3.2  Integrated synchronization: a REAL provider "backend" produces snapshot transforms,
+      //         the strategy applies them through the REAL SnapshotInstaller (full install + overlay
+      //         delta), and a REAL SyncCoordinator drives state/freshness/commit/settlement while a
+      //         REAL post-publish GC hook (createLeaderGatedGcHook → runLeaderGc → reclaimRetired)
+      //         runs on the committed boundary. Publication → checkpoint settlement → post-publish
+      //         scheduling → reclamation all go through the genuine code paths.
+      //
+      //   §3.1  Idle-period liveness: with NO further publication, a REAL IdleGcScheduler must, on an
+      //         idle tick, AUTO-reclaim the retired revision once the retention floor has elapsed;
+      //         while the retention floor has NOT elapsed the tick must defer; a lease held past the
+      //         floor must defer AND reclaim only after the lease is released; and after dispose() no
+      //         pass may run. The cadence is driven by an INJECTED timer tick (no wall clock); the GC
+      //         retention clock is a controllable fake `now()` we advance explicitly.
+      //
+      //   §3.3  Retained-storage accounting: we count the RAW `records` and `nav` row keys directly
+      //         from IndexedDB across the WHOLE dataset scope (prefix `scope▸dataset▸`), broken down
+      //         per revision (active vs retired), before and after reclamation — never presenting the
+      //         active revision's resolved count as the dataset's total retained rows.
+
+      import {
+        IdbStore,
+        SnapshotInstaller,
+        AccessGate,
+        ScopedHub,
+        CURRENT_SCHEMA_VERSION,
+        TabLocks,
+        RevisionChannel,
+        createLeaderCoordinator,
+        createLeaderGatedGcHook,
+        SyncCoordinator,
+        IdleGcScheduler,
+        buildNavProjection,
+        fingerprintOf,
+      } from '../../dist/index.mjs';
+
+      const SEP = '\u0000'; // the store's dataset scope separator (scope NUL dataset NUL …)
+      // Key-prefix upper bound: appending the max code point after the separator yields a bound that
+      // sorts AFTER every key carrying this prefix (and before unrelated keys).
+      const rangeUpper = (prefix) => prefix + '\uffff';
+      const assert = (cond, msg) => {
+        if (!cond) throw new Error('ASSERT: ' + msg);
+      };
+      const now = () => performance.now();
+
+      // ---- data + provider ("backend") simulation --------------------------
+
+      const ROWS = 40;
+      function makeRecords(n, tag = '') {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const key = `r${String(i).padStart(4, '0')}`;
+          out.push({ key, value: { label: `Label ${i}${tag}`, n: i } });
+        }
+        return out;
+      }
+      function* toChunks(records, per) {
+        for (let i = 0, idx = 0; i < records.length; i += per, idx++) {
+          yield { index: idx, records: records.slice(i, i + per) };
+        }
+      }
+
+      /**
+       * A provider standing in for the sync backend. It returns the next publication a strategy will
+       * apply: a full snapshot, or overlay delta ops. Each call bumps the server "version" (the
+       * something-changed-upstream trigger) and carries it as an ETag checkpoint.
+       */
+      function makeProvider() {
+        let version = 1;
+        return {
+          get version() {
+            return version;
+          },
+          nextPublication(via) {
+            version += 1;
+            const etag = '"v' + version + '"';
+            if (via === 'full-snapshot') {
+              return { via, chunks: toChunks(makeRecords(ROWS, `#v${version}`), 10), etag };
+            }
+            const last = `r${String(ROWS - 1 - (version - 2)).padStart(4, '0')}`;
+            return {
+              via,
+              ops: [
+                { op: 'upsert', key: 'r0001', value: { label: `Label v${version}`, n: 1, v: version } },
+                { op: 'upsert', key: 'r0002', value: { label: `Label v${version}`, n: 2, v: version } },
+                { op: 'delete', key: last },
+              ],
+              etag,
+            };
+          },
+        };
+      }
+
+      // ---- tab / leader helpers -------------------------------------------
+
+      function makeTab(scopeIdentity, dbName) {
+        const store = new IdbStore({ databaseName: dbName, schemaVersion: CURRENT_SCHEMA_VERSION });
+        const installer = new SnapshotInstaller(store, { schemaVersion: CURRENT_SCHEMA_VERSION });
+        const gate = new AccessGate();
+        gate.unlock(scopeIdentity, 1);
+        const hub = new ScopedHub(gate, store, installer);
+        return { store, installer, gate, hub };
+      }
+      function makeLeader(tab, ref, tabId, identity) {
+        return createLeaderCoordinator(
+          {
+            locks: new TabLocks(navigator.locks || null, identity),
+            channel: new RevisionChannel(
+              typeof BroadcastChannel === 'function' ? (name) => new BroadcastChannel(name) : null,
+              ref.scopeIdentity,
+              tabId,
+            ),
+          },
+          { ref, tabId, getDb: () => tab.store.getDb(), authEpoch: () => tab.gate.currentGrant()?.epoch ?? 0 },
+        );
+      }
+
+      /** A strategy backed by the provider: applies a full install or an overlay delta via the installer. */
+      function providerStrategy(tab, ref, provider, via) {
+        return {
+          kind: via === 'delta' ? 'incremental-since' : 'conditional-snapshot',
+          async run(ctx) {
+            ctx.checkAccess();
+            ctx.enter('downloading', 'provider-fetch');
+            const pub = provider.nextPublication(via);
+            ctx.enter('applying', 'installer-apply');
+            let res;
+            if (pub.via === 'full-snapshot') {
+              res = await tab.installer.install(ref, pub.chunks, { checkpoint: { etag: pub.etag } });
+            } else {
+              res = await tab.installer.applyDelta(ref, pub.ops, { baseRevision: ctx.request.committedRevision });
+            }
+            ctx.checkAccess();
+            ctx.enter('publishing', 'atomic-publish');
+            return { kind: 'committed', via: pub.via, datasetRevision: res.datasetRevision, checkpoint: { etag: pub.etag } };
+          },
+        };
+      }
+
+      /** A manual, controllable timer: one armed tick fires on demand (no wall clock). */
+      function manualTimer() {
+        let pending = null;
+        return {
+          schedule: (_ms, fn) => {
+            pending = fn;
+            return { id: 1 };
+          },
+          cancel: () => {
+            pending = null;
+          },
+          fire: () => {
+            const fn = pending;
+            pending = null;
+            fn?.();
+          },
+        };
+      }
+
+      // ---- raw retained-storage accounting (§3.3) ------------------------
+
+      /** Count raw rows in a store whose key starts with `scope▸dataset▸`, split per revision. */
+      async function rawRows(db, storeName, ref) {
+        const prefix = `${ref.scopeIdentity}${SEP}${ref.datasetKey}${SEP}`;
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction([storeName], 'readonly');
+          const os = tx.objectStore(storeName);
+          const req = os.openCursor(IDBKeyRange.bound(prefix, rangeUpper(prefix)));
+          let total = 0;
+          const perRevision = new Map();
+          req.onsuccess = () => {
+            const cur = req.result;
+            if (!cur) {
+              resolve({ total, perRevision: Object.fromEntries(perRevision) });
+              return;
+            }
+            total += 1;
+            // key = scope▸dataset▸<16-digit revision>▸…
+            const rest = String(cur.key).slice(prefix.length);
+            const revStr = rest.slice(0, 16);
+            if (/^\d{16}$/.test(revStr)) {
+              const rev = Number(revStr);
+              perRevision.set(rev, (perRevision.get(rev) ?? 0) + 1);
+            }
+            cur.continue();
+          };
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      /** Full accounting snapshot: active revision, retired revisions, raw rows, resolved live count. */
+      async function accounting(tab, ref, label) {
+        const db = await tab.store.getDb();
+        // Raw manifests carry publicationStatus, not COMMITTED_ACTIVE/RETIRED; the ACTIVE vs RETIRED
+        // distinction is the active-pointer identity. Use the structured `listRevisions` descriptors
+        // (state) + the active pointer to avoid conflating the two.
+        const revisions = await tab.hub.listRevisions(ref);
+        const active = await tab.hub.getActiveManifest(ref);
+        const retired = revisions.filter((m) => m.state === 'RETIRED');
+        const records = await rawRows(db, 'records', ref);
+        const nav = await rawRows(db, 'nav', ref);
+        const activeLive = active ? await tab.store.countRecords(ref, active.datasetRevision) : 0;
+        return {
+          label,
+          activeRevision: active ? active.datasetRevision : null,
+          revisionStates: revisions.map((m) => ({ revision: m.revision, state: m.state })),
+          retiredRevisions: retired.map((m) => m.revision).sort((a, b) => a - b),
+          rawRecordRows: records.total,
+          rawNavRows: nav.total,
+          rawRecordRowsByRevision: records.perRevision,
+          resolvedActiveRecords: activeLive,
+          manifestCount: revisions.length,
+        };
+      }
+
+      // ---- the run -------------------------------------------------------
+
+      async function run() {
+        const status = document.getElementById('status');
+        const stages = {};
+        const errors = [];
+        const stamp = Date.now();
+        const DB = 'dh-r3-' + stamp;
+        const scopeA = 'tenant-a';
+        const ref = { datasetKey: 'customers', scopeIdentity: scopeA };
+        const identity = `${scopeA}${SEP}customers${SEP}v1`;
+        const ID = { scopeIdentity: scopeA, datasetKey: ref.datasetKey, definitionVersion: 'v1' };
+
+        async function stage(name, fn) {
+          const t = now();
+          try {
+            const r = await fn();
+            stages[name] = { ok: true, ms: Math.round(now() - t), ...(r || {}) };
+            return r;
+          } catch (e) {
+            stages[name] = { ok: false, ms: Math.round(now() - t), error: String((e && e.stack) || e) };
+            errors.push(name + ': ' + String((e && e.message) || e));
+            throw e;
+          }
+        }
+
+        // Controllable GC clock: retention is judged against THIS, which we advance explicitly.
+        let gcNow = Date.now(); // anchored to real time: manifests stamp retiredAt with Date.now()
+        const advanceClock = (ms) => {
+          gcNow += ms;
+        };
+        const RETENTION = 30_000; // retention floor (ms)
+        const reclaimFor = (extra) => (call) =>
+          tabA.hub.reclaimRetired(ref, {
+            retentionMs: RETENTION,
+            now: () => gcNow,
+            ...(extra ? extra() : {}),
+            ...(call && call.authorize ? { authorize: call.authorize } : {}),
+            ...(call && call.signal ? { signal: call.signal } : {}),
+          });
+
+        /** Build a leader-gated scheduler over a manual timer; `fire()` produces one idle tick. */
+        function makeIdleScheduler(reclaim, extra = {}) {
+          const timer = manualTimer();
+          const outcomes = [];
+          const sched = new IdleGcScheduler({
+            resolveLeader: () => ({ coordinator: leaderA, reclaim }),
+            targets: [{ identity: ID }],
+            // A long interval so ONLY our explicitly-fired `timer.fire()` ticks run (an autotick racing
+            // a queued pass would otherwise make the lease-deferral observation nondeterministic).
+            intervalMs: 10 * 60 * 1000,
+            schedule: timer.schedule,
+            cancel: timer.cancel,
+            onOutcome: (o) => outcomes.push(o),
+            ...extra,
+          });
+          return { sched, timer, outcomes };
+        }
+
+        let tabA;
+        let leaderA;
+        let currentRevision = null;
+        let preGc = null;
+
+        try {
+          tabA = makeTab(scopeA, DB);
+          leaderA = makeLeader(tabA, ref, 'tabA', identity);
+
+          // §3.2 — Integrated synchronization (real coordinator + strategy + installer + post-publish GC).
+          await stage('integratedSync', async () => {
+            const grant = await leaderA.tryAcquireLeadership();
+            assert(grant, 'tabA failed to become leader');
+
+            const provider = makeProvider();
+            const gcOutcomes = [];
+            const gcEvents = [];
+
+            // REAL post-publish GC hook over the leader coordinator. Retention is judged against the
+            // injected clock — NOT yet past the floor at sync time, so these passes defer (correct: a
+            // commit cannot reclaim a revision that has not met its floor).
+            const hook = createLeaderGatedGcHook(leaderA, reclaimFor(), (o) => gcOutcomes.push(o));
+
+            // Alternate full/delta so the last publication is a FULL snapshot that retires the whole
+            // prior chain (reclaimable candidates for the idle phase).
+            const vias = ['full-snapshot', 'delta', 'delta', 'full-snapshot'];
+            let viaIdx = 0;
+            const coord = new SyncCoordinator({
+              gate: tabA.gate,
+              resolveStrategy: () => providerStrategy(tabA, ref, provider, vias[viaIdx]),
+              now: () => gcNow,
+              postPublishGc: hook,
+              onPostPublishGc: (e) => gcEvents.push(e),
+            });
+
+            const results = [];
+            for (viaIdx = 0; viaIdx < vias.length; viaIdx++) {
+              const r = await coord.sync(ID);
+              assert(r.kind === 'committed', `sync #${viaIdx} (${vias[viaIdx]}) resolved ${r.kind}`);
+              assert(!!r.datasetRevision, `sync #${viaIdx} committed without a revision`);
+              results.push({ via: vias[viaIdx], revision: r.datasetRevision, viaReported: r.via, checkpoint: r.checkpoint });
+              currentRevision = r.datasetRevision;
+              await coord.whenGcIdle();
+            }
+
+            const fresh = coord.freshness(ID);
+            assert(fresh.committedRevision === currentRevision, 'freshness did not track committed revision');
+            assert(coord.state === 'idle', `coordinator not idle after syncs (state=${coord.state})`);
+            const active = await tabA.hub.getActiveManifest(ref);
+            assert(active.datasetRevision === currentRevision, 'active pointer != last committed');
+            assert(gcOutcomes.length === vias.length, `post-publish GC ran ${gcOutcomes.length} times, expected ${vias.length}`);
+            assert(gcOutcomes.every((o) => o.attempted === true), 'a post-publish pass did not run under the leader');
+            assert(gcOutcomes.every((o) => o.reclaimed === false), 'a post-publish pass reclaimed before the retention floor elapsed');
+            assert(gcEvents.length === 0, 'unexpected post-publish GC failure events: ' + JSON.stringify(gcEvents));
+
+            // §3.4 — real backend "no change" settlement on the SAME coordinator (304/ETag unchanged).
+            let noChange = null;
+            {
+              const condStrategy = {
+                kind: 'conditional-snapshot',
+                async run(ctx) {
+                  ctx.checkAccess();
+                  ctx.enter('checking', 'conditional-get-304');
+                  return { kind: 'no-change', datasetRevision: ctx.request.committedRevision };
+                },
+              };
+              let useCond = false;
+              const c2 = new SyncCoordinator({
+                gate: tabA.gate,
+                resolveStrategy: () => (useCond ? condStrategy : providerStrategy(tabA, ref, provider, 'full-snapshot')),
+                now: () => gcNow,
+              });
+              c2.seedCommitted(ID, currentRevision);
+              useCond = true;
+              const r = await c2.sync(ID);
+              c2.dispose();
+              assert(r.kind === 'no-change', 'unchanged backend did not settle as no-change');
+              assert(r.datasetRevision === currentRevision, 'no-change validated a different revision');
+              noChange = { kind: r.kind, validatedRevision: r.datasetRevision };
+            }
+
+            coord.dispose();
+            return {
+              publications: results,
+              finalActiveRevision: currentRevision,
+              stateAfterSync: 'idle',
+              freshnessCommittedEqualsActive: fresh.committedRevision === currentRevision,
+              postPublishGcPasses: gcOutcomes.length,
+              postPublishGcStatuses: gcOutcomes.map((o) => o.status),
+              noChange,
+            };
+          });
+
+          // §3.3 — Retained-storage accounting BEFORE reclamation (active + retired raw rows).
+          await stage('accountingBeforeGc', async () => {
+            preGc = await accounting(tabA, ref, 'before-idle-gc');
+            assert(preGc.activeRevision === currentRevision, 'accounting active revision mismatch');
+            assert(preGc.retiredRevisions.length >= 1, 'expected retired revisions to be retained pre-GC');
+            assert(preGc.rawRecordRows > 0, 'expected retained record rows');
+            assert(preGc.resolvedActiveRecords === ROWS, `active resolved ${preGc.resolvedActiveRecords} != ${ROWS}`);
+            // Raw retained rows MUST exceed the active revision's resolved count (retired rows persist).
+            assert(
+              preGc.rawRecordRows > preGc.resolvedActiveRecords,
+              `raw retained ${preGc.rawRecordRows} should exceed resolved active ${preGc.resolvedActiveRecords}`,
+            );
+            return preGc;
+          });
+
+          // §3.1(a) — retention floor NOT elapsed: an idle tick must DEFER (no reclamation).
+          await stage('idleGcDeferredBeforeFloor', async () => {
+            // Persist a nav projection for the ACTIVE revision so we can prove the active nav survives GC.
+            const active = await tabA.hub.getActiveManifest(ref);
+            const records = [];
+            for await (const rec of tabA.hub.streamOrdered(ref, active.datasetRevision)) records.push(rec);
+            const proj = buildNavProjection(records, {
+              query: '',
+              grouping: '',
+              fingerprint: fingerprintOf({ query: '', grouping: '', selectedFirst: new Set(), sortKey: '', presentation: '' }),
+              revision: active.datasetRevision,
+            });
+            const wrote = await tabA.hub.writeNavProjection(ref, active.datasetRevision, proj.fingerprint, proj);
+            assert(wrote === true, 'active nav projection not persisted');
+
+            const { sched, timer, outcomes } = makeIdleScheduler(reclaimFor());
+            sched.start();
+            timer.fire();
+            await sched.whenIdle();
+            sched.dispose();
+
+            const retired = (await tabA.hub.listRevisions(ref)).filter((m) => m.state === 'RETIRED');
+            const ran = outcomes.filter((o) => o.outcome === 'ran');
+            assert(ran.length === 1, `expected 1 ran tick, got ${ran.length} (outcomes=${JSON.stringify(outcomes.map((o) => o.reason || o.outcome))})`);
+            assert(retired.length === preGc.retiredRevisions.length, 'floor violated: revisions reclaimed before it elapsed');
+            assert(ran[0].result.reclaimed === false, 'pass reclaimed before the retention floor elapsed');
+            return { outcome: ran[0].outcome, passReclaimed: ran[0].result.reclaimed, retiredStillPresent: retired.length };
+          });
+
+          // §3.1(b,c) — floor elapsed, no further publication ⇒ AUTO reclaim; a lease past the floor
+          // defers that revision, which is reclaimed only after the lease is released.
+          await stage('idleGcReclaimsOnIdle', async () => {
+            advanceClock(RETENTION + 1_000); // now past the floor
+            const leased = preGc.retiredRevisions[0];
+            let leaseHeld = true;
+            // Record EVERY reclamation pass that actually runs and its outcome, so we can assert the
+            // lease was honoured synchronously (before the lease is released) regardless of how many
+            // passes the engine coalesces.
+            const passOutcomes = [];
+            const leaseProbes = [];
+            const reclaim = reclaimFor(() => ({
+              isLeaseLive: (_s, _d, revision) => {
+                const live = revision === leased && leaseHeld;
+                leaseProbes.push({ probed: revision, leased, held: leaseHeld, live });
+                return live ? true : 'unknown';
+              },
+            }));
+
+            const { sched, timer } = makeIdleScheduler(reclaim, {
+              onOutcome: (o) => {
+                passOutcomes.push({ outcome: o.outcome, status: o.result?.status, deferred: o.result?.stats?.deferred, reclaimedRevisions: o.result?.stats?.reclaimedRevisions, kept: o.result?.reclaimedRevisions });
+              },
+            });
+            sched.start();
+            timer.fire(); // tick 1: leased revision defers
+            await sched.whenIdle();
+            // With the lease STILL held, the leased revision must survive and every pass so far must
+            // have deferred at least the leased revision (deferred >= 1).
+            assert(leaseHeld === true, 'lease should still be held at this point');
+            const after1 = (await tabA.hub.listRevisions(ref)).filter((m) => m.state === 'RETIRED').map((m) => m.revision);
+            assert(after1.includes(leased), `leased retired revision was reclaimed despite a live lease (passes=${JSON.stringify(passOutcomes)}, retiredAfter=${JSON.stringify(after1)})`);
+            assert(passOutcomes.length >= 1 && passOutcomes.every((p) => p.deferred >= 1), `lease not reported as deferred (passes=${JSON.stringify(passOutcomes)})`);
+
+            leaseHeld = false;
+            timer.fire(); // tick 2: lease released ⇒ reclaimed
+            await sched.whenIdle();
+            sched.dispose();
+
+            const after2 = (await tabA.hub.listRevisions(ref)).filter((m) => m.state === 'RETIRED');
+            assert(!after2.some((m) => m.revision === leased), 'retired revision not reclaimed after lease release (after2=' + JSON.stringify(after2.map((m) => m.revision)) + ', passes=' + JSON.stringify(passOutcomes) + ')');
+            assert(after2.length === 0, `idle GC left ${after2.length} retired revisions`);
+            const active = await tabA.hub.getActiveManifest(ref);
+            assert(active.datasetRevision === currentRevision, 'idle GC reclaimed the ACTIVE revision (live data lost)');
+            return {
+              passOutcomesBeforeRelease: passOutcomes.filter((p) => p.deferred >= 1).length >= 1,
+              leaseDeferredAsReported: passOutcomes.every((p) => p.deferred >= 1 || p.reclaimedRevisions === 0) && leaseProbes.some((p) => p.live),
+              leasedRevisionSurvivedWhileLeased: after1.includes(leased),
+              retiredRemaining: after2.length,
+              activeIntact: active.datasetRevision === currentRevision,
+              leaseProbes,
+            };
+          });
+
+          // §3.3 — Retained-storage accounting AFTER reclamation: only the active revision's rows remain.
+          await stage('accountingAfterGc', async () => {
+            const postGc = await accounting(tabA, ref, 'after-idle-gc');
+            assert(postGc.retiredRevisions.length === 0, 'retired revisions remain after reclaim');
+            assert(postGc.manifestCount === 1, `expected only the active manifest to remain, got ${postGc.manifestCount}`);
+            const revs = Object.keys(postGc.rawRecordRowsByRevision).map(Number);
+            assert(revs.length === 1 && revs[0] === currentRevision, `surviving raw rows span revisions ${JSON.stringify(revs)}`);
+            assert(postGc.rawRecordRows === postGc.resolvedActiveRecords, 'raw retained rows != active resolved count after GC');
+            assert(postGc.rawNavRows > 0, 'active nav projection was reclaimed (should be protected)');
+            let retiredRows = 0;
+            for (const [rev, n] of Object.entries(preGc.rawRecordRowsByRevision)) if (Number(rev) !== currentRevision) retiredRows += n;
+            const reclaimed = preGc.rawRecordRows - postGc.rawRecordRows;
+            assert(reclaimed === retiredRows, `reclaimed ${reclaimed} raw rows != retired rows ${retiredRows}`);
+            return { postGc, reclaimedRawRecordRows: reclaimed, retiredRowsInPreGc: retiredRows };
+          });
+
+          // §3.1(d) — disposal: a scheduler disposed BEFORE a tick must start NO pass.
+          await stage('disposeStopsIdleGc', async () => {
+            // Create a fresh retired revision so a pass would have work if it (wrongly) ran.
+            const coord2 = new SyncCoordinator({
+              gate: tabA.gate,
+              resolveStrategy: () => providerStrategy(tabA, ref, makeProvider(), 'full-snapshot'),
+              now: () => gcNow,
+            });
+            const r = await coord2.sync(ID);
+            assert(r.kind === 'committed', 'second publication did not commit');
+            coord2.dispose();
+            const before = (await tabA.hub.listRevisions(ref)).filter((m) => m.state === 'RETIRED').length;
+            assert(before >= 1, 'expected a retired revision for the disposal test');
+
+            advanceClock(RETENTION + 1_000);
+            let ran = 0;
+            const reclaim = () => {
+              ran += 1;
+              return tabA.hub.reclaimRetired(ref, { retentionMs: RETENTION, now: () => gcNow });
+            };
+            const { sched, timer, outcomes } = makeIdleScheduler(reclaim);
+            sched.start();
+            sched.dispose(); // disposed BEFORE the tick fires
+            timer.fire(); // a late tick on a disposed scheduler must be a no-op
+            await sched.whenIdle();
+            assert(ran === 0, 'a disposed scheduler performed reclamation on a tick');
+            assert(outcomes.length === 0, 'a disposed scheduler produced a pass outcome');
+            const after = (await tabA.hub.listRevisions(ref)).filter((m) => m.state === 'RETIRED').length;
+            assert(after === before, 'disposed scheduler mutated retired revisions');
+            return { reclaimCalls: ran, retiredUnchanged: after === before };
+          });
+
+          // ---- produce the result object --------------------------------
+          window.__RUNTIME_EVIDENCE__ = await finalize(true);
+          status.textContent = errors.length === 0 ? 'done' : 'error: ' + errors.join('; ');
+        } catch (e) {
+          window.__RUNTIME_EVIDENCE__ = await finalize(false, e);
+          status.textContent = 'error: ' + String((e && e.message) || e);
+        }
+
+        async function finalize(ok, err) {
+          let logicalStorage = null;
+          try {
+            if (navigator.storage && navigator.storage.estimate) {
+              const est = await navigator.storage.estimate();
+              logicalStorage = { usage: est.usage ?? null, quota: est.quota ?? null };
+            }
+          } catch {
+            logicalStorage = null;
+          }
+          try {
+            if (tabA) await tabA.store.close();
+            if (leaderA) leaderA.dispose();
+          } catch {
+            /* best-effort teardown */
+          }
+          const ua = navigator.userAgent;
+          const engine = /Firefox\//.test(ua)
+            ? 'firefox'
+            : /AppleWebKit\//.test(ua) && !/Chrome\//.test(ua) && !/Chromium\//.test(ua)
+              ? 'webkit'
+              : 'chromium';
+          return {
+            ROWS,
+            retentionMs: RETENTION,
+            ok: ok && errors.length === 0,
+            browser: { ua, engine, hasWebLocks: !!navigator.locks, hasBroadcastChannel: typeof BroadcastChannel === 'function' },
+            stages,
+            errors: err ? errors.concat(String((err && err.stack) || err)) : errors,
+            logicalStorage,
+          };
+        }
+      }
+
+      run();
+    </script>
+  </body>
+</html>
