@@ -31,6 +31,7 @@
     "test:contracts:vue": "vitest run tests/contracts/vue.contract.spec.ts --config tests/contracts/vitest.config.ts",
     "test:contracts:svelte": "vitest run tests/contracts/svelte.contract.spec.ts --config tests/contracts/vitest.config.ts",
     "test:contracts:vanilla": "vitest run tests/contracts/vanilla.contract.spec.ts --config tests/contracts/vitest.config.ts",
+    "test:contracts:data-hub": "vitest run --config tests/contracts/data-hub/vitest.config.ts",
     "test:types:react-native": "node scripts/test-react-native-native-types.mjs",
     "test:e2e:preflight": "node scripts/verify-playwright.mjs",
     "test:e2e": "npm run test:e2e:preflight && playwright test",
@@ -86,6 +87,7 @@
     "@types/react-dom": "^19.1.0",
     "@typescript-eslint/eslint-plugin": "^8.50.0",
     "@typescript-eslint/parser": "^8.50.0",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/ui": "4.1.12",
     "@vue/test-utils": "2.4.10",
     "esbuild": "^0.21.0",
@@ -103,6 +105,7 @@
     "tslib": "2.8.1",
     "typescript": "^5.6.2",
     "vite": "6.4.6",
+    "vite-plugin-solid": "^2.11.17",
     "vitest": "4.1.12",
     "vue": "^3.5.42"
   },
