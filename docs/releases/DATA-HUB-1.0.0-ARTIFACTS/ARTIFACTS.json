@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-08T03:13:09.864Z",
+  "generatedAt": "2026-12-08T03:15:53.398Z",
   "artifacts": [
     {
       "name": "@smilodon/data-hub",
       "version": "1.0.0",
       "file": "smilodon-data-hub-1.0.0.tgz",
-      "bytes": 664180,
-      "sha256": "53f190b94222a78fe1633b99d4c77da57d5cbebc16d0106729d7d5c254388acb",
-      "sha512": "880X0gnbpUuuTnSLelZzpLVLs3BINxyeQuh0Ml/5hf36cLfV80x2xWBVyi806glNjzFCno0zujxbJUgSYkokkA==",
-      "integrity": "sha512-880X0gnbpUuuTnSLelZzpLVLs3BINxyeQuh0Ml/5hf36cLfV80x2xWBVyi806glNjzFCno0zujxbJUgSYkokkA==",
+      "bytes": 664168,
+      "sha256": "449f53e043f1c4ce6a6ddc294f7ee9a96b85271fa96a15650b3664bdece79776",
+      "sha512": "Mo3XZtxluysE3/gaJ37K1D+mZLcL9UV5xUcF5gThrcHzafTlyGp3WfRcvR+dQG6S5dz3LWagWN2IgtHub6t5jQ==",
+      "integrity": "sha512-Mo3XZtxluysE3/gaJ37K1D+mZLcL9UV5xUcF5gThrcHzafTlyGp3WfRcvR+dQG6S5dz3LWagWN2IgtHub6t5jQ==",
       "inventory": [
         "package/README.md",
         "package/SUPPORT.md",

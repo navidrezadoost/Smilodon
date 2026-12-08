@@ -1,4 +1,4 @@
-53f190b94222a78fe1633b99d4c77da57d5cbebc16d0106729d7d5c254388acb  smilodon-data-hub-1.0.0.tgz
+449f53e043f1c4ce6a6ddc294f7ee9a96b85271fa96a15650b3664bdece79776  smilodon-data-hub-1.0.0.tgz
 7553f3a2a843bd8dca59f232c06ad0fb2e2d63d00a2bbf40775b808a0bbff689  smilodon-data-hub-vanilla-1.0.0.tgz
 d21578703991a3496d7610a09915e758a985331cacd2a46912ea0ced5a383314  smilodon-data-hub-react-1.0.0.tgz
 083454934d93d97ebd4a07df20e6841a0a377af2cdf009a3384b494b3c4eada1  smilodon-core-1.24.1.tgz
