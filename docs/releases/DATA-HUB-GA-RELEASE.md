@@ -356,6 +356,11 @@ The candidate is **not** accepted and **not** published. Publication may proceed
 
 ## 13. Publication procedure (to execute ONLY after §12 is satisfied)
 
+> The full, executable plan — preconditions, ordered sequence, `npm view` verification per step,
+> annotated tag (`data-hub-v1.0.0`) and GitHub Release — is in
+> [`DATA-HUB-1.0.0-PUBLICATION-PLAN.md`](./DATA-HUB-1.0.0-PUBLICATION-PLAN.md) (directive §9).
+> The summary below is the short form.
+
 Publish in this order, from the owner-merged **settlement** commit (after §12 is satisfied),
 verifying each tarball against §7:
 
@@ -388,3 +393,4 @@ re-run the packed-consumer fixture against the **published** packages.
   `SHA256SUMS.txt`, `CONSUMER-FIXTURE.md`, `REGISTRY-DRY-RUN.log`, `TYPECHECK-NODENEXT.log`,
   tarballs).
 - README + examples: `packages/data-hub/README.md`, `packages/data-hub/examples/readme-examples.ts`.
+- Publication plan (held): `docs/releases/DATA-HUB-1.0.0-PUBLICATION-PLAN.md`.
