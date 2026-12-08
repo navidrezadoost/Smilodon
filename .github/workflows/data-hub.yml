@@ -52,6 +52,12 @@ jobs:
       - name: Build
         run: npm run build -w @smilodon/data-hub
 
+      - name: Verify README examples (typechecked + framework-compiled)
+        # Typechecks the README's self-contained ts/tsx examples against the built dist/types and
+        # compiles the Vue SFC and Svelte component with their real compilers. Exits non-zero on any
+        # drift between an example and the public API. See README §11.7.
+        run: npm run docs:verify-examples -w @smilodon/data-hub
+
       - name: Verify packaged artifacts (worker + export resolution)
         run: node packages/data-hub/qualification/verify-package.mjs
 
