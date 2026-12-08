@@ -111,6 +111,21 @@ export function accessGate(gate: AccessGate): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// README §8 — Installing a snapshot
+// ---------------------------------------------------------------------------------------------
+
+export async function installSnapshot(hub: ScopedHub): Promise<DatasetRevision> {
+  // Chunks are validated, staged, and only made visible atomically on success. The caller (or a
+  // downloader) supplies chunk-ordered records; installSnapshot returns the new revision.
+  const chunks: SnapshotChunk[] = [
+    { index: 0, records: [{ key: 'a', value: { name: 'A' } }] },
+    { index: 1, records: [{ key: 'b', value: { name: 'B' } }] },
+  ];
+  const { datasetRevision } = await hub.installSnapshot(ref, chunks);
+  return datasetRevision;
+}
+
+// ---------------------------------------------------------------------------------------------
 // README §9 — Reading pages
 // ---------------------------------------------------------------------------------------------
 
