@@ -1,5 +1,6 @@
-# Public-registry dry-run — Data Hub 1.0.0 GA + Core 1.25.0 candidate
-# git=bd5f27c2c7398e6b9b8937f1c43feb883396bfe9  node=v24.13.1  npm=11.8.0  2026-12-08T04:13:14Z
+# Public-registry dry-run — Data Hub 1.0.0 GA + Core 1.25.0 candidate (R6)
+# git=290a336d173f709a79602adf0b5e4ae3853280ab  node=v24.13.1  npm=11.8.0  2026-12-08T09:49:03Z
+# artifacts: data-hub tarball 0f310214… (authoritative README); core/vanilla/react byte-identical to R5
 
 ===== npm publish --workspace @smilodon/core --dry-run --access public =====
 
@@ -69,13 +70,13 @@
                  ^
 137:             return true;
 138:         }[39m
-[32mcreated [1mdist/index.cjs[22m in [1m1.3s[22m[39m
+[32mcreated [1mdist/index.cjs[22m in [1m1.2s[22m[39m
 [36m
 [1msrc/sparse/index.ts[22m → [1mdist/sparse.js[22m...[39m
-[32mcreated [1mdist/sparse.js[22m in [1m1.2s[22m[39m
+[32mcreated [1mdist/sparse.js[22m in [1m1.1s[22m[39m
 [36m
 [1msrc/sparse/index.ts[22m → [1mdist/sparse.cjs[22m...[39m
-[32mcreated [1mdist/sparse.cjs[22m in [1m1.2s[22m[39m
+[32mcreated [1mdist/sparse.cjs[22m in [1m1.1s[22m[39m
 npm notice
 npm notice 📦  @smilodon/core@1.25.0
 npm notice Tarball Contents
@@ -298,7 +299,7 @@ npm notice Publishing to https://registry.npmjs.org/ with tag latest and public 
 npm notice
 npm notice 📦  @smilodon/data-hub@1.0.0
 npm notice Tarball Contents
-npm notice 32.4kB README.md
+npm notice 97.7kB README.md
 npm notice 9.2kB SUPPORT.md
 npm notice 263.0kB dist/index.cjs
 npm notice 707.0kB dist/index.cjs.map
@@ -358,15 +359,15 @@ npm notice 783B dist/types/worker/worker-entry.d.ts
 npm notice 1.1kB dist/types/worker/worker-url.d.ts
 npm notice 94.3kB dist/worker.mjs
 npm notice 258.3kB dist/worker.mjs.map
-npm notice 1.9kB package.json
+npm notice 2.0kB package.json
 npm notice Tarball Details
 npm notice name: @smilodon/data-hub
 npm notice version: 1.0.0
 npm notice filename: smilodon-data-hub-1.0.0.tgz
-npm notice package size: 665.9 kB
-npm notice unpacked size: 2.6 MB
-npm notice shasum: 98a442c064dfc6f8122344ea680c04c1293aada4
-npm notice integrity: sha512-JYnCt48FJD9zQ[...]qWTvKgucrupZg==
+npm notice package size: 686.8 kB
+npm notice unpacked size: 2.7 MB
+npm notice shasum: 0f4a7c7fbecbe3d8e6fdc1aa6343677647138b9f
+npm notice integrity: sha512-iZR6XPAZjsMGh[...]VYlsBKNmLr9Tg==
 npm notice total files: 61
 npm notice
 npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access (dry-run)
@@ -428,3 +429,13 @@ npm notice
 npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access (dry-run)
 + @smilodon/data-hub-react@1.0.0
 == exit: 0 ==
+
+===== registry preflight =====
+# npm whoami (authenticated publisher): navid_rezadoost
+# registry: https://registry.npmjs.org/
+# version availability (E404 = available, none published): @smilodon/core@1.25.0=available  @smilodon/data-hub@1.0.0=available  @smilodon/data-hub-vanilla@1.0.0=available  @smilodon/data-hub-react@1.0.0=available
+# @smilodon/core latest published: 1.24.1 (1.25.0 is a new additive minor)
+# @smilodon/data-hub*: not yet published (first publish; scoped name available under @smilodon/core owner scope)
+# publish authority: authenticated user matches @smilodon/core maintainers (navid_rezadoost) — SCOPE OWNED
+# all four --dry-run exits: 0 (see sections above)
+===== end preflight =====

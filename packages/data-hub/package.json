@@ -29,7 +29,8 @@
     "check:dts": "node qualification/fix-dts-extensions.mjs --check",
     "test": "vitest run --config vitest.config.ts",
     "qualify:100k": "node qualification/run.mjs",
-    "verify:packed": "node qualification/packed-consumer.mjs"
+    "verify:packed": "node qualification/packed-consumer.mjs",
+    "docs:verify-examples": "node qualification/verify-doc-examples.mjs"
   },
   "dependencies": {},
   "peerDependencies": {},
