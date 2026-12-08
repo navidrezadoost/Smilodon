@@ -44,7 +44,7 @@ declare global {
     __mount: (pattern: 'A' | 'B') => void;
     __select: SelectHandle | null;
     __events: Array<{ type: string; [k: string]: unknown }>;
-    __answerActive: () => { kind: string; result: string } | null;
+    __answerActive: () => Promise<{ kind: string; result: string } | null>;
     __restoreBrowse: () => Promise<unknown>;
   }
 }
@@ -58,7 +58,6 @@ function PatternA() {
       items={DATASET.slice(0, PAGE_SIZE)}
       searchable
       config={{
-        groupBy: 'group',
         infiniteScroll: { enabled: true, pageSize: PAGE_SIZE },
         dataLoading: { protocol: 'acknowledged', searchMode: 'remote', paginationMode: 'page', fetchLimit: PAGE_SIZE, minSearchCharacters: 1 },
         clearControl: { enabled: true, clearSearch: true, clearSelection: true, hideWhenEmpty: false },
@@ -84,7 +83,6 @@ function PatternB() {
       items={DATASET.slice(0, PAGE_SIZE)}
       searchable
       config={{
-        groupBy: 'group',
         infiniteScroll: { enabled: true, pageSize: PAGE_SIZE },
         dataLoading: { protocol: 'acknowledged', searchMode: 'local', paginationMode: 'page', fetchLimit: PAGE_SIZE },
         clearControl: { enabled: true, clearSearch: true, clearSelection: true, hideWhenEmpty: false },
