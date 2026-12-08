@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "baselineCommit": "c1e95d637ddbdda426448e8944c7bfe766e6b7fa",
+  "candidateCommit": "93026418ac9fcd8374322341fb3fbc031c223e1f",
+  "candidateTreeHash": "3afc1d83cc045dd3648394f8115a5c60f57a6e8394cc9cd34d8626d1b70e2b2e",
+  "baselineAssertions": 703,
+  "candidateAssertions": 1773,
+  "acceptedCandidateChangeCount": 1114,
+  "expectedCandidateChangeCount": 1114,
+  "differenceCount": 0,
+  "commandFailureCount": 0,
+  "acceptanceManifest": {
+    "path": "docs/architecture/h2g16/historical-acceptance-manifest.json",
+    "authorizedIdentitySetDigest": "d5fe3ebd14b34289fb3113e9765e097eb2b26f249a58a14aaf138464d3b244ab",
+    "recordCount": 1063,
+    "legacyCount": 51,
+    "categoryCounts": {
+      "historical-addition": 1060,
+      "semantic-transition-successor": 3
+    },
+    "contractTransitions": [
+      {
+        "transitionId": "#74-open-activation",
+        "supersededIdentity": {
+          "identity": "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: sets activeKey consistently with activeIndex when opening",
+          "baselineStatus": "passed"
+        },
+        "successorIdentities": [
+          "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: does not activate the first option when an empty single-select opens",
+          "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: keeps empty multi-select unactivated and allows keyboard activation",
+          "core-unit :: packages/core/tests/enhanced-select-active-parity.spec.ts :: EnhancedSelect active-key shadow parity :: restores a selected item as active when opening a single-select"
+        ]
+      }
+    ]
+  },
+  "toolVersions": {
+    "baselineVitest": "1.6.1",
+    "candidateVitest": "4.1.12",
+    "baselineNode": "v24.13.1",
+    "candidateNode": "v24.13.1",
+    "baselineNpm": "11.8.0",
+    "candidateNpm": "11.8.0"
+  }
+}
