@@ -39,7 +39,7 @@ procedure that remains **blocked** until the Technical Lead accepts the consolid
 - **Verification:** unit suite **608 passed / 14 skipped**, react **22 passed**, vanilla
   **28 passed**; root `tsc --noEmit` **clean (exit 0)**; packed-tarball consumer qualification
   **passes** (E2); D1 integrated qualification **9/9 stages × Chromium/Firefox/WebKit**; §3
-  runtime evidence **PASS on Chromium + Firefox** (WebKit blocked by host libs — see §8.1).
+  runtime evidence **PASS on Chromium + Firefox + WebKit** (WebKit via the version-matched container — see §8.1).
 - **Governance (H.2G.16):** the 96 candidate-only differences are **resolved under SM-DH-GA-01-R3**
   — 96 corrected core-unit identities accepted, manifest digest **`d5fe3ebd…`**, runner reports a
   verified **PASS** (accepted 1114 == expected 1114, differences 0, failures 0). See §8.
@@ -101,7 +101,7 @@ The eight finalization commits were authored on `release/data-hub-1.0.0-final` a
 | --- | --- | --- | --- |
 | 1 | `9302641` | **§2 / H.2G.16** | Accept the 96 corrected core-unit identities; manifest digest → `d5fe3ebd…`; verified runner PASS. |
 | 2 | `a82e8b6` | **§2** | SM-DH-GA-01-R3 decision record + verified PASS evidence. |
-| 3 | `f08588f` | **§3** | Runtime evidence: idle-GC liveness, integrated sync, raw retained-storage accounting (Chromium + Firefox). |
+| 3 | `f08588f` | **§3** | Runtime evidence: idle-GC liveness, integrated sync, raw retained-storage accounting (Chromium + Firefox + WebKit). |
 
 Later settlement commits (§4 compatibility contract, §5 packed artifact qualification, §6 README,
 §7 hosted CI, §8 report) are appended as they land; see the settlement PR for the full commit list.
@@ -249,15 +249,15 @@ mechanisms that unit tests only exercised with fakes. Executed against the **shi
 (`dist/index.mjs`) in **real** IndexedDB / Web Locks / BroadcastChannel. Full detail and per-engine
 JSON: `docs/architecture/h2g16/H2G16-R3-RUNTIME-EVIDENCE.md`.
 
-| Signal | Chromium | Firefox |
-| --- | --- | --- |
-| All stages `ok`, `errors:[]` | ✓ | ✓ |
-| §3.2 publications (full/delta/delta/full), state `idle`, freshness matches | 4 (rev 1→4) | 4 |
-| §3.2 post-publish GC passes all `complete` | 4 | 4 |
-| §3.2 no-change settlement | `{kind:'no-change',rev:4}` | same |
-| §3.3 rows before GC → after GC (resolved active 40) | **86 → 40** | **86 → 40** |
-| §3.3 reclaimed = retired rows | 46 = 46 | 46 = 46 |
-| §3.1 defer before floor / reclaim after floor / dispose inert | ✓/✓/✓ | ✓/✓/✓ |
+| Signal | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| All stages `ok`, `errors:[]` | ✓ | ✓ | ✓ |
+| §3.2 publications (full/delta/delta/full), state `idle`, freshness matches | 4 (rev 1→4) | 4 | 4 |
+| §3.2 post-publish GC passes all `complete` | 4 | 4 | 4 |
+| §3.2 no-change settlement | `{kind:'no-change',rev:4}` | same | same |
+| §3.3 rows before GC → after GC (resolved active 40) | **86 → 40** | **86 → 40** | **86 → 40** |
+| §3.3 reclaimed = retired rows | 46 = 46 | 46 = 46 | 46 = 46 |
+| §3.1 defer before floor / reclaim after floor / dispose inert | ✓/✓/✓ | ✓/✓/✓ | ✓/✓/✓ |
 
 Interpretation: every committed publication schedules and completes a real post-publish GC pass
 (full **and** delta installer paths proven) and a repeat refresh settles as `no-change`; raw
@@ -266,10 +266,10 @@ to exactly the active revision's 40 rows after idle GC, with reclaimed rows equa
 the real `IdleGcScheduler` defers before the retention floor, reclaims after it with no live lease,
 and does nothing after `dispose()`.
 
-**WebKit is not run for §3** — it cannot launch on this host (bundled `webkit-2272` links
-`libicu*.so.74` + `libflite.so.1`; host has ICU .78 and split flite libs; installing `libicu74`
-/`libflite1` fails under this environment's sandbox policy). This is classified as an
-**environment limitation, not a product result**, and is stated plainly rather than inferred.
+**WebKit** is qualified in the sanctioned version-matched Playwright container
+(`mcr.microsoft.com/playwright:v1.59.1-noble`, WebKit 26.4 / `webkit-2272`) — the documented `DE-10`
+resolution for the host's missing `libicu74`/`libflite1`. WebKit is genuinely exercised (not
+substituted) and produces results identical to Chromium and Firefox. See the §3 evidence doc §5.
 
 > Harness fixes required for honest multi-engine results (no product change): the Playwright config
 > strips ambient `HTTP(S)_PROXY` from the browser environment (the host proxy caused Firefox to fail
@@ -317,7 +317,7 @@ waiver — and it remains a tracked item outside Data Hub's scope.
 | Root `tsc --noEmit` (incl. tests + qualification + README examples) | **clean, exit 0** |
 | `npm run verify:packed` (E2) | **passes** (Bundler typecheck incl. README fixture, Vite + Webpack bundles, ESM/CJS smoke) |
 | D1 integrated qualification | **9/9 stages × Chromium / Firefox / WebKit** |
-| §3 runtime evidence (SM-DH-GA-01-R3) | **PASS on Chromium + Firefox** (rows 86→40, reclaimed 46=46, GC 4/4; WebKit blocked by host libs) |
+| §3 runtime evidence (SM-DH-GA-01-R3) | **PASS on Chromium + Firefox + WebKit** (rows 86→40, reclaimed 46=46, GC 4/4; WebKit via version-matched container) |
 | H.2G.16 manifest validator (11 tests) | **pass**; digest `d5fe3ebd…`; runner PASS (1114==1114, 0 diff, 0 fail) |
 | Tarball integrity | SHA-256 == `ARTIFACTS.json` == `SHA256SUMS.txt` |
 | npm registry | `@smilodon/data-hub@1.0.0` → **404** (not yet published) |
@@ -329,9 +329,9 @@ waiver — and it remains a tracked item outside Data Hub's scope.
 1. **H.2G.16 governance — resolved** — the 96 identities are accepted (digest `d5fe3ebd…`, runner
    PASS). Remaining follow-up: the manifest's informational `requiredCandidate` field still names
    `3f6a0dd…`; advancing it is optional and does not affect the PASS.
-2. **§3 WebKit runtime evidence pending host capability** — the §3 scenario passes on Chromium +
-   Firefox; WebKit cannot launch on this host (missing `libicu74`/`libflite1`; install blocked by
-   sandbox policy). Environment limitation, not a product result. Repro command is in the §3 doc.
+2. **§3 WebKit runtime evidence — obtained** — the §3 scenario passes on all three engines; WebKit was
+   run in the sanctioned version-matched Playwright container (`v1.59.1-noble`, WebKit 26.4), the
+   documented `DE-10` resolution. No open environment gap remains for §3.
 3. **Pre-existing E2E flake in `CI`** — inherited from `main`; tracked separately; not a Data Hub
    blocker. Not claimed to be "always passing" — the claim is only that the failing set is
    non-deterministic and lies entirely outside Data Hub.
@@ -346,7 +346,7 @@ The candidate is **not** accepted and **not** published. Publication may proceed
 
 - [x] Finalization PR **#182 merged** (`main` = `5e61e3f`) — merged and kept.
 - [x] H.2G.16 disposition recorded — 96 identities accepted (SM-DH-GA-01-R3, §8).
-- [x] §3 runtime evidence recorded (Chromium + Firefox; WebKit environment-limited).
+- [x] §3 runtime evidence recorded (Chromium + Firefox + WebKit; WebKit via version-matched container).
 - [ ] Technical Lead **accepts the consolidated settlement candidate** (the draft settlement PR).
 - [ ] The **settlement PR is merged by the owner** (do **not** self-merge).
 - [ ] A green `Data Hub` workflow run exists for the merged settlement commit (directive §7).
