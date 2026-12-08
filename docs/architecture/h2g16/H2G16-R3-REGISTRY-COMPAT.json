@@ -1,0 +1,99 @@
+{
+  "generatedAt": "2026-12-08T02:59:49.790Z",
+  "purpose": "§4.1 public registry-tarball compatibility (Modes A/B qualified, Mode C prerequisite documented)",
+  "publishedPeers": [
+    {
+      "name": "@smilodon/core",
+      "version": "1.24.1",
+      "tarball": "https://registry.npmjs.org/@smilodon/core/-/core-1.24.1.tgz",
+      "file": "smilodon-core-1.24.1.tgz",
+      "bytes": 2413269,
+      "sha256": "bcb53ff4b69d75a6e5014c41802c8847b7496c4c6515ced13ae8681f731be2fd",
+      "integrity": "sha512-I0PPK3KRKJdiyuWQK9L4crjnZrLp5ivYwsNpFgUg8H0AYXecHZzheHI6ENCWZ/6UyZbRccqqm7DqVGFWUesJlg=="
+    },
+    {
+      "name": "@smilodon/react",
+      "version": "1.16.0",
+      "tarball": "https://registry.npmjs.org/@smilodon/react/-/react-1.16.0.tgz",
+      "file": "smilodon-react-1.16.0.tgz",
+      "bytes": 97391,
+      "sha256": "61cf01b91b8762f91362703fe98dca1f0294b76f0b7ef95e095e5f86939d2968",
+      "integrity": "sha512-gp7leUpi+hwN+QZi6JHuF7GeNYXzoWDpXytl6Z/zSdSgfoyRoqHYE4ge6vBJ6rK4yGGy+23T0IT9KUQvxwSqpw=="
+    },
+    {
+      "name": "@smilodon/vanilla",
+      "version": "1.13.0",
+      "tarball": "https://registry.npmjs.org/@smilodon/vanilla/-/vanilla-1.13.0.tgz",
+      "file": "smilodon-vanilla-1.13.0.tgz",
+      "bytes": 27735,
+      "sha256": "9d7746574f0b3caa744d217326ce90da567f85fd34afc91aa1affb5e8b24ca0f",
+      "integrity": "sha512-3PBUCu0jWbJQUS/hjNjHF1DA6IcaVmds1FPX12ei2+0kf0tVOWHvsAlRle8YmUt8oUkHgT1jDX+O9YXG2B7bWg=="
+    }
+  ],
+  "dataHubArtifacts": [
+    {
+      "name": "@smilodon/data-hub",
+      "version": "1.0.0",
+      "file": "smilodon-data-hub-1.0.0.tgz",
+      "bytes": 664103,
+      "sha256": "61eed4114873610f888e1867badae8d836c43971bc3fb175a6197b68bedd670e"
+    },
+    {
+      "name": "@smilodon/data-hub-vanilla",
+      "version": "1.0.0",
+      "file": "smilodon-data-hub-vanilla-1.0.0.tgz",
+      "bytes": 13595,
+      "sha256": "1f733a4774a7180fb000c634e39ab8d1d1a6281aebf18d78f4594f5dc5c95d02"
+    },
+    {
+      "name": "@smilodon/data-hub-react",
+      "version": "1.0.0",
+      "file": "smilodon-data-hub-react-1.0.0.tgz",
+      "bytes": 15452,
+      "sha256": "2b3c298dd54cdd3f126f81dd1f2c024ad129878f5a049f508eec79fa47b7370b"
+    }
+  ],
+  "modes": {
+    "A": {
+      "compiled": true,
+      "runtimeSmoke": {
+        "ok": true,
+        "output": "Mode A surface OK schema= 2\n"
+      }
+    },
+    "B-react": {
+      "compiled": true
+    },
+    "B-vanilla": {
+      "compiled": true
+    }
+  },
+  "typecheck": {
+    "bundler": {
+      "ok": true,
+      "output": ""
+    }
+  },
+  "modeC": {
+    "blockedOnPublishedCore1241": true,
+    "probeCompiledAsExpected": true,
+    "unmodifiedImportResolves": false,
+    "probeOutput": "src/mode-c-noexpect.ts(2,41): error TS2307: Cannot find module '@smilodon/core/sparse' or its corresponding type declarations."
+  },
+  "summary": {
+    "modeA": true,
+    "modeBReact": true,
+    "modeBVanilla": true,
+    "modeCBlockedOnPublishedCore": true,
+    "modeCPrerequisite": "Publish @smilodon/core 1.25.0 (additive ./sparse) before Mode C GA (see §4.2 plan).",
+    "verdict": "PASS — Modes A/B qualified against published peers; Mode C correctly blocked on published Core 1.24.1"
+  },
+  "installedVersions": {
+    "@smilodon/core": "1.24.1",
+    "@smilodon/react": "1.16.0",
+    "@smilodon/vanilla": "1.13.0",
+    "@smilodon/data-hub": "1.0.0",
+    "@smilodon/data-hub-vanilla": "1.0.0",
+    "@smilodon/data-hub-react": "1.0.0"
+  }
+}
