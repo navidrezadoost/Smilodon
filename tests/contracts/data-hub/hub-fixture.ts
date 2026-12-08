@@ -13,7 +13,7 @@ import { AccessGate } from '../../../packages/data-hub/src/access/access-gate';
 import { ScopedHub } from '../../../packages/data-hub/src/access/scoped-hub';
 import { CURRENT_SCHEMA_VERSION } from '../../../packages/data-hub/src/storage/schema';
 import type { DatasetRef, SnapshotChunk, StoredRecord } from '../../../packages/data-hub/src/types';
-import type { SelectItem } from './fixtures/test-data';
+import type { SelectItem } from './framework-examples';
 
 export const TENANT: DatasetRef = { datasetKey: 'customers', scopeIdentity: 'tenant-a' };
 
@@ -41,8 +41,8 @@ function buildData(n: number, prefix = 'acme'): { chunks: SnapshotChunk[]; keys:
     keys.push(key);
     items.push({ value: key, label: name });
     const idx = Math.floor(i / 10);
-    if (!chunks[idx]) chunks[idx] = { index: idx, records: [] as StoredRecord[] };
-    chunks[idx].records.push({ key, value: { name } });
+    if (!chunks[idx]) chunks[idx] = { index: idx, records: [] };
+    (chunks[idx].records as StoredRecord[]).push({ key, value: { name } });
   }
   return { chunks, keys, items };
 }

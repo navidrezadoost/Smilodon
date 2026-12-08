@@ -20,7 +20,7 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-function countOptions(container: HTMLElement): number {
+function countOptions(container: Element): number {
   const element = container.querySelector('enhanced-select') as any;
   return element?._state?.loadedItems?.length ?? 0;
 }
