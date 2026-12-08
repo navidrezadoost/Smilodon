@@ -13,7 +13,10 @@ import { test, expect, type Page } from '@playwright/test';
  * These tests fail on unmodified 1.25.0 and pass with the fix.
  */
 
-const BASE = 'http://127.0.0.1:5173/legacy-remote-clipboard.html';
+// Use `localhost` to match the Playwright webServer readiness URL. The Vite dev
+// server may bind only one loopback family (observed: IPv6 `[::1]` in CI), so a
+// hardcoded `127.0.0.1` IPv4 literal can be refused even while the server is up.
+const BASE = 'http://localhost:5173/legacy-remote-clipboard.html';
 
 async function ready(page: Page, query = '') {
   await page.goto(BASE + query);
