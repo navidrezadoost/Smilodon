@@ -102,7 +102,8 @@ No historical meaning is silently rewritten: the old assertion's previous behavi
 | Search/keyboard e2e (`search`, `search-ctrl-a`, `search-space-input`) | Chromium **22 pass / 4 skip**, Firefox **22 / 4 skip**, WebKit **22 / 4 skip** |
 | Packed React consumer regression | **PASS** — jsdom harness installing `smilodon-core-1.25.1.tgz` + `smilodon-react-1.16.0.tgz`; whitespace query `"ap "` rendered `[apple, apricot, gr-apple, grape]`; raw callback query `"ap "` preserved |
 | Package export verification | `./` and `./sparse` import & execute under DOM; `./native-types`, `./data-provider` type-resolve (tsc, 0 errors) |
-| React adapter suite (isolation) | 19/19 pass. One test (`keeps later-page custom React content…`) flaked at 30 s only under heavy parallel load; **passes ~1 s in isolation on BOTH baseline and fix** — **non-reproduced in isolation; cause NOT conclusively identified as infrastructure** |
+| React adapter suite (isolation) | **19/19 pass** on both fix and baseline; **5 consecutive full-suite runs** on fix all 19/19. The previously-flaky `keeps later-page custom React content…` test: 3/3 pass at `--workers=12 --repeat-each=3`; full suite 19/19 at `--workers=16` **concurrent with a full `vitest` run** (loaded-CPU stress). Identical 19/19 on reverted baseline. **Not reproduced under any stress condition; behavior identical on baseline and fix → pre-existing/harness, not a fix regression.** |
+| Unit fail-before re-confirmation | Independent reverted-baseline `vitest run`: exactly **5 expected failures** (1 characterization + 4 whitespace-render); fix restored → **0 failures** (1644 pass). |
 | Packed `dist` vs built `dist` | **byte-identical** (sha256 verified for index.js/index.cjs/sparse.js) → browser runs are a faithful packed-consumer regression |
 
 No unrelated benchmarks were re-run.
@@ -148,7 +149,7 @@ Editable input value left raw (`'  ap  '` preserved); search callback receives u
 
 ## 9. Known residual / caveats
 
-- The React-adapter parallel-load flake (§5) is documented as not-reproduced-in-isolation, unconfirmed cause. It is pre-existing and unrelated to this fix (fails identically at baseline under identical load).
+- The React-adapter `keeps later-page custom React content…` flake observed once during earlier parallel qualification was **not reproduced under any stress condition** (5× full-suite isolation, `--workers=12 --repeat-each=3`, and `--workers=16` concurrent with a full `vitest` run). Behavior is identical on baseline and fix (both 19/19). It is pre-existing/harness jitter, not attributable to this fix.
 - H.2G.16 manifest not edited (requires Lead decision; proposed entry in §4).
 - Cross-browser runs used IPv4 (`127.0.0.1`) + `NO_PROXY` due to host proxy/IPv6-binding, and a manually-started dev server with `webServer` disabled for the focused runs. CI config unaffected.
 
