@@ -363,7 +363,9 @@ for (const [name, body] of written) {
           'export {};',
         ].join('\n');
         const scriptSrc = scriptContent.replace(/from\s+['"]\.\/shared-init['"]/g, `from './${sharedInitFile?.replace(/\.ts$/, '') ?? 'shared-init'}'`);
-        writeFileSync(join(outDir, tsName), shim + '\n' + scriptSrc + '\n');
+        // Trim trailing blank lines from the extracted <script> body so the fixture ends with a
+        // single newline (no blank line at EOF, which would trip `git diff --check`).
+        writeFileSync(join(outDir, tsName), shim + '\n' + scriptSrc.replace(/\s+$/, '') + '\n');
         const cfg = tsconfigFor(tsName, scriptSrc);
         cfg.include = [tsName, ...ambientForBody(scriptSrc)];
         writeFileSync(join(outDir, `tsconfig.__sfc_${name.replace(/\.vue$/, '')}.json`), JSON.stringify(cfg, null, 2) + '\n');

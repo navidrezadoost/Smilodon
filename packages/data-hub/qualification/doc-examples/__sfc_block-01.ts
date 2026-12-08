@@ -32,4 +32,3 @@ async function load(rev: DatasetRevision) {
 watch(() => props.revision, (rev) => void load(rev), { immediate: true }); // revision refresh
 
 onBeforeUnmount(() => dh.dispose());         // mount/unmount cleanup
-

@@ -433,7 +433,7 @@ npm notice Publishing to https://registry.npmjs.org/ with tag latest and public 
 ===== registry preflight =====
 # npm whoami (authenticated publisher): navid_rezadoost
 # registry: https://registry.npmjs.org/
-# version availability (E404 = available, none published): @smilodon/core@1.25.0=available  @smilodon/data-hub@1.0.0=available  @smilodon/data-hub-vanilla@1.0.0=available  @smilodon/data-hub-react@1.0.0=available  
+# version availability (E404 = available, none published): @smilodon/core@1.25.0=available  @smilodon/data-hub@1.0.0=available  @smilodon/data-hub-vanilla@1.0.0=available  @smilodon/data-hub-react@1.0.0=available
 # @smilodon/core latest published: 1.24.1 (1.25.0 is a new additive minor)
 # @smilodon/data-hub*: not yet published (first publish; scoped name available under @smilodon/core owner scope)
 # publish authority: authenticated user matches @smilodon/core maintainers (navid_rezadoost) — SCOPE OWNED
