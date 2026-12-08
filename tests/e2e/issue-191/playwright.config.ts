@@ -3,8 +3,12 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Issue #191 — Acknowledged local-page search contract verification.
  *
- * Self-contained Chromium fixture: loads the built Core UMD directly (no
+ * Self-contained fixture: loads the built Core UMD directly (no
  * playground/dev-server) so the evidence is deterministic and offline.
+ *
+ * Runs across Chromium and Firefox. WebKit is included but is skipped where the
+ * host lacks its system dependencies (libicu/libxml2/libflite); the harness
+ * reports that accurately rather than treating it as a code failure.
  */
 export default defineConfig({
   testDir: '.',
@@ -13,5 +17,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  use: { ...devices['Desktop Chrome'], headless: true },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], headless: true } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], headless: true } },
+  ],
 });

@@ -154,6 +154,8 @@ export class AcknowledgedRequestController {
   private configUpdatePending = false;
   private deferredModeChange = false;
   private pendingSearchQuery: string | null = null;
+  /** Deferred local-page clear request (Issue #191) awaiting projection settlement. */
+  private pendingLocalClear = false;
   private lastRequest: DataRequest | null = null;
   private readonly projector: AcknowledgedSnapshotProjector;
   /** Highest presentation-refresh revision applied (or in flight) on this instance. */
@@ -1047,6 +1049,10 @@ export class AcknowledgedRequestController {
     }
 
     this.dispatchPendingAcknowledgedSearchIntent();
+    if (this.pendingLocalClear) {
+      this.pendingLocalClear = false;
+      this.applyLocalSearchClear();
+    }
   }
   // ==== Public orchestration (ports of component entry points) ====
 
@@ -1275,6 +1281,40 @@ export class AcknowledgedRequestController {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Local-page acknowledged clear (Issue #191).
+   *
+   * Synchronizes the coordinator query to `''` through the existing local
+   * dispatch path so its generation advances and a cleared query's in-flight
+   * completion becomes `stale`. Unlike routing through the component's
+   * `_handleSearch('')`, it does NOT open a closed popup and does NOT emit
+   * `onSearch` — preserving the established local clear interaction boundaries.
+   * While a snapshot projection is pending/settling the clear is deferred and
+   * re-applied on settlement via the existing pending-intent drain (no separate
+   * state machine).
+   */
+  handleLocalSearchClear(): void {
+    if (!this.coordinator || this.deps.dataLoadingConfig().protocol !== 'acknowledged') return;
+    if (this.projectionPending || this.projectionSettling) {
+      this.pendingLocalClear = true;
+      return;
+    }
+    this.applyLocalSearchClear();
+  }
+
+  private applyLocalSearchClear(): void {
+    const state = this.deps.state();
+    const previousQuery = state.searchQuery;
+    const queryPresenceChanged = Boolean(previousQuery);
+    state.searchQuery = '';
+    this.deps.setInputValue('');
+    this.deps.syncClearControlState();
+    if (queryPresenceChanged) this.deps.observeSelectedLabelTooltipTargets();
+    this.deps.refreshSelectedLabelTooltipMeasurements();
+    this.dispatchLocalSearchQuery('');
+    this.deps.renderOptions();
   }
 
   /** Local acknowledged path: pagination still belongs to the coordinator's generation. */

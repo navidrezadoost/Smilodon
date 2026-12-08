@@ -129,32 +129,46 @@ This opt-in behavior is available in `@smilodon/core@1.19.0`. See [the Issue #10
 
 ### Local search, clearing the query, and browse restoration
 
-With `searchMode: 'local'`, acknowledged search **does not issue a request**. Typing only filters the *currently accepted dataset* for presentation; `onSearch` fires as a notification callback whose `request` argument is `undefined`. Because Core never re-fetches in local mode, the accepted dataset is exactly what the host supplies — the initial `setItems()` / `setInitialValues()` seed plus any `completeDataRequest()` completions and `replaceDataSet()` calls.
+With `searchMode: 'local'`, acknowledged search **does not issue a search request**. Typing filters the *currently accepted dataset* for presentation; `onSearch` fires as a notification callback whose `request` argument is `undefined`. Core never re-fetches on search in local mode, so the accepted dataset is exactly what the host supplies — the initial `setItems()` / `setInitialValues()` seed plus any `completeDataRequest()` completions and `replaceDataSet()` calls. (Explicit pagination is separate: when the accepted set has `hasMore`, Core still issues `loadMore` requests through `completeDataRequest()` as usual — local search suppresses *search* requests, not pagination.)
 
 Two consequences follow, and the host must account for both:
 
 1. **Only the accepted dataset is searchable.** If the accepted set has been narrowed (for example, the host answered a pagination `loadMore` with query-filtered rows), typing another query filters that narrowed set, not the full source. A new query cannot recover records that were never accepted.
 
-2. **Clearing the query does not restore a browse dataset in local mode.** Every clear path — `clearSearch()`, Backspace, Ctrl+X, and the clear control — keeps the coordinator's query in sync with the input (the coordinator query is reset to `''` and the query generation advances, so any in-flight completion for the cleared query becomes `stale`), but clearing does **not** restore previously browsed data and does **not** issue a request. Once the accepted set has been narrowed, it stays narrowed until the host replaces it. (Acknowledged `remote` search retains and restores its browse snapshot on clear; local mode has no such snapshot.)
+2. **Clearing a non-empty query does not restore a browse dataset in local mode.** Every clear path — `clearSearch()`, Backspace, Ctrl+X, and the clear control — keeps the coordinator's query in sync with the input (the coordinator query is reset to `''` and the query generation advances, so any in-flight completion for the cleared query becomes `stale`), but clearing does **not** restore previously browsed data and does **not** issue a search request. Once the accepted set has been narrowed, it stays narrowed until the host replaces it. (Acknowledged `remote` search retains and restores its browse snapshot on clear; local mode has no such snapshot.) Clearing an already-empty query is a no-op — it does not advance the generation or emit anything.
+
+The query/generation sync is applied immediately in the common case and deferred until an in-progress result projection settles when a projection is pending; either way the coordinator converges to the cleared query, so the in-flight completion for the previous query becomes `stale`. This query-consistency behavior is available in `@smilodon/core@1.25.2`.
 
 #### `clear()` vs `clearSearch()`
 
 These are distinct operations:
 
-- **`clear()`** removes the current selection. It does not touch the search text, the coordinator query, or the accepted dataset.
-- **`clearSearch()`** clears the search text. Under acknowledged loading it resets the coordinator query to `''` through the same canonical path used by typing (so query-generation invalidation applies and an in-flight completion for the previous query is `stale`), and it does **not** issue a request. In local mode it leaves the accepted dataset untouched; in remote search it restores the retained browse snapshot.
+- **`clear()`** removes the current selection. It does not touch the search text, the coordinator query, or the accepted dataset, and it does not emit `onSearch`.
+- **`clearSearch()`** clears the search text. Under acknowledged loading it resets the coordinator query to `''` through the same canonical search path used by typing (so query-generation invalidation applies and an in-flight completion for the previous query is `stale`), and it does **not** issue a search request or emit `onSearch`. In local mode it leaves the accepted dataset untouched; in remote search it restores the retained browse snapshot.
 
-Legacy (non-acknowledged) loading has no coordinator: there `clearSearch()` clears the component query and re-renders, and `onSearch` still fires.
+Legacy (non-acknowledged) loading has no coordinator: there `clearSearch()` clears the component query and re-renders, and `onSearch` still fires. Acknowledged `clearSearch()` does not emit `onSearch`.
 
-To return to the unfiltered browse list after a local search, the host restores it explicitly with `replaceDataSet()` — the supported wholesale-reset API (local-page only):
+To return to the unfiltered browse list after a local search, the host restores it explicitly with `replaceDataSet()` — the supported wholesale-reset API (local-page only). Check its result and use the page's real continuation state:
 
 ```ts
-// User cleared the query (e.g. from the `clear` event or your own handler):
-const browse = await fetch('/api/options?limit=20').then((r) => r.json())
-await select.replaceDataSet({ items: browse.items, initialPage: 1, hasMore: true })
+// User cleared the query (e.g. from the `clearSearch()` call or the clear event):
+const clearToken = Symbol()
+let pendingClear = clearToken
+waitForClearEvent(async () => {
+  const browse = await fetch('/api/options?limit=20').then((r) => r.json()) as { items: unknown[]; hasMore: boolean }
+  // The fetch above is async; the user may have typed a new query meanwhile. Only
+  // restore if this is still the latest clear — otherwise you would overwrite that query's data.
+  if (pendingClear !== clearToken) return
+  const result = await select.replaceDataSet({ items: browse.items, initialPage: 1, hasMore: browse.hasMore })
+  if (result.status !== 'applied') {
+    // 'stale' | 'unsupported' | 'invalid' | 'failed' — the data was NOT restored.
+  }
+})
+// A user-typed search supersedes the pending restore:
+input.addEventListener('input', () => { pendingClear = undefined })
 ```
 
-`replaceDataSet()` advances the query generation (in-flight completions become `stale`), retains selection by identity, and repaginates from `initialPage`. Do not use `setItems()` for this reset under acknowledged loading — it rebuilds the registry from its argument only and can desync from the coordinator. See [Acknowledged pagination & presentation refresh](../../docs/ACKNOWLEDGED-PAGINATION.md#replacedataset-items-initialpage-hasmore-).
+`replaceDataSet()` advances the query generation (in-flight completions become `stale`), retains selection by identity, and repaginates from `initialPage`. Pass the host's actual `hasMore` (not a hardcoded `true`) so continuation matches the source. Do not use `setItems()` for this reset under acknowledged loading — it rebuilds the registry from its argument only and can desync from the coordinator. See [Acknowledged pagination & presentation refresh](../../docs/ACKNOWLEDGED-PAGINATION.md#replacedataset-items-initialpage-hasmore-).
 
 If you need query-driven server filtering (rather than filtering a host-owned list locally), use `searchMode: 'remote'`, where a search is a real request you complete with `completeDataRequest()` and Core restores the browse state on clear.
 

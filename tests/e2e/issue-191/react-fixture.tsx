@@ -112,10 +112,28 @@ window.__mount = (pattern) => {
 };
 
 // Host answers the currently-active coordinator request with query-filtered rows.
-window.__answerActive = () => {
+// Deterministic across browsers: the sentinel IntersectionObserver may not have
+// fired yet (Firefox is slower). If no request is active but pagination is still
+// eligible, trigger the public load-more entry, then answer.
+window.__answerActive = async () => {
   const el = document.querySelector('enhanced-select') as any;
   if (!el) return null;
-  const req = el._dataRequestCoordinator.getSnapshot().activeRequest;
+  const coord = el._dataRequestCoordinator;
+  const waitActive = async (ms: number) => {
+    const start = performance.now();
+    while (performance.now() - start < ms) {
+      if (coord.getSnapshot().activeRequest) return true;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    return false;
+  };
+  let hasActive = await waitActive(300);
+  if (!hasActive && coord.getSnapshot().hasMore) {
+    // Public load-more trigger (same entry the visible button uses).
+    el._loadMoreItems('manual');
+    hasActive = await waitActive(1000);
+  }
+  const req = coord.getSnapshot().activeRequest;
   if (!req) return null;
   const items = filterBy(String(req.normalizedQuery ?? ''));
   const result = el.completeDataRequest({
