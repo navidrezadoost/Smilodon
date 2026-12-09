@@ -156,6 +156,7 @@ type Evidence = {
   hasMore: boolean;
   status: string;
   queryGeneration: number;
+  activeRequest: { kind: string; normalizedQuery: string; queryGeneration: number; requestId: string } | null;
 };
 
 async function snapshot(page: Page, label: string): Promise<Evidence> {
@@ -188,7 +189,18 @@ async function snapshot(page: Page, label: string): Promise<Evidence> {
 }
 
 function check<T>(actual: T, expected: T, hint: string, evidence?: Evidence) {
-  expect(actual, `${hint}${evidence ? `\n${JSON.stringify(evidence, null, 2)}` : ''}`).toEqual(expected);
+  // `expect(value, message)` resolves to a matcher set without `.toEqual` under
+  // the root strict tsconfig, so compare directly and surface the hint/evidence
+  // only when the assertion fails.
+  try {
+    // Cast to `unknown`: `expect` on a bare generic `T` resolves to a matcher
+    // object without `.toEqual` under the root strict tsconfig.
+    expect(actual as unknown).toEqual(expected);
+  } catch (err) {
+    const detail = `${hint}${evidence ? `\n${JSON.stringify(evidence, null, 2)}` : ''}`;
+    if (err instanceof Error) err.message = `${detail}\n${err.message}`;
+    throw err;
+  }
 }
 
 /** Waits (bounded) until a coordinator request is in flight, or `hasMore` allows one. */
@@ -275,7 +287,7 @@ async function answerActiveFiltered(page: Page): Promise<{ kind: string; result:
     }
     const request = coord.getSnapshot().activeRequest;
     if (!request) return null;
-    const result = el.completeDataRequest(window.__answerFiltered(request));
+    const result = el.completeDataRequest((window as any).__answerFiltered(request));
     return { kind: request.kind, result } as const;
   });
   if (answered) await page.waitForTimeout(150);
@@ -308,7 +320,7 @@ async function clearControlClear(page: Page) {
 }
 
 async function programmaticClear(page: Page) {
-  await page.evaluate(() => document.querySelector('#local-page').clearSearch());
+  await page.evaluate(() => (document.querySelector('#local-page') as any).clearSearch());
   await page.waitForTimeout(80);
 }
 
@@ -372,14 +384,17 @@ test.describe('Issue #191 — acknowledged local-page search', () => {
     // 2. Type "rooyan": LOCAL mode issues NO *search* request. The only real
     // request that can be in flight is the `hasMore` pagination load-more.
     await typeQuery(page, 'rooyan');
-    const active = await page.evaluate(() => document.querySelector('#local-page')._dataRequestCoordinator.getSnapshot().activeRequest);
+    const active = await page.evaluate(() => (document.querySelector('#local-page') as any)._dataRequestCoordinator.getSnapshot().activeRequest);
     if (active) check(active.kind, 'loadMore', 'local search issues no SEARCH request (only load-more)', undefined);
     const searchEvents = await page.evaluate(() => (window as any).__events.filter((e: any) => e.type === 'search'));
     check(searchEvents.every((e: any) => e.hasRequest === false), true, 'onSearch fired with request=undefined in local mode');
     // The local presentation filter already narrows the visible list to Rooyan,
     // over the still-unmodified first page (no settle: a load-more is in flight).
-    const renderedWhileTyping = await page.evaluate(() =>
-      Array.from(document.querySelector('#local-page').shadowRoot.querySelectorAll('[part="option"]')).map((o) => o.getAttribute('data-value') ?? ''));
+    const renderedWhileTyping = await page.evaluate(() => {
+      const host = document.querySelector('#local-page') as any;
+      const nodes = host.shadowRoot.querySelectorAll('[part="option"]') as NodeListOf<Element>;
+      return Array.from(nodes).map((o) => o.getAttribute('data-value') ?? '');
+    });
     check(renderedWhileTyping, ROOYAN_VALUES, 'rooyan filtered locally from current page', undefined);
 
     // 3. Pagination load-more fires (hasMore) carrying normalizedQuery='rooyan'.
@@ -495,7 +510,7 @@ test.describe('Issue #191 — acknowledged local-page search', () => {
     // Remote: typing "rooyan" issues a real search request; answer it filtered.
     await typeQuery(page, 'rooyan');
     const search = await answerActiveFiltered(page);
-    check(search.kind, 'search', 'remote issues a real search request');
+    check(search?.kind, 'search', 'remote issues a real search request');
     let ev = await snapshot(page, 'B: rooyan');
     check(ev.acceptedValues, ROOYAN_VALUES, 'remote rooyan accepted', ev);
 
