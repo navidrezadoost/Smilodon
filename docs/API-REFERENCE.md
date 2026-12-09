@@ -156,6 +156,8 @@ select.clearError();
 
 `setError` and `clearError` are core element methods and are exposed by the React, Vue, Svelte, and Solid handles, the React Native Web handle, and the Vanilla helpers. The native React Native WebView handle does not currently expose them. Host `aria-labelledby` and `aria-describedby` ID strings are not copied into the shadow tree; use the documented literal accessible-name/description fallback instead. `aria-description` and `aria-label` are forwarded by the core component.
 
+Under acknowledged data loading, the manual Load More label does not state how many additional records a click returns. `dataLoading.fetchLimit` (falling back to `infiniteScroll.pageSize` when omitted) is the requested page size carried on every request; it is independent of the label. `loadMore.itemsPerLoad` (default `3`) only builds the default numeric label (`Load N more`). An explicit `loadMore.label` always takes precedence over that numeric default, is type `string | undefined`, and is forwarded unchanged by the React `config` prop. A terminal completion can return no additional matching records while marking pagination exhausted. Prefer an explicit non-numeric label (for example `Load more`); see [Load More labels in acknowledged data loading](../packages/core/README.md#load-more-labels-in-acknowledged-data-loading--issue-192).
+
 The [WICG Reference Target explainer](https://github.com/WICG/webcomponents/blob/gh-pages/proposals/reference-target-explainer.md) is an evolving standards proposal, not a cross-browser production mechanism assumed by this API. Cross-root references remain explicitly unsupported here until platform support and compatibility are independently verified.
 
 #### Core events

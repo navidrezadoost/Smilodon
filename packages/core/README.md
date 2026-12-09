@@ -170,6 +170,53 @@ input.addEventListener('input', () => { pendingClear = undefined })
 
 `replaceDataSet()` advances the query generation (in-flight completions become `stale`), retains selection by identity, and repaginates from `initialPage`. Pass the host's actual `hasMore` (not a hardcoded `true`) so continuation matches the source. Do not use `setItems()` for this reset under acknowledged loading — it rebuilds the registry from its argument only and can desync from the coordinator. See [Acknowledged pagination & presentation refresh](../../docs/ACKNOWLEDGED-PAGINATION.md#replacedataset-items-initialpage-hasmore-).
 
+### Load More labels in acknowledged data loading — Issue #192
+
+The manual Load More label is **not** a guarantee of how many additional records a click returns. Keep these three numbers distinct:
+
+- **`dataLoading.fetchLimit`** is the requested page size. It is the `fetchLimit` carried on every acknowledged request (including `loadMore`). When `dataLoading.fetchLimit` is omitted, the effective limit falls back to `infiniteScroll.pageSize`. This value is independent of the label.
+- **`loadMore.itemsPerLoad`** only determines the *default* numeric label. Its default is `3`, so with no explicit label the button reads `Load 3 more`. Changing `itemsPerLoad` changes that default text; it does **not** change the request's `fetchLimit`.
+- **The actual returned count** is whatever the host returns in `completeDataRequest()`. It can differ from `fetchLimit` (and from `itemsPerLoad`): the server may return fewer rows than requested, and a terminal page can return **no additional matching records** while marking pagination exhausted (`status: 'exhausted'` or `hasMore: false`).
+
+Two further points the label cannot express:
+
+- A **terminal completion may produce no new visible matches**. The button is then removed under the existing exhaustion contract (`hasMore: false`); the accepted set is whatever the completion returned, which may equal the prior rows.
+- A **disabled matching option is not an additional selectable result**. Records that render but cannot be selected do not increase what the user can pick, even if the label's number is larger.
+
+Because the additional-result count is not known up front, an **explicit non-numeric label** is recommended for acknowledged loading (for example `Load more`). An explicit `loadMore.label` always takes precedence over the numeric default. Numeric labels such as `Load 3 more` should be read as a requested/configured quantity, not a guaranteed number of additional results. Core does not derive the label from `fetchLimit`.
+
+Verified Core configuration:
+
+```ts
+select.updateConfig({
+  dataLoading: {
+    protocol: 'acknowledged',
+    searchMode: 'remote',
+    paginationMode: 'page',
+    fetchLimit: 6,
+  },
+  infiniteScroll: { enabled: true, pageSize: 6 },
+  // Recommended for acknowledged loading: a non-numeric label, since the
+  // additional-result count is unknown. itemsPerLoad only affected the default
+  // numeric text ("Load 3 more") and never changed the request fetchLimit.
+  loadMore: { enabled: true, label: 'Load more' },
+})
+```
+
+React equivalent (`config` forwards to the same Core `loadMore` settings):
+
+```tsx
+<Select
+  items={page}
+  searchable={false}
+  config={{
+    dataLoading: { protocol: 'acknowledged', searchMode: 'remote', paginationMode: 'page', fetchLimit: 6 },
+    infiniteScroll: { enabled: true, pageSize: 6 },
+    loadMore: { enabled: true, label: 'Load more' },
+  }}
+/>
+```
+
 If you need query-driven server filtering (rather than filtering a host-owned list locally), use `searchMode: 'remote'`, where a search is a real request you complete with `completeDataRequest()` and Core restores the browse state on clear.
 
 ```ts
