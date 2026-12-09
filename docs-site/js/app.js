@@ -1,334 +1,37 @@
-/**
- * Main Application Module
- * Orchestrates all other modules and initializes the application
- */
-
-class App {
-  constructor() {
-    this.initialized = false;
-    this.init();
-  }
-
-  init() {
-    if (this.initialized) return;
-    
-    // Wait for DOM to be ready
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => this.onReady());
-    } else {
-      this.onReady();
-    }
-  }
-
-  onReady() {
-    console.log('🦷 Smilodon Documentation Site - Initializing...');
-    
-    // Initialize all modules
-    this.initializeModules();
-    
-    // Set up global event listeners
-    this.setupGlobalListeners();
-    
-    // Load saved preferences
-    this.loadPreferences();
-    
-    // Mark as initialized
-    this.initialized = true;
-    
-    console.log('✅ Smilodon Documentation Site - Ready!');
-  }
-
-  initializeModules() {
-    // i18n
-    if (window.i18n) {
-      window.i18n.updateDOM();
-      console.log('✓ i18n initialized');
-    }
-    
-    // Theme
-    if (window.themeManager) {
-      console.log('✓ Theme manager initialized');
-    }
-    
-    // Navigation
-    if (window.navigationManager) {
-      console.log('✓ Navigation manager initialized');
-    }
-    
-    // Playground
-    if (window.playgroundManager) {
-      console.log('✓ Playground manager initialized');
-    }
-    
-    // Customization
-    if (window.customizationManager) {
-      window.customizationManager.loadSavedStyles();
-      console.log('✓ Customization manager initialized');
-    }
-  }
-
-  setupGlobalListeners() {
-    // Language selector toggle
-    const langBtn = document.getElementById('languageBtn');
-    const langDropdown = document.getElementById('languageDropdown');
-    
-    if (langBtn && langDropdown) {
-      langBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        langDropdown.classList.toggle('active');
-        langBtn.classList.toggle('active');
-      });
-      
-      // Close dropdown when clicking outside
-      document.addEventListener('click', (e) => {
-        if (!langBtn.contains(e.target) && !langDropdown.contains(e.target)) {
-          langDropdown.classList.remove('active');
-          langBtn.classList.remove('active');
-        }
-      });
-    }
-    
-    // Language selector buttons
-    const langBtns = document.querySelectorAll('[data-lang]');
-    langBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const lang = btn.getAttribute('data-lang');
-        this.changeLanguage(lang);
-        
-        // Close dropdown after selection
-        if (langDropdown) {
-          langDropdown.classList.remove('active');
-          if (langBtn) langBtn.classList.remove('active');
-        }
-      });
-    });
-    
-    // Theme toggle
-    const themeToggle = document.getElementById('theme-toggle');
-    if (themeToggle) {
-      themeToggle.addEventListener('click', () => {
-        window.themeManager.toggle();
-      });
-    }
-    
-    // Direction toggle
-    const directionToggle = document.getElementById('directionToggle');
-    if (directionToggle) {
-      directionToggle.addEventListener('click', () => {
-        this.toggleDirection();
-      });
-    }
-    
-    // Keyboard shortcuts
-    document.addEventListener('keydown', (e) => {
-      this.handleKeyboardShortcuts(e);
-    });
-    
-    // Add copy buttons to code blocks
-    this.addCopyButtonsToCodeBlocks();
-  }
-
-  changeLanguage(lang) {
-    if (window.i18n) {
-      window.i18n.setLanguage(lang);
-      
-      // Update active state on language buttons
-      document.querySelectorAll('[data-lang]').forEach(btn => {
-        btn.classList.toggle('active', btn.getAttribute('data-lang') === lang);
-      });
-      
-      // Update current language display
-      const currentLang = document.getElementById('currentLang');
-      const currentFlag = document.getElementById('currentFlag');
-      const selectedBtn = document.querySelector(`[data-lang="${lang}"]`);
-      
-      if (currentLang && selectedBtn) {
-        currentLang.textContent = selectedBtn.textContent.trim();
-      }
-      
-      if (currentFlag && selectedBtn) {
-        const flagSrc = selectedBtn.querySelector('img')?.src;
-        if (flagSrc) {
-          currentFlag.src = flagSrc;
-        }
-      }
-      
-      // Update direction for RTL languages
-      if (lang === 'fa' || lang === 'ar') {
-        this.setDirection('rtl');
-      } else {
-        this.setDirection('ltr');
-      }
-      
-      // Save language preference
-      localStorage.setItem('smilodon-lang', lang);
-    }
-  }
-
-  toggleDirection() {
-    const current = document.documentElement.getAttribute('data-direction') || 'ltr';
-    const newDirection = current === 'ltr' ? 'rtl' : 'ltr';
-    this.setDirection(newDirection);
-  }
-
-  setDirection(direction) {
-    document.documentElement.setAttribute('data-direction', direction);
-    document.body.setAttribute('data-direction', direction);
-    localStorage.setItem('smilodon-direction', direction);
-    
-    // Update playground
-    if (window.playgroundManager) {
-      window.playgroundManager.setDirection(direction);
-    }
-    
-    // Update icon and label
-    const icon = document.querySelector('#directionToggle use');
-    const label = document.querySelector('#directionToggle .dir-label');
-    if (icon) {
-      icon.setAttribute('href', direction === 'ltr' ? '#icon-ltr' : '#icon-rtl');
-    }
-    if (label) {
-      label.textContent = direction.toUpperCase();
-    }
-  }
-
-  handleKeyboardShortcuts(e) {
-    // Ctrl/Cmd + K: Open search (future feature)
-    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-      e.preventDefault();
-      // Open search modal
-    }
-    
-    // Ctrl/Cmd + /: Toggle theme
-    if ((e.ctrlKey || e.metaKey) && e.key === '/') {
-      e.preventDefault();
-      window.themeManager.toggle();
-    }
-    
-    // Escape: Close any open panels
-    if (e.key === 'Escape') {
-      if (window.customizationManager) {
-        window.customizationManager.close();
-      }
-    }
-  }
-
-  loadPreferences() {
-    // Load saved direction
-    const savedDirection = localStorage.getItem('smilodon-direction');
-    if (savedDirection) {
-      this.setDirection(savedDirection);
-    }
-    
-    // Load saved language
-    const savedLang = localStorage.getItem('smilodon-lang');
-    if (savedLang && window.i18n) {
-      document.querySelectorAll('[data-lang]').forEach(btn => {
-        btn.classList.toggle('active', btn.getAttribute('data-lang') === savedLang);
-      });
-    }
-  }
-  
-  addCopyButtonsToCodeBlocks() {
-    // Add copy buttons to all code blocks
-    const codeBlocks = document.querySelectorAll('.doc-content pre, pre[class*="language-"]');
-
-    const copyIcon = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-      </svg>
-    `;
-
-    const successIcon = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polyline points="20 6 9 17 4 12"></polyline>
-      </svg>
-    `;
-
-    const setCopyState = (button) => {
-      button.classList.remove('copied');
-      button.setAttribute('aria-label', 'Copy code');
-      button.setAttribute('title', 'Copy code');
-      button.innerHTML = copyIcon;
-    };
-
-    const setCopiedState = (button) => {
-      button.classList.add('copied');
-      button.setAttribute('aria-label', 'Copied');
-      button.setAttribute('title', 'Copied');
-      button.innerHTML = successIcon;
-    };
-    
-    codeBlocks.forEach(pre => {
-      let wrapper = pre.parentElement;
-      if (!wrapper || !wrapper.classList.contains('code-block-wrapper')) {
-        wrapper = document.createElement('div');
-        wrapper.className = 'code-block-wrapper';
-        pre.parentNode.insertBefore(wrapper, pre);
-        wrapper.appendChild(pre);
-      }
-
-      let button = pre.querySelector('.copy-code-btn');
-
-      if (!button) {
-        button = wrapper.querySelector('.copy-code-btn');
-      }
-
-      if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'copy-code-btn';
-        wrapper.appendChild(button);
-      } else if (button.parentElement !== wrapper) {
-        wrapper.appendChild(button);
-      }
-
-      setCopyState(button);
-
-      if (button.dataset.copyBound === 'true') {
-        return;
-      }
-
-      button.dataset.copyBound = 'true';
-      
-      button.addEventListener('click', async () => {
-        const code = pre.querySelector('code');
-        const text = code ? code.textContent : pre.textContent;
-        
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopiedState(button);
-          
-          // Reset after 2 seconds
-          setTimeout(() => {
-            setCopyState(button);
-          }, 2000);
-        } catch (err) {
-          console.error('Failed to copy code:', err);
-          
-          // Fallback for older browsers
-          const textArea = document.createElement('textarea');
-          textArea.value = text;
-          textArea.style.position = 'fixed';
-          textArea.style.left = '-999999px';
-          document.body.appendChild(textArea);
-          textArea.select();
-          try {
-            document.execCommand('copy');
-            setCopiedState(button);
-            setTimeout(() => {
-              setCopyState(button);
-            }, 2000);
-          } catch (err2) {
-            console.error('Fallback copy failed:', err2);
-          }
-          document.body.removeChild(textArea);
-        }
-      });
-    });
-  }
+import { mountPlayground } from './playground.js';
+import { mountDataLab } from './data-lab.js';
+const $=s=>document.querySelector(s);
+const view=$('#view'), toc=$('#toc'), layout=$('#layout');
+let manifest, pages, currentScope='overview', dispose=null, routeGeneration=0, searchData, searchGeneration=0;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const link=(id,a='')=>'#/'+id+(a?'~'+encodeURIComponent(a):'');
+const scope=k=>manifest.scopes.find(s=>s.id===k)||manifest.scopes[0];
+function icon(s){return s.icon?`<img class="framework-icon" alt="" src="assets/icons/${esc(s.icon)}">`:s.id==='overview'?'<img class="framework-icon" alt="" src="assets/logo.jpg">':`<span class="framework-mark" aria-hidden="true">${s.id.startsWith('data')?'DB':'C'}</span>`;}
+let toastTimer;
+export function toast(text){const el=$('#toast');el.textContent=text;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,2300);}
+export async function copy(text){try{await navigator.clipboard.writeText(text);toast('Copied to clipboard');}catch{const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Copied to clipboard':'Copy unavailable; select the code manually');}}
+function theme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('smilodon-doc-theme',t);}catch{}window.dispatchEvent(new CustomEvent('docs-theme',{detail:t}));}
+try{theme(localStorage.getItem('smilodon-doc-theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));}catch{}
+$('#themeToggle').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+function closeSidebar(){ $('#sidebar').classList.remove('open');$('#menuToggle').setAttribute('aria-expanded','false'); }
+$('#menuToggle').onclick=()=>{const v=$('#sidebar').classList.toggle('open');$('#menuToggle').setAttribute('aria-expanded',String(v));};
+function renderSide(active){const s=scope(currentScope);$('#scopePicker').innerHTML=`<details><summary>${icon(s)} ${esc(s.name)}</summary><div class="picker-options">${manifest.scopes.map(x=>`<button data-scope="${x.id}" aria-current="${x.id===s.id}">${icon(x)} <span>${esc(x.name)}</span>${x.version?`<small style="margin-left:auto;color:var(--muted)">${esc(x.version)}</small>`:''}</button>`).join('')}</div></details>`;
+ $('#scopePicker').querySelectorAll('button').forEach(b=>b.onclick=()=>{currentScope=b.dataset.scope; location.hash=link(currentScope==='overview'?'':scope(currentScope).pages[0]);});
+ $('#scopeNote').textContent=s.package?`${s.package} · source ${s.version}`:'All ecosystems · architecture & guides';
+ $('#sideNav').innerHTML=`<div class="side-nav-title">START HERE</div><a class="nav-item ${!active?'active':''}" href="#/">Project overview</a><a class="nav-item ${active==='playground'?'active':''}" href="#/playground">Live playground <span style="margin-left:auto">↗</span></a><a class="nav-item ${active==='data-lab'?'active':''}" href="#/data-lab">Data Hub & sparse lab</a><a class="nav-item ${active==='reference'?'active':''}" href="#/reference">Engineering reference</a><div class="side-nav-title">${esc(s.name.toUpperCase())} MANUAL</div>${s.pages.map((id,i)=>`<a class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''} href="${link(id)}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span>${esc(pages.get(id).title)}</a>`).join('')}`;
+ document.querySelectorAll('.toplinks a').forEach(a=>a.classList.toggle('active',active==='playground'?a.hash==='#/playground':active?.startsWith('reference')?a.hash==='#/reference':a.hash==='#/'));
 }
-
-// Initialize app when script loads
-window.smilodonApp = new App();
+function home(){toc.innerHTML='<strong>On this site</strong><div class="toc-list"><a href="#/playground">Live playground</a><a href="#/data-lab">Data Hub & sparse lab</a><a href="#/reference">Engineering reference</a></div>';view.innerHTML=`<div class="fade-in"><div class="hero"><img class="hero-mark" src="assets/logo.jpg" alt=""><div class="hero-inner"><div class="status-line"><span class="status-chip">OPEN SOURCE</span><span class="status-chip">SOURCE SNAPSHOT · 2026-12-09</span></div><h1>One select runtime.<br>Many ecosystems.</h1><p>Build consistent, accessible-minded select experiences with a shared Web Component runtime, framework adapters, and optional data infrastructure.</p><div class="btn-row"><a class="primary" href="${link(scope('overview').pages[0])}">Start reading →</a><a class="secondary" href="#/playground">Open live playground ↗</a></div></div></div><div class="stats"><div class="stat"><b>${manifest.scopes.length-1}</b><span>Workspace packages</span></div><div class="stat"><b>${manifest.pages.length}</b><span>Documentation pages</span></div><div class="stat"><b>${manifest.sourceDocuments}</b><span>Source manuals & references</span></div></div><h2 class="section-title">Explore the ecosystem</h2><p style="color:var(--muted);font-size:13px">Choose your framework or data package to open its own complete consumer manual.</p><div class="package-grid">${manifest.scopes.slice(1).map(s=>`<a class="package-card" href="${link(s.pages[0])}">${icon(s)}<span><b>${esc(s.name)}</b><small>${esc(s.package)} · ${esc(s.version)}</small></span><span class="arrow">↗</span></a>`).join('')}</div><h2 class="section-title">Master documentation</h2><div class="reference-list">${scope('overview').pages.map(id=>`<a href="${link(id)}">${esc(pages.get(id).title)} <small>Smilodon architecture & usage</small></a>`).join('')}</div><p class="warning">Source versions are not live registry claims. The manuals distinguish implemented features, release evidence, and qualification gaps. Core legacy chunking is not sparse viewport virtualization. <a href="#/data-lab">Try the independent data lab.</a></p></div>`;}
+function reference(){toc.innerHTML='';view.innerHTML='<div class="fade-in"><div class="eyebrow">ENGINEERING LIBRARY</div><h1>Reference library</h1><p>Original architecture, compliance, performance, release, and package records. Historical documents are retained as evidence, not current guarantees.</p><input class="wide-input" id="refFilter" type="search" placeholder="Filter by title or source path" aria-label="Filter reference documents"><div class="reference-list" id="refList"></div></div>';const refs=manifest.pages.filter(p=>p.scope==='reference');const render=q=>{const words=q.toLowerCase().trim().split(/\s+/);$('#refList').innerHTML=refs.filter(p=>words.every(w=>(p.title+' '+p.source).toLowerCase().includes(w))).map(p=>`<a href="${link(p.id)}">${esc(p.title)}<small>${esc(p.source)}</small></a>`).join('')||'<p>No matching documents.</p>';};$('#refFilter').oninput=e=>render(e.target.value);render('');}
+async function render(){const gen=++routeGeneration;if(dispose){dispose();dispose=null;}const [id='',rawAnchor='']=(location.hash.startsWith('#/')?location.hash.slice(2):'').split('~');let anchor='';try{anchor=decodeURIComponent(rawAnchor);}catch{} const p=pages.get(id);if(p&&p.scope!=='reference')currentScope=p.scope;else if(!id)currentScope='overview';renderSide(id);closeSidebar();layout.classList.toggle('playground-layout',['playground','data-lab'].includes(id));window.scrollTo(0,0);if(!id){home();return;}if(id==='reference'){reference();return;}if(id==='data-lab'){toc.innerHTML='';dispose=mountDataLab(view,{copy,toast});return;}if(id==='playground'){toc.innerHTML='';dispose=mountPlayground(view,{initialFramework:currentScope,copy,toast});return;}if(!p){view.innerHTML='<div class="error-message">Page not found. <a href="#/">Return to the documentation home.</a></div>';toc.innerHTML='';return;}
+ view.innerHTML='<p class="loading">Loading chapter…</p>';toc.innerHTML='';try{const res=await fetch('content/'+p.key+'.json');if(!res.ok)throw Error('HTTP '+res.status);const data=await res.json();if(gen!==routeGeneration)return;const s=scope(p.scope);const i=s.pages.indexOf(id);const prev=i>0?pages.get(s.pages[i-1]):null,next=i>=0&&i<s.pages.length-1?pages.get(s.pages[i+1]):null;
+ view.innerHTML=`<article class="article fade-in"><div class="crumb"><a href="#/">Docs</a> / <a href="${p.scope==='reference'?'#/reference':link(s.pages[0])}">${esc(p.scope==='reference'?'Reference':s.name)}</a> / ${esc(p.title)}</div>${data.html}<p class="source-line">Source: <code>${esc(p.source)}</code> · <a href="content-source/${esc(p.source)}" download>Download Markdown</a></p><nav class="pagination" aria-label="Adjacent chapters">${prev?`<a href="${link(prev.id)}"><small>← Previous</small>${esc(prev.title)}</a>`:''}${next?`<a href="${link(next.id)}"><small>Next →</small>${esc(next.title)}</a>`:''}</nav></article>`;
+ toc.innerHTML='<strong>On this page</strong><div class="toc-list">'+p.headings.filter(h=>h.level>1).map(h=>`<a class="level-${h.level}" href="${link(id,h.anchor)}">${esc(h.title)}</a>`).join('')+'</div>';
+ view.querySelectorAll('.code-block').forEach(block=>{const code=block.querySelector('code');if(!code)return;const bar=document.createElement('div');bar.className='code-toolbar';const name=document.createElement('span');name.textContent=(code.className.match(/language-([\w+-]+)/)||[])[1]||'Code';const lang=name.textContent;const alias={ts:'typescript',js:'javascript',html:'markup',vue:'markup',svelte:'markup',sh:'bash',shell:'bash',yml:'yaml'}[lang]||lang;if(window.Prism?.languages[alias]){code.className='language-'+alias;window.Prism.highlightElement(code);}const b=document.createElement('button');b.textContent='Copy';b.onclick=()=>copy(code.textContent);bar.append(name,b);block.prepend(bar);});
+ if(anchor)requestAnimationFrame(()=>document.getElementById(anchor)?.scrollIntoView());
+ }catch(e){if(gen===routeGeneration)view.innerHTML=`<div class="error-message">Unable to load chapter: ${esc(e.message)}. Serve the site over HTTP, not file://.</div>`;}}
+const dialog=$('#searchDialog'), searchInput=$('#searchInput');
+async function search(q){const gen=++searchGeneration;const results=$('#searchResults');if(!q.trim()){results.innerHTML='<p class="loading">Search for “sparse”, “selection”, “Tailwind”, or any CSS token.</p>';return;}results.innerHTML='<p class="loading">Searching…</p>';try{searchData ||= await fetch('content/search.json').then(r=>{if(!r.ok)throw Error('Search index unavailable');return r.json();});if(gen!==searchGeneration)return;const words=q.toLowerCase().trim().split(/\s+/);const matches=searchData.map(x=>{const t=x.title.toLowerCase(),body=x.text.toLowerCase();return {x,n:words.every(w=>t.includes(w)||body.includes(w))?words.reduce((n,w)=>n+(t.includes(w)?8:1),0)+(x.scope===currentScope?2:0):0};}).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,45);results.innerHTML=matches.map(({x})=>`<a href="${link(x.id,x.anchor)}"><b>${esc(x.title)}</b><small>${esc(x.scope==='reference'?'Reference':scope(x.scope).name)} · ${esc(pages.get(x.id)?.title||'')}</small></a>`).join('')||'<p class="loading">No matches. Try a shorter query.</p>';results.querySelectorAll('a').forEach(a=>a.onclick=()=>dialog.close());}catch(e){results.textContent=e.message;}}
+function openSearch(){if(!dialog.open)dialog.showModal();searchInput.focus();search(searchInput.value);}
+$('#searchOpen').onclick=openSearch;$('#searchClose').onclick=()=>dialog.close();searchInput.oninput=e=>search(e.target.value);document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch();}});
+try{manifest=await fetch('content/manifest.json').then(r=>{if(!r.ok)throw Error('Manifest unavailable');return r.json();});pages=new Map(manifest.pages.map(p=>[p.id,p]));window.addEventListener('hashchange',render);await render();}catch(e){view.innerHTML=`<p class="error-message">${esc(e.message)}. Start a local HTTP server.</p>`;}

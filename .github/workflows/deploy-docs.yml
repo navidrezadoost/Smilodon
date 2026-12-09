@@ -1,4 +1,4 @@
-name: Deploy Documentation to GitHub Pages
+name: Deploy Smilodon Documentation
 
 on:
   push:
@@ -6,23 +6,311 @@ on:
       - main
     paths:
       - 'docs-site/**'
+      - 'docs/**'
+      - 'packages/**'
+      - 'README.md'
+      - '.gitignore'
       - '.github/workflows/deploy-docs.yml'
+      - 'scripts/check-package-hygiene.py'
+      - 'package.json'
+      - 'yarn.lock'
+
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: smilodon-github-pages
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
+    name: Build and validate documentation
+
     runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs-site
-          publish_branch: gh-pages
-          force_orphan: true
+          node-version: '24.13.1'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Build outside the monorepo to avoid Yarn PnP
+      # interfering with npm and esbuild resolution.
+
+      - name: Create isolated documentation workspace
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          DOCS_BUILD="$(mktemp -d "$RUNNER_TEMP/smilodon-docs.XXXXXX")"
+
+          rsync -a \
+            --exclude=node_modules \
+            --exclude=.venv \
+            --exclude=.venv-certification \
+            --exclude=playwright-report \
+            --exclude=test-results \
+            --exclude=preview/built \
+            docs-site/ "$DOCS_BUILD/"
+
+          echo "DOCS_BUILD=$DOCS_BUILD" >> "$GITHUB_ENV"
+
+          echo "Isolated workspace: $DOCS_BUILD"
+
+      - name: Install documentation dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          unset NODE_OPTIONS
+          unset NODE_PATH
+
+          cd "$DOCS_BUILD"
+
+          npm ci \
+            --workspaces=false \
+            --include=dev \
+            --no-audit \
+            --no-fund
+
+      - name: Install documentation build tools
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd "$DOCS_BUILD"
+
+          python3 -m pip install \
+            -r scripts/requirements.txt
+
+      - name: Build documentation content
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd "$DOCS_BUILD"
+
+          npm run build:content
+
+          python3 scripts/check-content.py
+
+      - name: Build framework adapters
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          unset NODE_OPTIONS
+          unset NODE_PATH
+
+          cd "$DOCS_BUILD"
+
+          npm run build:adapters
+
+      - name: Validate framework bundles
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd "$DOCS_BUILD"
+
+          for framework in \
+            react \
+            react-native \
+            vue \
+            angular \
+            solid \
+            svelte
+          do
+            file="preview/built/$framework.mjs"
+
+            test -s "$file"
+
+            node --check "$file"
+
+            echo "[PASS] $file"
+          done
+
+      - name: Run documentation unit tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd "$DOCS_BUILD"
+
+          npm test
+
+      - name: Install Playwright Chromium
+        shell: bash
+        run: |
+          cd "$DOCS_BUILD"
+
+          npx --no-install playwright install \
+            --with-deps chromium
+
+      - name: Prepare production Pages artifact
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PAGES_ROOT="$RUNNER_TEMP/smilodon-pages"
+          mkdir -p "$PAGES_ROOT"
+
+          cd "$DOCS_BUILD"
+
+          cp index.html "$PAGES_ROOT/"
+          cp styles.css "$PAGES_ROOT/"
+
+          for directory in assets js lib content
+          do
+            test -d "$directory"
+
+            cp -a "$directory" "$PAGES_ROOT/"
+          done
+
+          mkdir -p "$PAGES_ROOT/preview"
+
+          cp preview/index.html \
+             "$PAGES_ROOT/preview/"
+
+          cp preview/preview.css \
+             "$PAGES_ROOT/preview/"
+
+          cp preview/runner.js \
+             "$PAGES_ROOT/preview/"
+
+          cp -a preview/built \
+             "$PAGES_ROOT/preview/"
+
+          rm -f \
+            "$PAGES_ROOT/preview/built/build-report.json"
+
+          touch "$PAGES_ROOT/.nojekyll"
+
+          test -s "$PAGES_ROOT/index.html"
+          test -s "$PAGES_ROOT/content/manifest.json"
+          test -s "$PAGES_ROOT/content/search.json"
+          test -s "$PAGES_ROOT/lib/core.mjs"
+
+          echo "PAGES_ROOT=$PAGES_ROOT" >> "$GITHUB_ENV"
+
+          du -sh "$PAGES_ROOT"
+
+      - name: Run production browser smoke tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          # Serve using a repository subpath, as on GitHub Pages.
+          TEST_ROOT="$RUNNER_TEMP/pages-test"
+          mkdir -p "$TEST_ROOT"
+
+          ln -s "$PAGES_ROOT" "$TEST_ROOT/Smilodon"
+
+          python3 -m http.server 8090 \
+            --bind 127.0.0.1 \
+            --directory "$TEST_ROOT" \
+            > "$RUNNER_TEMP/docs-server.log" 2>&1 &
+
+          SERVER_PID=$!
+
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 30)
+          do
+            if curl -fsS \
+              http://127.0.0.1:8090/Smilodon/ \
+              >/dev/null
+            then
+              break
+            fi
+
+            sleep 1
+          done
+
+          curl -fsS \
+            http://127.0.0.1:8090/Smilodon/ \
+            >/dev/null
+
+          cd "$DOCS_BUILD"
+
+          DOCS_TEST_URL="http://127.0.0.1:8090/Smilodon/" \
+          FULL_ADAPTER_TEST=1 \
+          npm run test:browser
+
+      - name: Validate production artifact
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd "$PAGES_ROOT"
+
+          for framework in \
+            react \
+            react-native \
+            vue \
+            angular \
+            solid \
+            svelte
+          do
+            test -s "preview/built/$framework.mjs"
+          done
+
+          if find . \
+            \( -name node_modules \
+               -o -name .git \
+               -o -name .venv \
+               -o -name .pnp.cjs \
+               -o -name '.env*' \
+               -o -name '*.tgz' \
+               -o -name '*.log' \
+            \) -print -quit | grep -q .
+          then
+            echo "Forbidden artifact found."
+            exit 1
+          fi
+
+          echo "[PASS] Production artifact validated"
+
+          echo "Public file count:"
+          find . -type f | wc -l
+
+          echo "Production size:"
+          du -sh .
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.PAGES_ROOT }}
+
+  deploy:
+    name: Deploy production website
+
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

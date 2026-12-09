@@ -1,0 +1,29 @@
+dist/
+node_modules/
+test-results/
+
+# BEGIN SMILODON NPM ARTIFACT EXCLUSIONS
+# Local development artifacts
+**/.DS_Store
+**/Thumbs.db
+**/Desktop.ini
+**/*.log
+**/*.tmp
+**/*.bak
+**/*.swp
+**/*.swo
+**/*.orig
+**/*.rej
+**/*.tgz
+**/.env
+**/.env.*
+**/coverage/
+**/.nyc_output/
+**/playwright-report/
+**/test-results/
+**/blob-report/
+**/.venv/
+**/__pycache__/
+**/.cache/
+**/.turbo/
+# END SMILODON NPM ARTIFACT EXCLUSIONS

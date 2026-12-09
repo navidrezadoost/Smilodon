@@ -1,148 +1,70 @@
-# Smilodon Documentation Site
+# Smilodon documentation site — replacement source tree
 
-This is the official documentation website for Smilodon, built for deployment on GitHub Pages.
+English documentation portal for the supplied Smilodon source snapshot, with a framework-aware documentation selector, chapter navigation, reference library, searchable headings, syntax-highlighted snippets, clipboard export, light/dark theme, and responsive flat design.
 
-## Features
+## Run immediately (no npm install)
 
-- **Multi-Language Support**: English, French, Persian (Farsi), Hindi, and Spanish
-- **Dark/Light Theme**: Automatic theme switching with system preference detection
-- **RTL/LTR Support**: Full bidirectional text support
-- **Interactive Playground**: Test Smilodon across 6 frameworks with various configurations
-- **Style Customization**: Live style editor with color pickers and export functionality
-- **SEO Optimized**: Full Open Graph, Twitter Cards, and Schema.org structured data
-- **Responsive Design**: Mobile-first design that works on all devices
-- **Zero Build Step**: Pure HTML/CSS/JavaScript for easy deployment
-
-## Structure
-
-```
-docs-site/
-├── index.html          # Main page with all content
-├── styles.css          # Complete styling system  
-├── assets/
-│   ├── flags/          # SVG flags for language selector
-│   └── logo.jpg        # Smilodon logo
-├── js/
-│   ├── i18n.js         # Internationalization system
-│   ├── theme.js        # Theme management  
-│   ├── navigation.js   # Page navigation
-│   ├── playground.js   # Interactive demo
-│   ├── customization.js # Style customization panel
-│   └── app.js          # Main application orchestrator
-└── pages/              # Content pages (to be added)
+```bash
+cd docs-site
+python3 -m http.server 8080
 ```
 
-## Local Development
+Open `http://localhost:8080/`. Do not double-click `index.html`; static JSON and ES modules require HTTP. The supplied package build artifacts power the Core and Vanilla preview without external downloads. The Data Hub lab uses the supplied browser ES modules. A browser smoke run is still required: the authoring environment blocked local HTTP navigation at the browser-policy level.
 
-1. Start a local server:
-   ```bash
-   cd docs-site
-   python3 -m http.server 8080
-   ```
+Routes: `#/` master documentation, `#/playground` select lab, `#/data-lab` Data Hub/sparse experiment, `#/reference` engineering archive. Framework-specific manuals are selected using the sidebar picker. Hash routing works when served at a GitHub project subpath.
 
-2. Open in browser:
-   ```
-   http://localhost:8080
-   ```
+## Build the actual framework previews
 
-## GitHub Pages Deployment
+The React, Vue, Angular, Solid, Svelte and React Native **Web** entries mount the real supplied adapter code, not a Core imitation. They need the framework runtimes listed in `package.json`. Those dependencies could not be downloaded in the authoring environment. The `preview/built/` directory must be generated before all eight browser targets are available.
 
-The site is designed to be deployed directly to GitHub Pages:
+Use Node.js 22.12+ (a supported Node 22 LTS patch is preferable), npm, and an internet-connected package manager:
 
-1. **Push to Repository**:
-   ```bash
-   git add docs-site/
-   git commit -m "Add documentation website"
-   git push origin main
-   ```
+```bash
+cd docs-site
+npm install
+npm run build:adapters
+npm test
+python3 -m http.server 8080
+```
 
-2. **Configure GitHub Pages**:
-   - Go to repository Settings → Pages
-   - Source: Deploy from a branch
-   - Branch: `main` / `docs-site`
-   - Save
+The local Smilodon artifacts in `lib/` are bundled into each corresponding adapter entry; `@smilodon/core` remains the single shared import-map entry inside the preview iframe. Exact source artifact versions and peers are retained in `content-source/packages/*/package.json`. React Native Web is a browser preview; actual Android/iOS WebView behavior is not tested here. Angular uses a JIT host for this demo; this is not a qualification of Angular AOT/SSR. A package-lock is not supplied because registry access was unavailable; generate and commit one on the first successful install, then use `npm ci` in CI. If a pinned upstream dependency cannot be resolved, reconcile with the matching package manifest rather than replacing it silently.
 
-3. **Access**:
-   - Site will be available at: `https://navidrezadoost.github.io/Smilodon/`
+## Rebuild documentation
 
-## Features Overview
+`content-source/` contains the root master manual, the package consumer manuals, prior source READMEs and the supplied Markdown engineering documentation. The website ships the generated JSON so Python build dependencies are not needed to read the site.
 
-### Interactive Playground
+```bash
+python3 -m pip install -r scripts/requirements.txt
+npm run build:content
+python3 scripts/check-content.py
+```
 
-- **Framework Selection**: Switch between Vanilla JS, React, Vue, Svelte, SolidJS, and React Native
-- **Data Size Options**: Test with 50 to 1,000,000 items
-- **Feature Toggles**: Enable/disable search, virtualization, infinite scroll, custom rendering, and grouping
-- **Performance Metrics**: Real-time render time, items rendered, and total items tracking
+Update `content-source/README.md`, `content-source/packages/<package>/README.md` and the corresponding `content-source/docs/` documents when updating the website. Do not edit generated `content/*.json` directly. `scripts/build-content.py` splits manual chapters, maps source-local links into hash routes, and builds the search index. Raw HTML is disabled during Markdown rendering. Missing non-Markdown repository paths are retained as repository URLs; the source archive does not contain every linked root file. Mermaid diagrams are displayed as copyable source code; no Mermaid renderer is bundled. Historical qualification records remain in the reference library and should not be read as current certifications. Review included engineering Markdown before making a previously private repository public.
 
-### Style Customization
+## Playground scope
 
-Users can customize:
-- Primary color (with color picker)
-- Background color
-- Text color
-- Border radius
-- Font size
-- Border width
-- Spacing
-- Shadow intensity
+- Local single/multi selection, groups, local large lists, host-simulated legacy pages, acknowledged remote request simulation, empty/error states, and rich option rendering where exposed.
+- Behavior controls, CSS tokens, appearance presets, built-in enter/exit animation, custom CSS and preview-only shadow-scoped keyframes. Changes to CSS retain the current instance; most behavior changes remount it. The global JSON editor calls `resetSelectConfig()` and `configureSelect()` before remounting. Explicit instance config has precedence.
+- Framework integration snippets, CSS/config/settings export, real host events, measured mount duration, observed loaded items and mounted markers. Some generated snippets (including framework request wiring) are integration fragments, not complete standalone applications. Read the corresponding manual for production wiring. Legacy paging is a host simulation; the remote simulation never contacts a real server. Native and advanced adapter parity are not claimed.
+- The isolated preview uses a same-origin iframe to load local modules. It does not evaluate arbitrary user JavaScript; CSS is text-only with external URL/import restrictions. The custom shadow CSS technique is for exploration, not a guaranteed public extension API. Production CSS should follow the documented tokens/parts contract.
+- The separate Data Hub lab uses synthetic records, `AccessGate`, `IdbStore`, `SnapshotInstaller`, `ScopedHub`, `DataHubSparseProvider`, and `SparseViewportController`. The host renders its own scroll container. This is not a drop-in virtualized dropdown or a total-memory benchmark. A unique demo DB is used and deletion is attempted when leaving the route; browser shutdown can leave synthetic demo storage behind.
 
-Changes apply in real-time and can be exported as CSS.
+## Validation
 
-### Language Support
+```bash
+npm test                       # local model + supplied sparse geometry and access gate
+python3 scripts/check-content.py # generated routes, anchors, search references
+# after npm install + npm run build:adapters:
+npx playwright install chromium
+# start python3 -m http.server 8080 in a separate terminal
+npm run test:browser
+FULL_ADAPTER_TEST=1 npm run test:browser
+```
 
-- **English (en)**: 🇬🇧
-- **French (fr)**: 🇫🇷
-- **Persian (fa)**: 🇮🇷
-- **Hindi (hi)**: 🇮🇳
-- **Spanish (es)**: 🇪🇸
+Browser smoke tests are included, but they were not run successfully in the authoring environment. A browser policy blocked localhost navigation; npm also failed DNS resolution. No public deployment, real device verification, cross-browser certification, or full compilation of every Markdown snippet was performed. See `VALIDATION.md` for measured structural checks.
 
-Language preference is saved to localStorage.
+## Deploy on GitHub Pages
 
-### Theme Support
+Replace only the existing `docs-site/` directory after reviewing the diff. Preserve the repository's existing workflows and all package sources. In the repository root, copy `deploy-pages.example.yml` into `.github/workflows/` only if you intend to use this new workflow; otherwise adapt the existing Pages workflow to build the adapters and upload `docs-site` output. GitHub's branch-source Pages UI does not accept arbitrary `/docs-site` as its folder; use GitHub Actions for this tree, or publish a dedicated built branch at its root. Set Settings → Pages → Source to GitHub Actions for the workflow route. The example workflow does not claim a deployment has already occurred.
 
-- **Light Mode**: Default theme with bright colors
-- **Dark Mode**: Dark theme optimized for low-light environments
-- **System Preference**: Automatically detects and applies system theme preference
-
-## Browser Support
-
-- Chrome/Edge 90+
-- Firefox 88+
-- Safari 14+
-- Mobile browsers (iOS Safari 14+, Chrome Mobile)
-
-## Performance
-
-- First Contentful Paint: <1s
-- Time to Interactive: <2s
-- Lighthouse Score: 95+ (Performance, Accessibility, Best Practices, SEO)
-
-## Accessibility
-
-- WCAG 2.1 Level AA compliant
-- Full keyboard navigation
-- Screen reader optimized
-- High contrast mode support
-- Semantic HTML5 markup
-
-## Future Enhancements
-
-- Content pages for all documentation sections
-- Search functionality
-- Code playground with live editing
-- Video tutorials
-- API documentation generator
-- Version switcher
-
-## Contributing
-
-To add new content pages:
-
-1. Create HTML files in `pages/` directory
-2. Update navigation in `index.html`
-3. Add translations to `js/i18n.js`
-4. Test locally before deployment
-
-## License
-
-Same license as the main Smilodon project (see root LICENSE file).
+Site maintainer: [navidrezadoost07@gmail.com](mailto:navidrezadoost07@gmail.com). Repository: https://github.com/navidrezadoost/Smilodon.

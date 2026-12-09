@@ -1,0 +1,1 @@
+{"html":"<h2 id=\"scope-boundary-p03\">Scope boundary (P03)</h2>\n<p>This is the <strong>reference</strong> binding proving the pattern end-to-end. React/Vue/Solid/Svelte/Angular\nbindings are follow-on; <code>@smilodon/data-hub-react-native</code> is excluded (ADR-012 / OD-12).</p>\n"}

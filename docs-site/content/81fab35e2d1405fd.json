@@ -1,0 +1,1 @@
+{"html":"<h2 id=\"testing\">Testing</h2>\n<div class=\"code-block\"><pre><code class=\"language-bash\">npm run typecheck   # tsc --noEmit\nnpm test            # vitest (fake-indexeddb)\nnpm run build       # ESM + CJS + .d.ts\n</code></pre></div>\n"}

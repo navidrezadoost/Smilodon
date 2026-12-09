@@ -268,3 +268,156 @@ test-styling-fixes.html
 # ============================================
 # End of .gitignore
 # ============================================
+
+# BEGIN SMILODON LOCAL ARTIFACTS
+# Dependency installations
+node_modules/
+.pnpm-store/
+
+# Python environments and generated caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build and development caches
+.cache/
+.turbo/
+.vite/
+.parcel-cache/
+.angular/cache/
+.svelte-kit/
+.nuxt/
+.next/cache/
+*.tsbuildinfo
+.eslintcache
+
+# Generated testing artifacts
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+cypress/screenshots/
+cypress/videos/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Temporary and editor artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.*.example
+!.env.*.sample
+!.env.*.template
+
+# Locally generated npm archives
+*.tgz
+
+# Generated audit output
+.smilodon-audit/
+# END SMILODON LOCAL ARTIFACTS
+
+# BEGIN SMILODON CERTIFICATION HYGIENE
+
+# Python environments
+.venv-*/
+.venv/
+venv/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Python generated metadata
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local reports and temporary artifacts
+.smilodon-audit/
+*.tmp
+*.swp
+*.swo
+*.bak
+
+# Preserve release certification evidence
+!/docs/releases/**/*.log
+!/docs/releases/**/*.tgz
+
+# END SMILODON CERTIFICATION HYGIENE
+
+# BEGIN SMILODON GENERATED CERTIFICATION ARTIFACTS
+
+# Locally installed certification browsers
+/.cert-browsers/
+
+# Python certification environment
+/.venv-certification/
+.venv-*/
+
+# Angular generated certification bundles
+/packages/angular/tests/csr/.aot-csr/
+/packages/angular/tests/ssr/.aot-client/
+
+# Local browser test artifacts
+playwright-report/
+test-results/
+blob-report/
+
+# Local audit artifacts
+/.smilodon-audit/
+
+# END SMILODON GENERATED CERTIFICATION ARTIFACTS
+
+# BEGIN SMILODON DEPLOYMENT HYGIENE
+
+/.cert-browsers/
+/.venv-certification/
+/.smilodon-audit/
+
+.venv/
+.venv-*/
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.tsbuildinfo
+
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+/packages/angular/tests/csr/.aot-csr/
+/packages/angular/tests/ssr/.aot-client/
+
+/docs-site/preview/built/build-report.json
+
+# Preserve release certification evidence
+!/docs/releases/**/*.log
+!/docs/releases/**/*.tgz
+
+# END SMILODON DEPLOYMENT HYGIENE

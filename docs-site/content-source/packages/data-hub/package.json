@@ -1,0 +1,63 @@
+{
+  "name": "@smilodon/data-hub",
+  "version": "1.0.0",
+  "description": "Optional IndexedDB persistence, lazy search, streaming transport and access-gate layer for Smilodon Select (SMILODON-V2). Framework-free.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./worker": {
+      "import": "./dist/worker.mjs",
+      "default": "./dist/worker.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SUPPORT.md"
+  ],
+  "scripts": {
+    "build": "vite build && vite build --config vite.worker.config.ts && esbuild src/index.ts --bundle --format=cjs --platform=neutral --outfile=dist/index.cjs --sourcemap && tsc -p tsconfig.build.json --emitDeclarationOnly && node qualification/fix-dts-extensions.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "check:dts": "node qualification/fix-dts-extensions.mjs --check",
+    "test": "vitest run --config vitest.config.ts",
+    "qualify:100k": "node qualification/run.mjs",
+    "verify:packed": "node qualification/packed-consumer.mjs",
+    "docs:verify-examples": "node qualification/verify-doc-examples.mjs"
+  },
+  "dependencies": {},
+  "peerDependencies": {},
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^5.6.2",
+    "vite": "6.4.6"
+  },
+  "keywords": [
+    "smilodon",
+    "select",
+    "indexeddb",
+    "persistence",
+    "virtualization",
+    "search",
+    "data-hub"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/navidrezadoost/smilodon.git",
+    "directory": "packages/data-hub"
+  },
+  "author": "Navid Rezadoost <navidrezadoost07@gmail.com>",
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  }
+}

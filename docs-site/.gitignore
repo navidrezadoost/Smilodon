@@ -1,0 +1,17 @@
+node_modules/
+playwright-report/
+test-results/
+__pycache__/
+
+# BEGIN SMILODON DOCS LOCAL ARTIFACTS
+node_modules/
+.venv/
+__pycache__/
+.cache/
+playwright-report/
+test-results/
+*.log
+*.tmp
+*.tgz
+/preview/built/build-report.json
+# END SMILODON DOCS LOCAL ARTIFACTS

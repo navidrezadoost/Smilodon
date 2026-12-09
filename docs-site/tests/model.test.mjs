@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {defaults,itemsFor,groupsFor,configFor,cssFor,codeFor,frameworks} from '../js/lab-model.js';
+test('unique stable product keys and complete grouping',()=>{const items=itemsFor({...defaults,size:300});assert.equal(new Set(items.map(x=>x.value)).size,300);assert.equal(groupsFor(items).reduce((n,g)=>n+g.options.length,0),300);});
+test('remote is explicit acknowledged mode; ordinary chunking is not sparse',()=>{assert.equal(configFor({...defaults,scenario:'remote'}).dataLoading.protocol,'acknowledged');assert.equal(configFor(defaults).dataLoading,undefined);assert.equal(configFor({...defaults,chunk:true}).virtualize,true);});
+test('styles use real shared tokens and reduced motion',()=>{const css=cssFor({...defaults,motion:'none'});assert.match(css,/--select-dropdown-animation: none/);assert.match(css,/--select-input-border: 1.5px solid/);assert.match(css,/prefers-reduced-motion/);});
+test('all framework exporters have actual package imports',()=>{for(const [framework] of frameworks)assert.match(codeFor({...defaults,framework}),new RegExp('@smilodon/'+framework));});
+import {adapterProps} from '../js/lab-model.js';
+import {FixedHeightGeometry,clampRowRange} from '../lib/sparse.mjs';
+import {AccessGate} from '../lib/data-hub.mjs';
+test('grouped adapter shape matches source contracts',()=>{const items=itemsFor(defaults);const vue=adapterProps({...defaults,framework:'vue',scenario:'grouped'},items,{});assert.ok(vue.groupedItems[0].options);const vanilla=adapterProps({...defaults,framework:'vanilla',scenario:'grouped'},items,{});assert.ok(vanilla.groupedItems[0].items);});
+test('real sparse geometry computes deep offset without a DOM',()=>{const geometry=new FixedHeightGeometry(32);assert.equal(geometry.totalHeight(100000),3200000);assert.equal(geometry.rowAtOffset(32000,100000),1000);assert.deepEqual(clampRowRange({offset:98,limit:10},100),{offset:98,limit:2});});
+test('real Data Hub gate is locked until authorization',()=>{const gate=new AccessGate();assert.equal(gate.allows('example'),false);gate.unlock('example',1);assert.equal(gate.allows('example'),true);assert.equal(gate.allows('other'),false);gate.lock();assert.equal(gate.allows('example'),false);});

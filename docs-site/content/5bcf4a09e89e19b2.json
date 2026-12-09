@@ -1,0 +1,1 @@
+{"html":"<h2 id=\"tests\">Tests</h2>\n<p><code>tests/item-source.spec.tsx</code> (framework-free source) and <code>tests/use-data-hub-select.spec.tsx</code>\n(hook via <code>@testing-library/react</code> + fake-indexeddb) — 14 tests. Run:\n<code>npm test --workspace @smilodon/data-hub-react</code>.</p>\n"}

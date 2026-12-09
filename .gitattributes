@@ -1,0 +1,11 @@
+# BEGIN SMILODON DOCUMENTATION WHITESPACE
+
+# Preserve Markdown hard line breaks.
+docs-site/content-source/**/*.md whitespace=-blank-at-eol
+docs-site/content-source/**/*.mdx whitespace=-blank-at-eol
+
+# Preserve generated runtime snapshots exactly.
+docs-site/lib/core.mjs whitespace=-blank-at-eol
+docs-site/preview/built/*.mjs whitespace=-blank-at-eol
+
+# END SMILODON DOCUMENTATION WHITESPACE

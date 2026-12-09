@@ -1,0 +1,10 @@
+{
+  "frameworks": [
+    "react",
+    "react-native",
+    "vue",
+    "solid",
+    "svelte",
+    "angular"
+  ]
+}
