@@ -50,12 +50,18 @@
         "process": "readonly",
         "global": "readonly"
       }
+    },
+    {
+      "files": ["docs-site/js/**/*.js", "docs-site/preview/**/*.js"],
+      "env": { "browser": true, "es2022": true },
+      "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" }
     }
   ],
   "ignorePatterns": [
     "**/dist/**",
     "**/*.d.ts",
-    "docs-site/lib/**"
+    "docs-site/lib/**",
+    "docs-site/assets/prism/**"
   ],
   "rules": {
     "no-unused-vars": ["warn"],
