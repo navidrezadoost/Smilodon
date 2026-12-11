@@ -1,17 +1,27 @@
 /**
  * SM-199 — IdleGcScheduler native-default integration (REAL Node.js timers, no fakes).
  *
- * Unlike the deterministic fake-timer suite (`b2-idle-gc-timer-ownership.spec.ts`), this spec runs the
- * DEFAULT scheduler against Node's REAL `setTimeout`/`setInterval` and asserts ACTUAL handle ownership
- * and callback counts. Instrumentation DELEGATES to the native functions and only OBSERVES: it records
- * create/cancel and removes a handle from the live set when it FIRES (a one-shot that fired is no
- * longer live) or is canceled. Scheduling semantics are unchanged; the spec's own `sleep()` uses a
- * separately captured native `setTimeout` so it never pollutes the accounting.
+ * Runs the DEFAULT scheduler against Node's REAL `setTimeout`/`setInterval` and asserts ACTUAL native
+ * handle ownership and callback counts. The instrumentation is a **faithful observational wrapper**:
  *
- * Node is the "bounded subprocess" environment recommended by the issue: it must own ≤ 1 live timer,
- * release it on stop()/dispose(), and run zero automatic passes after shutdown.
+ *  - it returns the REAL native handle (never a synthetic object) so the scheduler and Node see the
+ *    exact same handle and native semantics (including `unref()` and the event loop's liveness);
+ *  - `clearTimeout`/`clearInterval` delegate to the ORIGINAL native functions for EVERY handle (a
+ *    real handle, or anything untracked), so a cancellation genuinely releases the native resource;
+ *  - it preserves callback arguments and is distinguishable-fired / canceled / pending: a record is
+ *    removed from the live set when the callback fires or is canceled;
+ *  - it never wraps the spec's OWN `sleep()` (a separately captured native `setTimeout`).
+ *
+ * The corrective (third) test runs the buggy baseline in an ISOLATED child process using REAL
+ * repeating `setInterval` exactly as published `@smilodon/data-hub@1.0.0` shipped — so leaked
+ * intervals from a negative control cannot pollute this vitest worker, and the child is killed with a
+ * bounded timeout even on failure. The parent asserts callback counts AND GC pass counts (natural
+ * process termination alone is NOT proof — unref masks it).
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 import { IdleGcScheduler } from '../../src/sync/idle-gc';
 import type { LeaderCoordinator } from '../../src/sync/leader';
 import type { SyncIdentity } from '../../src/sync/types';
@@ -26,32 +36,6 @@ const leaderStub = () =>
     grantForReclaim: async () => ({ leaderEpoch: 1, metaKey: 'k', onStale: () => new Error('stale') }),
   }) as unknown as LeaderCoordinator;
 
-// ---- Observational instrumentation over the REAL native timers ----
-const orig = {
-  setTimeout: globalThis.setTimeout,
-  setInterval: globalThis.setInterval,
-  clearTimeout: globalThis.clearTimeout,
-  clearInterval: globalThis.clearInterval,
-};
-const sleep = (ms: number) => new Promise<void>((r) => orig.setTimeout(r, ms)); // uninstrumented
-
-type Handle = { kind: 'timeout' | 'interval' };
-const live = new Set<Handle>();
-// Logical handle -> REAL native handle, so clearTimeout/clearInterval actually CANCEL the native
-// timer. Without delegating the cancel, a "canceled" timer would keep firing natively and the
-// ownership accounting would be wrong (a fired-but-canceled handle would appear to leak).
-const real = new Map<Handle, unknown>();
-const acc = { intervals: 0, timeouts: 0, cancelled: 0, fired: 0, maxLive: 0, liveNow: 0, callbacks: 0 };
-function refresh() {
-  acc.liveNow = live.size;
-  if (live.size > acc.maxLive) acc.maxLive = live.size;
-}
-function resetAcc() {
-  live.clear();
-  real.clear();
-  acc.intervals = acc.timeouts = acc.cancelled = acc.fired = acc.maxLive = acc.liveNow = acc.callbacks = 0;
-}
-
 const COMPLETE = {
   status: 'complete',
   reclaimedRevisions: [],
@@ -61,85 +45,128 @@ const COMPLETE = {
   interruptedRevisions: [],
 } as const;
 
+// ---- Faithful observational instrumentation over the REAL native timers ----
+const orig = {
+  setTimeout: globalThis.setTimeout,
+  setInterval: globalThis.setInterval,
+  clearTimeout: globalThis.clearTimeout,
+  clearInterval: globalThis.clearInterval,
+};
+const sleep = (ms: number) => new Promise<void>((r) => orig.setTimeout(r, ms)); // uninstrumented
+
+type Kind = 'timeout' | 'interval';
+interface Rec {
+  readonly kind: Kind;
+  readonly callback: unknown;
+  state: 'pending' | 'fired' | 'canceled';
+}
+// Real native handle -> record. Only handles OUR wrappers created are tracked; every clear delegates
+// to the native function regardless.
+const tracked = new Map<unknown, Rec>();
+const acc = { timeouts: 0, intervals: 0, canceled: 0, fired: 0, maxLive: 0, liveNow: 0, callbacks: 0 };
+function refresh() {
+  let live = 0;
+  for (const r of tracked.values()) if (r.state === 'pending') live += 1;
+  acc.liveNow = live;
+  if (live > acc.maxLive) acc.maxLive = live;
+}
+function resetAcc() {
+  tracked.clear();
+  acc.timeouts = acc.intervals = acc.canceled = acc.fired = acc.maxLive = acc.liveNow = acc.callbacks = 0;
+}
+
+function install() {
+  (globalThis as unknown as { setTimeout: unknown }).setTimeout = function (
+    fn: (...a: unknown[]) => unknown,
+    ms: number,
+    ...rest: unknown[]
+  ) {
+    const rec: Rec = { kind: 'timeout', callback: fn, state: 'pending' };
+    const w = function (this: unknown, ...a: unknown[]) {
+      acc.callbacks += 1;
+      acc.fired += 1;
+      if (rec.state === 'pending') rec.state = 'fired';
+      refresh();
+      return fn.apply(this, a); // preserve `this` and args
+    };
+    const rh = orig.setTimeout(w as never, ms, ...(rest as never[]));
+    tracked.set(rh, rec);
+    acc.timeouts += 1;
+    refresh();
+    return rh; // the REAL handle
+  };
+  (globalThis as unknown as { setInterval: unknown }).setInterval = function (
+    fn: (...a: unknown[]) => unknown,
+    ms: number,
+    ...rest: unknown[]
+  ) {
+    const rec: Rec = { kind: 'interval', callback: fn, state: 'pending' };
+    const w = function (this: unknown, ...a: unknown[]) {
+      acc.callbacks += 1;
+      return fn.apply(this, a);
+    };
+    const rh = orig.setInterval(w as never, ms, ...(rest as never[]));
+    tracked.set(rh, rec);
+    acc.intervals += 1;
+    refresh();
+    return rh;
+  };
+  (globalThis as unknown as { clearTimeout: unknown }).clearTimeout = (h: unknown) => {
+    orig.clearTimeout(h as never); // ALWAYS delegate to native
+    const rec = tracked.get(h);
+    if (rec && rec.state === 'pending') {
+      rec.state = 'canceled';
+      acc.canceled += 1;
+      refresh();
+    }
+  };
+  (globalThis as unknown as { clearInterval: unknown }).clearInterval = (h: unknown) => {
+    orig.clearInterval(h as never);
+    const rec = tracked.get(h);
+    if (rec && rec.state === 'pending') {
+      rec.state = 'canceled';
+      acc.canceled += 1;
+      refresh();
+    }
+  };
+}
+function restore() {
+  (globalThis as unknown as { setTimeout: unknown }).setTimeout = orig.setTimeout;
+  (globalThis as unknown as { setInterval: unknown }).setInterval = orig.setInterval;
+  (globalThis as unknown as { clearTimeout: unknown }).clearTimeout = orig.clearTimeout;
+  (globalThis as unknown as { clearInterval: unknown }).clearInterval = orig.clearInterval;
+}
+
+function makeScheduler(reclaim: () => Promise<unknown>, intervalMs = 5) {
+  return new IdleGcScheduler({
+    resolveLeader: () => ({ coordinator: leaderStub(), reclaim }),
+    targets: [{ identity: ID }],
+    intervalMs,
+  });
+}
+
 describe('SM-199 — IdleGcScheduler native-default integration (real Node.js timers)', () => {
-  beforeAll(() => {
-    (globalThis as unknown as { setTimeout: unknown }).setTimeout = function (
-      fn: (...a: unknown[]) => unknown,
-      ms: number,
-      ...rest: unknown[]
-    ) {
-      const h: Handle = { kind: 'timeout' };
-      const w = function (this: unknown, ...a: unknown[]) {
-        acc.callbacks += 1;
-        acc.fired += 1;
-        live.delete(h);
-        real.delete(h);
-        refresh();
-        return fn.apply(this, a);
-      };
-      const rh = orig.setTimeout(w as never, ms, ...(rest as never[]));
-      real.set(h, rh);
-      live.add(h);
-      acc.timeouts += 1;
-      refresh();
-      return h;
-    };
-    (globalThis as unknown as { setInterval: unknown }).setInterval = function (
-      fn: (...a: unknown[]) => unknown,
-      ms: number,
-      ...rest: unknown[]
-    ) {
-      const h: Handle = { kind: 'interval' };
-      const w = function (this: unknown, ...a: unknown[]) {
-        acc.callbacks += 1;
-        return fn.apply(this, a);
-      };
-      const rh = orig.setInterval(w as never, ms, ...(rest as never[]));
-      real.set(h, rh);
-      live.add(h);
-      acc.intervals += 1;
-      refresh();
-      return h;
-    };
-    (globalThis as unknown as { clearTimeout: unknown }).clearTimeout = (h: unknown) => {
-      const hh = h as Handle | undefined;
-      if (hh && (hh.kind === 'timeout' || hh.kind === 'interval')) {
-        const rh = real.get(hh);
-        if (rh !== undefined) orig.clearTimeout(rh as never); // actually cancel the native timer
-        real.delete(hh);
-        if (live.delete(hh)) acc.cancelled += 1;
-        refresh();
-      }
-    };
-    (globalThis as unknown as { clearInterval: unknown }).clearInterval = (h: unknown) => {
-      const hh = h as Handle | undefined;
-      if (hh && hh.kind === 'interval') {
-        const rh = real.get(hh);
-        if (rh !== undefined) orig.clearInterval(rh as never);
-        real.delete(hh);
-        if (live.delete(hh)) acc.cancelled += 1;
-        refresh();
-      }
-    };
+  beforeEach(() => {
+    resetAcc();
+    install();
+  });
+  afterEach(() => {
+    restore();
   });
 
-  afterAll(() => {
-    (globalThis as unknown as { setTimeout: unknown }).setTimeout = orig.setTimeout;
-    (globalThis as unknown as { setInterval: unknown }).setInterval = orig.setInterval;
-    (globalThis as unknown as { clearTimeout: unknown }).clearTimeout = orig.clearTimeout;
-    (globalThis as unknown as { clearInterval: unknown }).clearInterval = orig.clearInterval;
+  it('instrumentation self-check: a canceled native timer NEVER fires; a live one does', async () => {
+    let fired = 0;
+    const canceledHandle = globalThis.setTimeout(() => (fired += 1), 10);
+    globalThis.clearTimeout(canceledHandle); // cancel before it is due
+    const liveHandle = globalThis.setTimeout(() => (fired += 1), 5);
+    expect(liveHandle).not.toBe(canceledHandle);
+    await sleep(40); // well past both deadlines
+    expect(fired).toBe(1); // only the live timer fired; the canceled one did not
+    expect(acc.canceled).toBe(1);
+    expect(acc.liveNow).toBe(0);
   });
-
-  function makeScheduler(reclaim: () => Promise<unknown>, intervalMs = 5) {
-    return new IdleGcScheduler({
-      resolveLeader: () => ({ coordinator: leaderStub(), reclaim }),
-      targets: [{ identity: ID }],
-      intervalMs,
-    });
-  }
 
   it('default native timer is a one-shot setTimeout (never a repeating interval); ≤ 1 live across cycles', async () => {
-    resetAcc();
     let passes = 0;
     const sched = makeScheduler(async () => {
       passes += 1;
@@ -156,7 +183,6 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
   });
 
   it('stop() releases scheduler-owned timers; zero automatic passes run afterward', async () => {
-    resetAcc();
     let passes = 0;
     const sched = makeScheduler(async () => {
       passes += 1;
@@ -165,15 +191,16 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
     sched.start();
     await sleep(60);
     sched.stop();
-    expect(acc.liveNow).toBe(0); // the owned one-shot was canceled
+    expect(acc.liveNow).toBe(0); // the owned one-shot was natively canceled
     const after = passes;
+    const callbacksAfter = acc.callbacks;
     await sleep(80);
     expect(passes).toBe(after); // zero automatic GC operations after stop
+    expect(acc.callbacks).toBe(callbacksAfter); // and zero further native callback invocations
     sched.dispose();
   });
 
   it('dispose() releases timers; zero automatic passes run afterward', async () => {
-    resetAcc();
     let passes = 0;
     const sched = makeScheduler(async () => {
       passes += 1;
@@ -189,7 +216,6 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
   });
 
   it('repeated start/stop cycles on real timers do not accumulate resources', async () => {
-    resetAcc();
     const sched = makeScheduler(async () => COMPLETE, 2);
     let maxLive = 0;
     for (let i = 0; i < 40; i++) {
@@ -205,7 +231,6 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
   });
 
   it('in-flight settlement does not resurrect scheduling after dispose', async () => {
-    resetAcc();
     let entered = 0;
     let release: (() => void) | null = null;
     const sched = makeScheduler(async () => {
@@ -222,5 +247,28 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
     await sleep(40);
     expect(entered).toBe(entriesAtDispose); // settlement did not start another pass
     expect(acc.liveNow).toBe(0);
+  });
+
+  it('BUGGY BASELINE (isolated subprocess): published 1.0.0 repeating setInterval leaks callbacks after stop', () => {
+    // Runs the defective scheduler shape (setInterval + re-arm inside the callback) in a CHILD
+    // process so its leaked intervals cannot pollute this worker. The child reports pass counts
+    // BEFORE and AFTER stop; with the bug, passes keep incrementing after stop().
+    const here = dirname(fileURLToPath(import.meta.url));
+    const childPath = resolve(here, 'fixtures/sm199-buggy-idle-gc-child.mjs');
+    const res = spawnSync(process.execPath, [childPath], {
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    // The child must run to a clean exit; a timeout/kill is a harness failure, not a product finding.
+    expect(res.error, `child failed to run: ${res.error?.message ?? ''}`).toBeUndefined();
+    expect(res.status, `child exited ${res.status}; stderr: ${res.stderr}`).toBe(0);
+    const out = JSON.parse(res.stdout.trim().split('\n').pop() as string) as {
+      passesAtStop: number;
+      passesAfterStop: number;
+      executedAfterStop: number;
+    };
+    // Documented defect: repeating intervals keep firing and keep scheduling passes after stop().
+    expect(out.executedAfterStop).toBeGreaterThan(0); // baseline bug reproduced
+    expect(out.passesAfterStop).toBeGreaterThan(out.passesAtStop); // passes keep running post-stop
   });
 });

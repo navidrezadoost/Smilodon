@@ -190,25 +190,44 @@ describe('SM-199 — IdleGcScheduler native timer ownership (default native sche
     sched.dispose();
   });
 
-  it('restart while an old generation is settling: obsolete pass cannot interfere with the new start', async () => {
-    const rc = controlledReclaim();
-    rc.hold();
-    const sched = makeScheduler(rc.reclaim, 1_000);
-    sched.start();
-    await vi.advanceTimersByTimeAsync(1_000); // pass #1 enters and blocks
-    expect(rc.inFlight).toBe(true);
-    sched.stop(); // generation A stopped while its pass is in flight
-    rc.release();
-    await tick(); // old pass settles after stop
+  it('restart WHILE an old generation is still settling: restart happens before the old pass resolves', async () => {
+    // SM-199 (test validity): the restart must genuinely occur BEFORE the old in-flight pass settles,
+    // so the overlap (new generation active while the old one is still in flight) is actually
+    // exercised — a restart after settlement only tests the simple sequential case.
+    let releaseOld!: () => void;
+    let oldEntered = 0;
+    let newEntered = 0;
+    let phase: 'old' | 'new' = 'old';
+    const sched = makeScheduler(async () => {
+      if (phase === 'old') {
+        oldEntered += 1;
+        await new Promise<void>((r) => (releaseOld = r)); // block until we explicitly settle
+      } else {
+        newEntered += 1;
+      }
+      return COMPLETE;
+    }, 1_000);
 
-    rc.hold(); // hold again so the new generation's pass does not consume infinitely
-    sched.start(); // generation B starts
+    sched.start();
+    await vi.advanceTimersByTimeAsync(1_000); // pass A enters and blocks
+    expect(oldEntered).toBe(1);
+
+    // RESTART BEFORE the old pass settles: stop + start back-to-back (old pass still in flight).
+    sched.stop();
+    phase = 'new';
+    sched.start(); // new lifecycle B starts while A is STILL in flight
     expect(vi.getTimerCount()).toBe(1); // exactly one owned timer for the new start
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(vi.getTimerCount()).toBe(1); // B's pass in flight, still one owned timer; A added none
-    rc.release();
+
+    // Now settle the OLD pass; its settlement must not re-arm or start any new pass under B.
+    releaseOld();
     await tick();
-    expect(vi.getTimerCount()).toBe(1); // B owns exactly one; obsolete A contributed no second timer
+    expect(vi.getTimerCount()).toBe(1); // A's settlement did not touch B's owned timer
+    expect(newEntered).toBe(0); // A's settlement did not run a pass
+
+    // The new lifecycle ticks normally.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(newEntered).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
     sched.dispose();
     expect(vi.getTimerCount()).toBe(0);
   });

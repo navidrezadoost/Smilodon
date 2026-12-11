@@ -10,73 +10,97 @@
       // SM-199 — native-default IdleGcScheduler timer-ownership qualification driver.
       //
       // Loads the BUILT bundle (../../dist/index.mjs) and drives the DEFAULT (native) scheduler in a
-      // REAL browser — the browser's own setInterval/setTimeout, NOT fakes and NOT a one-shot consumer
-      // workaround. Instrumentation DELEGATES to the native timer functions and only OBSERVES
-      // (records create/cancel, and removes a handle from the live set when it fires or is canceled);
-      // it does not change scheduling semantics.
+      // REAL browser using the browser's OWN setTimeout/clearTimeout (self-rearming one-shot default).
       //
-      // It reports scheduler-owned timer accounting:
-      //   - timers created (by type), cancelled, max simultaneous live, live after stop / dispose;
-      //   - automatic callback entries (pass entries) after stop() and after dispose().
+      // Instrumentation is FAITHFUL: each wrapped call records the REAL native handle it produced and
+      // tracks per-handle state (pending | fired | canceled). Every clearTimeout/clearInterval ALWAYS
+      // delegates to the real native clear, so a canceled timer really is canceled by the browser and
+      // a canceled timer's callback can NEVER run. This is what lets the qualification prove "zero
+      // callbacks from canceled pendings" rather than merely counting object identities.
       //
-      // This is env-driven so we run it in a bounded time window with real (short) native timers.
+      // Scenarios (each on its own scheduler instance; real short timers):
+      //   A. stop() BEFORE the next timer is due  -> cadence genuinely advanced, then 0 pending /
+      //      0 callbacks / 0 new passes after stop (no in-flight allowance).
+      //   B. stop() while a pass is IN FLIGHT      -> the in-flight pass settles, but starts no new
+      //      pass, re-arms no timer, and produces 0 further callbacks.
+      //   C. dispose() while ACTIVE                -> 0 pending / 0 callbacks / 0 new passes, isDisposed.
+      //   D. repeated start/stop cycles             -> never more than 1 owned timer live; 0 retained.
+      //   E. stop() then start() while an old-generation pass is still settling -> <=1 timer live and
+      //      the new generation's cadence advances (old generation cannot grab ownership).
+      //   Self-check: a canceled pending timer NEVER fires (proves the instrumentation is faithful).
       import { IdleGcScheduler } from '../../dist/index.mjs';
 
       const ID = { scopeIdentity: 'scope-A', datasetKey: 'dataset-1', definitionVersion: 'v1' };
-      const INTERVAL = 5;
+      const INTERVAL = 8;
 
-      const nSI = window.setInterval.bind(window);
-      const nCI = window.clearInterval.bind(window);
-      const nST = window.setTimeout.bind(window);
-      const nCT = window.clearTimeout.bind(window);
-      const drainST = nST; // uninstrumented drain helper
+      // ---- uninstrumented primitives (drain helper must not be observed) ----
+      const origST = window.setTimeout.bind(window);
+      const origSI = window.setInterval.bind(window);
+      const origCT = window.clearTimeout.bind(window);
+      const origCI = window.clearInterval.bind(window);
+      const sleep = (ms) => new Promise((r) => origST(r, ms));
 
-      const live = new Set();
-      const st = { intervals: 0, timeouts: 0, cancelled: 0, maxLive: 0, liveNow: 0, callbacks: 0 };
-      const upd = () => {
-        st.liveNow = live.size;
-        if (live.size > st.maxLive) st.maxLive = live.size;
+      // ---- faithful instrumentation ----
+      const records = new Map(); // real handle -> { kind, callback, state: 'pending'|'fired'|'canceled' }
+      const stats = { created: 0, fired: 0, canceled: 0 };
+
+      const pending = () => {
+        let n = 0;
+        for (const r of records.values()) if (r.state === 'pending') n += 1;
+        return n;
       };
-      window.setTimeout = (fn, ms, ...r) => {
-        const h = { k: 't' };
-        const w = (...a) => {
-          st.callbacks += 1;
-          if (live.delete(h)) upd();
+
+      window.setTimeout = (fn, ms, ...args) => {
+        const rec = { kind: 'timeout', callback: fn, state: 'pending' };
+        let handle;
+        const wrapped = (...a) => {
+          // A top-level setTimeout fires at most once; mark it fired BEFORE running the callback.
+          if (rec.state === 'pending') {
+            rec.state = 'fired';
+            stats.fired += 1;
+          }
           return fn.apply(window, a);
         };
-        nST(w, ms, ...r);
-        live.add(h);
-        st.timeouts += 1;
-        upd();
-        return h;
+        handle = origST(wrapped, ms, ...args);
+        records.set(handle, rec);
+        stats.created += 1;
+        return handle;
       };
-      window.setInterval = (fn, ms, ...r) => {
-        const h = { k: 'i' };
-        const w = (...a) => {
-          st.callbacks += 1;
-          return fn.apply(window, a);
-        };
-        nSI(w, ms, ...r);
-        live.add(h);
-        st.intervals += 1;
-        upd();
-        return h;
+      window.setInterval = (fn, ms, ...args) => {
+        const rec = { kind: 'interval', callback: fn, state: 'pending' };
+        const wrapped = (...a) => fn.apply(window, a); // repeatable; state stays pending until canceled
+        const handle = origSI(wrapped, ms, ...args);
+        records.set(handle, rec);
+        stats.created += 1;
+        return handle;
       };
-      window.clearTimeout = (h) => {
-        if (h && h.k) {
-          if (live.delete(h)) st.cancelled += 1;
-          upd();
+      window.clearTimeout = (handle) => {
+        const rec = records.get(handle);
+        if (rec && rec.state === 'pending') {
+          rec.state = 'canceled';
+          stats.canceled += 1;
         }
+        return origCT(handle); // ALWAYS delegate — a canceled timer really never fires
       };
-      window.clearInterval = (h) => {
-        if (h && h.k === 'i') {
-          if (live.delete(h)) st.cancelled += 1;
-          upd();
+      window.clearInterval = (handle) => {
+        const rec = records.get(handle);
+        if (rec && rec.state === 'pending') {
+          rec.state = 'canceled';
+          stats.canceled += 1;
         }
+        return origCI(handle);
       };
 
-      const drain = (ms) => new Promise((r) => drainST(r, ms));
+      // ---- scheduler wiring ----
+      // settledPasses: every pass settlement (onOutcome fires for both ran and skipped passes) — this is
+      // what "the in-flight pass settled" actually means. gcPasses (reclaimReached) counts passes that
+      // got as far as executing a reclamation.
+      let settledPasses = 0;
       let gcPasses = 0;
+      // Optional per-instance delay so a pass can be observed "in flight".
+      let passDelayMs = 0;
+      let inFlightResolve = null;
+      let inFlightStart = null;
       const resolver = () => ({
         coordinator: {
           isLeader: () => true,
@@ -85,7 +109,9 @@
           grantForReclaim: async () => ({ leaderEpoch: 1, metaKey: 'k', onStale: () => new Error('stale') }),
         },
         reclaim: async () => {
-          gcPasses += 1;
+          gcPasses += 1; // reclaimReached
+          if (inFlightStart) inFlightStart();
+          if (passDelayMs > 0) await sleep(passDelayMs);
           return {
             status: 'complete',
             reclaimedRevisions: [],
@@ -96,45 +122,218 @@
           };
         },
       });
+      const makeScheduler = () =>
+        new IdleGcScheduler({
+          resolveLeader: resolver,
+          targets: [{ identity: ID }],
+          intervalMs: INTERVAL,
+          // Every settled pass (ran OR skipped) is counted exactly once, at settlement.
+          onOutcome: () => {
+            settledPasses += 1;
+          },
+        });
+
+      // Bounded observable wait.
+      const waitFor = async (predicate, timeoutMs = 3000, stepMs = 5) => {
+        const deadline = origST ? Date.now() + timeoutMs : Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (predicate()) return true;
+          await sleep(stepMs);
+        }
+        return predicate();
+      };
 
       const result = {
         ok: false,
         browser: { ua: navigator.userAgent },
-        cycles: null,
-        afterStop: null,
-        afterDispose: null,
+        selfCheck: null,
+        scenarios: {},
         errors: [],
       };
+      const fail = (msg) => result.errors.push(msg);
+
+      const run = async () => {
+        // ---- Self-check: a canceled pending timer never fires. ----
+        {
+          let fired = 0;
+          const h = window.setTimeout(() => { fired += 1; }, INTERVAL);
+          window.clearTimeout(h); // faithful: really cancels
+          await sleep(INTERVAL * 8);
+          result.selfCheck = { fired, ok: fired === 0 };
+          if (fired !== 0) fail('self-check: a canceled pending timer fired (' + fired + ')');
+        }
+
+        // ---- Scenario A: stop BEFORE the next timer is due. ----
+        {
+          const s = makeScheduler();
+          const passes0 = settledPasses;
+          const created0 = stats.created;
+          const canceled0 = stats.canceled;
+          s.start();
+          const advanced = await waitFor(() => settledPasses - passes0 >= 2);
+          if (!advanced) fail('A: cadence did not advance before stop');
+          s.stop();
+          const pendingAtStop = pending();
+          const passesAtStop = settledPasses;
+          const firedAtStop = stats.fired;
+          await sleep(INTERVAL * 10); // long enough for many would-be ticks
+          const a = {
+            advanced,
+            passesBeforeStop: passesAtStop - passes0,
+            pendingAtStop,
+            pendingAfter: pending(),
+            newPassesAfterStop: gcPasses - passesAtStop,
+            callbacksAfterStop: stats.fired - firedAtStop,
+            timersCreated: stats.created - created0,
+            timersCanceled: stats.canceled - canceled0,
+            isStarted: s.isStarted,
+          };
+          result.scenarios.A = a;
+          if (pendingAtStop !== 0) fail('A: ' + pendingAtStop + ' timers still pending at stop');
+          if (a.pendingAfter !== 0) fail('A: ' + a.pendingAfter + ' timers pending after stop');
+          if (a.newPassesAfterStop !== 0) fail('A: ' + a.newPassesAfterStop + ' passes ran after stop');
+          if (a.callbacksAfterStop !== 0) fail('A: ' + a.callbacksAfterStop + ' callbacks fired after stop');
+          s.dispose();
+          await s.whenIdle();
+        }
+
+        // ---- Scenario B: stop() while a pass is IN FLIGHT. ----
+        {
+          const s = makeScheduler();
+          passDelayMs = INTERVAL * 4;
+          let started = false;
+          inFlightStart = () => { started = true; };
+          const settled0 = settledPasses;
+          s.start();
+          const began = await waitFor(() => started);
+          if (!began) fail('B: in-flight pass never began');
+          const settledAtStop = settledPasses;
+          const firedAtStop = stats.fired;
+          s.stop(); // stop mid-pass
+          const pendingAtStop = pending();
+          inFlightStart = null;
+          passDelayMs = 0;
+          // Let the in-flight pass(es) settle.
+          await s.whenIdle();
+          const settledAfterSettle = settledPasses;
+          await sleep(INTERVAL * 10);
+          const b = {
+            began,
+            pendingAtStop,
+            pendingAfter: pending(),
+            passesSettledAtStop: settledAtStop - settled0,
+            // At least the in-flight pass settles after stop (deferred until it finished its work).
+            passesSettledAfterStop: settledAfterSettle - settledAtStop,
+            newPassesAfterSettle: settledPasses - settledAfterSettle,
+            callbacksAfterStop: stats.fired - firedAtStop,
+            isStarted: s.isStarted,
+          };
+          result.scenarios.B = b;
+          if (pendingAtStop !== 0) fail('B: timer still pending at stop');
+          if (b.pendingAfter !== 0) fail('B: timer pending after in-flight settle');
+          if (b.passesSettledAfterStop < 1)
+            fail('B: the in-flight pass did not settle after stop (' + b.passesSettledAfterStop + ')');
+          if (b.newPassesAfterSettle !== 0)
+            fail('B: ' + b.newPassesAfterSettle + ' NEW passes started after the in-flight settle');
+          if (b.callbacksAfterStop !== 0) fail('B: ' + b.callbacksAfterStop + ' callbacks after stop');
+          s.dispose();
+          await s.whenIdle();
+        }
+
+        // ---- Scenario C: dispose() while ACTIVE. ----
+        {
+          const s = makeScheduler();
+          const passes0 = settledPasses;
+          s.start();
+          await waitFor(() => settledPasses - passes0 >= 1);
+          s.dispose();
+          const pendingAtDispose = pending();
+          const passesAtDispose = settledPasses;
+          const firedAtDispose = stats.fired;
+          await sleep(INTERVAL * 10);
+          const c = {
+            pendingAtDispose,
+            pendingAfter: pending(),
+            newPassesAfterDispose: settledPasses - passesAtDispose,
+            callbacksAfterDispose: stats.fired - firedAtDispose,
+            isDisposed: s.isDisposed,
+          };
+          result.scenarios.C = c;
+          if (pendingAtDispose !== 0) fail('C: timer pending at dispose');
+          if (c.pendingAfter !== 0) fail('C: timer pending after dispose');
+          if (c.newPassesAfterDispose !== 0) fail('C: ' + c.newPassesAfterDispose + ' passes after dispose');
+          if (c.callbacksAfterDispose !== 0) fail('C: ' + c.callbacksAfterDispose + ' callbacks after dispose');
+          if (!c.isDisposed) fail('C: scheduler not disposed');
+          await s.whenIdle();
+        }
+
+        // ---- Scenario D: repeated start/stop cycles. ----
+        {
+          const s = makeScheduler();
+          let maxLive = 0;
+          for (let i = 0; i < 20; i += 1) {
+            s.start();
+            await sleep(INTERVAL * 2);
+            if (pending() > maxLive) maxLive = pending();
+            s.stop();
+            await sleep(INTERVAL);
+            if (pending() > maxLive) maxLive = pending();
+          }
+          s.dispose();
+          await s.whenIdle();
+          const d = { maxLive, pendingAfter: pending(), isStarted: s.isStarted };
+          result.scenarios.D = d;
+          if (maxLive > 1) fail('D: more than one timer ever live (' + maxLive + ')');
+          if (d.pendingAfter !== 0) fail('D: timer pending after final dispose');
+        }
+
+        // ---- Scenario E: stop() then start() while an old-generation pass is still settling. ----
+        {
+          const s = makeScheduler();
+          passDelayMs = INTERVAL * 4;
+          let started = false;
+          inFlightStart = () => { started = true; };
+          s.start();
+          const began = await waitFor(() => started);
+          if (!began) fail('E: old-generation pass never began');
+          // Restart: stop() invalidates old generation, start() begins a new one and arms a fresh timer.
+          s.stop();
+          s.start();
+          inFlightStart = null;
+          passDelayMs = 0;
+          const liveAfterRestart = pending();
+          const passes0 = settledPasses;
+          const advanced = await waitFor(() => settledPasses - passes0 >= 2);
+          // Let the old-generation pass finish settling now.
+          await s.whenIdle();
+          await sleep(INTERVAL * 4);
+          const e = {
+            began,
+            liveAfterRestart,
+            maxLiveAfterRestart: pending(),
+            newGenerationAdvanced: advanced,
+            isStarted: s.isStarted,
+          };
+          result.scenarios.E = e;
+          if (liveAfterRestart > 1) fail('E: >1 timer live right after restart (' + liveAfterRestart + ')');
+          if (e.maxLiveAfterRestart > 1) fail('E: >1 timer live during new generation');
+          if (!advanced) fail('E: new generation cadence did not advance');
+          s.dispose();
+          await s.whenIdle();
+        }
+      };
+
       try {
-        const sched = new IdleGcScheduler({ resolveLeader: resolver, targets: [{ identity: ID }], intervalMs: INTERVAL });
-        sched.start();
-        await drain(INTERVAL * 20);
-        result.cycles = { timeoutsCreated: st.timeouts, intervalsCreated: st.intervals, maxLive: st.maxLive, liveNow: st.liveNow, gcPasses };
-
-        sched.stop();
-        let c = st.callbacks;
-        let g = gcPasses;
-        await drain(INTERVAL * 15);
-        result.afterStop = { callbacks: st.callbacks - c, gc: gcPasses - g, liveNow: st.liveNow };
-
-        sched.dispose();
-        c = st.callbacks;
-        g = gcPasses;
-        await drain(INTERVAL * 15);
-        result.afterDispose = { callbacks: st.callbacks - c, gc: gcPasses - g, liveNow: st.liveNow };
-
-        // Invariants (browser qualification): at most one owned timer ever; none live after dispose;
-        // zero automatic GC operations after dispose; at most one already-armed one-shot callback can
-        // fire after stop() (it then declines to re-arm).
-        result.ok =
-          result.cycles.maxLive <= 1 &&
-          result.afterStop.callbacks <= 1 &&
-          result.afterStop.gc === 0 &&
-          result.afterDispose.callbacks === 0 &&
-          result.afterDispose.gc === 0 &&
-          result.afterDispose.liveNow === 0;
+        await run();
+        result.ok = result.errors.length === 0;
       } catch (e) {
         result.errors.push(String(e && e.stack ? e.stack : e));
+      } finally {
+        // Restore globals so nothing leaks into the page.
+        window.setTimeout = origST;
+        window.setInterval = origSI;
+        window.clearTimeout = origCT;
+        window.clearInterval = origCI;
       }
       document.getElementById('status').textContent = result.ok ? 'ok' : 'failed';
       window.__IDLE_GC_TIMER_OWNERSHIP__ = result;
