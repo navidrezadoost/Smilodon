@@ -63,7 +63,7 @@ export interface IdleGcRecord {
   /** `'ran'` when the leader-gated pass executed; `'skipped'` for not-leader/fenced/disposed/coalesced. */
   readonly outcome: 'ran' | 'skipped';
   /** Why it was skipped (only set when `outcome: 'skipped'`). */
-  readonly reason?: 'not-leader' | 'stale-leader' | 'disposed' | 'not-authoritative';
+  readonly reason?: 'not-leader' | 'stale-leader' | 'disposed' | 'not-authoritative' | 'schedule-error';
   /** The pass outcome, when it ran. */
   readonly result?: PostPublishGcOutcome;
 }
@@ -106,21 +106,28 @@ export interface IdleGcSchedulerOptions {
   /**
    * Timer injection for deterministic tests. The scheduler is a self-rearming **one-shot** cadence:
    * it calls `schedule(intervalMs, fn)` exactly once per armed tick and expects it to deliver `fn`
-   * at most once after `intervalMs`. `schedule` returns an opaque handle passed to {@link cancel}.
+   * **asynchronously, at most once, no earlier than `intervalMs` after `schedule` returns**. The
+   * handle returned is an **opaque ownership token** — the scheduler never inspects it, only passes
+   * it back to {@link cancel}.
    *
-   * Supported contract:
-   *  - `schedule` returns synchronously with the handle; synchronous delivery of `fn` (firing before
-   *    `schedule` returns) is supported;
+   * Supported contract (the one-shot asynchronous schedule/cancel contract):
+   *  - `schedule` returns its opaque handle synchronously and delivers `fn` later (a one-shot
+   *    `setTimeout`-style timer). **Synchronous delivery of `fn` before `schedule` returns is NOT
+   *    supported** — it was never part of this scheduler's public contract and would require the
+   *    scheduler to know its own handle before `schedule` returns, which the opaque-handle model does
+   *    not provide;
    *  - the scheduler owns at most ONE handle at a time and calls `cancel(handle)` to release it
    *    (`stop`, `dispose`, superseded re-arm). `cancel` on an already-fired handle must be a no-op;
    *  - `fn` MUST NOT be invoked more than once per handle (a repeating timer is not a supported
    *    injection — the scheduler treats every tick as the end of its armed handle);
-   *  - a `schedule` that throws propagates out of `start()` (arm-time) or is contained inside the
-   *    tick callback (re-arm-time, where it is recorded on {@link IdleGcScheduler.errors}).
+   *  - a `schedule` that throws propagates out of `start()` (arm-time). On a re-arm inside a tick the
+   *    throw is contained: the scheduler records it (bounded, see {@link IdleGcScheduler.log}) and
+   *    leaves itself owning no timer until the next lifecycle action.
    *
-   * Not supported: delivering `fn` AFTER `cancel(handle)` was called for that handle (a canceled
-   * timer must not fire — see the qualification instrumentation self-check). If a host needs to
-   * deliver a debounced/cancelled callback, it must track the generation itself.
+   * Not supported: delivering `fn` AFTER `cancel(handle)` (a canceled timer must not fire — see the
+   * qualification instrumentation self-check), or delivering `fn` before `schedule` returns. Arbitrary
+   * hostile timer implementations are out of scope; the scheduler's generation/ownership guards are a
+   * defence-in-depth backstop, not a licence to depend on misbehaving timers.
    *
    * Default: `setTimeout` (one-shot), unref'd where available, canceled with `clearTimeout`.
    */
@@ -197,12 +204,6 @@ export class IdleGcScheduler {
 
   /** Bounded diagnostics log of idle decisions (most recent 256). */
   readonly log: IdleGcRecord[] = [];
-  /**
-   * Bounded diagnostics log of errors contained inside the cadence (most recent 32): a re-arm
-   * `schedule` that threw inside a tick callback. A contained error never leaves the scheduler
-   * owning more than one timer (the failed re-arm simply owns none until the next lifecycle action).
-   */
-  readonly errors: unknown[] = [];
 
   constructor(opts: IdleGcSchedulerOptions) {
     this.resolveLeader = opts.resolveLeader;
@@ -239,9 +240,13 @@ export class IdleGcScheduler {
   start(): void {
     if (this.started || this.disposed) return;
     this.generation += 1;
+    const startingGeneration = this.generation;
     this.started = true;
-    if (this.runOnStart) this.tick(this.generation);
-    this.arm();
+    if (this.runOnStart) this.tick(startingGeneration);
+    // (SM-199, R2 §6) The runOnStart pass may synchronously stop+start (a NEWER start). If so this
+    // outer start's ownership epoch is obsolete: it must not arm a timer over the newer lifecycle's
+    // timer. Only the start that still owns the current generation arms.
+    if (startingGeneration === this.generation && this.started && !this.disposed) this.arm();
   }
 
   /**
@@ -281,11 +286,21 @@ export class IdleGcScheduler {
    * {@link arm}'s tick (with the generation captured at arm time) and by {@link start}'s
    * `runOnStart`. A tick whose generation is no longer current (the lifecycle stopped/restarted
    * while it was pending) does nothing at all: no pass, no follow-up, no timer interaction.
+   *
+   * SM-199 (R2): ownership is **re-validated before entering each target**. A synchronous host
+   * callback reached while processing an earlier target — `isAuthorized`/`resolveLeader` in an earlier
+   * target's pass, or a reentrant `start`/`stop`/`dispose` — may stop or restart the scheduler. The
+   * loop therefore re-checks the generation/started/disposed ownership invariant before every target,
+   * so an obsolete tick can never continue into subsequent targets. A pass that legitimately entered
+   * its in-flight boundary before `stop()` is NOT retroactively aborted (that boundary is enforced in
+   * {@link doPass}, not here).
    */
   private tick(generation: number): void {
-    if (generation !== this.generation || this.disposed || !this.started) return;
     for (const t of this.targets) {
       if (t.auto === false) continue;
+      // Re-validate BEFORE each target: a synchronous host callback during an earlier target may have
+      // stopped/restarted the scheduler, making this (still-running) tick obsolete for later targets.
+      if (generation !== this.generation || this.disposed || !this.started) return;
       this.runTarget(t.identity, generation);
     }
   }
@@ -307,7 +322,7 @@ export class IdleGcScheduler {
       this.dirty.set(k, generation);
       return existing;
     }
-    const p = this.doPass(identity)
+    const p = this.doPass(identity, generation)
       .catch((): IdleGcRecord => ({ identity, outcome: 'skipped', reason: 'not-authoritative' }))
       .finally(() => {
         this.running.delete(k);
@@ -328,7 +343,7 @@ export class IdleGcScheduler {
     return p;
   }
 
-  private async doPass(identity: SyncIdentity): Promise<IdleGcRecord> {
+  private async doPass(identity: SyncIdentity, generation: number): Promise<IdleGcRecord> {
     // A disposed scheduler never starts a pass.
     if (this.disposed) return this.record({ identity, outcome: 'skipped', reason: 'disposed' });
     if (!this.isAuthorized(identity)) {
@@ -336,6 +351,13 @@ export class IdleGcScheduler {
     }
     const hook = this.hookFor(identity);
     if (!hook) return this.record({ identity, outcome: 'skipped', reason: 'not-authoritative' });
+    // (SM-199, R2 §2) Revalidate ownership at the external `resolveLeader` boundary before initiating
+    // new work: `hookFor` invoked the host-supplied `resolveLeader`, which may synchronously have
+    // stopped or restarted the scheduler. If the owning generation is no longer current (or the
+    // scheduler was stopped/disposed) after that callback, do not enter the pass.
+    if (generation !== this.generation || this.disposed || !this.started) {
+      return this.record({ identity, outcome: 'skipped', reason: 'not-authoritative' });
+    }
 
     // This awaiting hook is the "entered" pass. A stop()/dispose() that lands while it runs does NOT
     // cancel it (an in-flight pass is allowed to settle — dispose's abort signal is what shortens
@@ -382,12 +404,23 @@ export class IdleGcScheduler {
 
   /**
    * Arm the single next one-shot idle tick (SM-199). Ownership invariants:
-   *  - at most one pending timer handle is owned at a time: any still-owned handle is canceled first;
+   *  - at most one pending timer handle is owned at a time: any still-owned handle is released first
+   *    ({@link clearTimer} invalidates ownership before it calls the external `cancel`);
    *  - the callback releases ownership (`this.timer = null`) *before* running, so a timer that has
    *    fired is never treated as live and is never double-canceled;
    *  - the callback never re-arms after `stop()`/`dispose()` (guarded by `started && !disposed`), so a
    *    stopped/disposed scheduler starts no new tick and no new pass — in-flight passes settle under
-   *    the existing `disposalController` signal, which cannot resurrect scheduling.
+   *    the existing `disposalController` signal, which cannot resurrect scheduling;
+   *  - **the re-arm is bound to the generation that owned the original tick** (SM-199, R2): if the
+   *    host stops+restarts (arming a fresh timer for the new generation) while this tick is still
+   *    processing, the obsolete callback's {@link rearm} sees its generation is no longer current and
+   *    does not cancel or replace the newer lifecycle's valid timer.
+   *
+   * Synchronous delivery is NOT a supported contract (the `schedule` handle is an opaque token known
+   * only after `schedule` returns). Defensively — not as a supported mode — ownership is published
+   * only if the generation is unchanged when `schedule` returns: if a misbehaving host delivers the
+   * callback synchronously and a reentrant stop+restart has already armed a newer timer, this arm
+   * releases its own (superseded) handle rather than overwriting the newer lifecycle's timer.
    */
   private arm(): void {
     if (this.intervalMs <= 0 || !this.started || this.disposed) return;
@@ -403,38 +436,64 @@ export class IdleGcScheduler {
       if (armedGeneration !== this.generation) return;
       this.timer = null; // this handle has fired → release ownership before doing any work
       if (!this.started || this.disposed) return; // a stale generation must not run or re-arm
+      // Capture the OWNING generation before running passes: a synchronous host callback inside
+      // tick() may stop+restart the scheduler (arming a fresh timer for a new generation). Bind the
+      // re-arm to this owning generation so an obsolete tick never cancels/replaces the newer timer.
       this.tick(armedGeneration);
-      this.rearm();
+      this.rearm(armedGeneration);
     };
     this.armedCallback = callback;
-    this.timer = this.schedule(this.intervalMs, callback);
+    const handle = this.schedule(this.intervalMs, callback);
+    // Publish the handle ONLY if no lifecycle transition happened while `schedule` ran. Under the
+    // supported asynchronous contract this always holds (schedule only returns its opaque handle).
+    // If a host misbehaved and synchronously delivered `callback` (unsupported), a reentrant
+    // stop/restart may already have armed a newer lifecycle's timer; do not overwrite it — release
+    // our now-superseded handle instead and leave ownership to the winner.
+    if (armedGeneration === this.generation && this.started && !this.disposed) {
+      this.timer = handle;
+    } else if (handle !== null && handle !== undefined) {
+      this.cancelFn(handle);
+    }
+  }
+  /**
+   * Re-arm after a tick, containing a scheduling failure (SM-199, Finding C). The fired handle was
+   * already released, so the scheduler owns no timer here. A re-arm is only attempted while the
+   * tick's OWNING generation is still the current lifecycle; an obsolete tick never re-arms into a
+   * newer generation. If `schedule` throws we record a truthfully-`skipped` outcome in the existing
+   * bounded {@link log} (no new public diagnostics API) and leave the scheduler owning no timer,
+   * rather than letting the throw escape the timer callback (where it would surface as an uncaught
+   * exception and leave ownership ambiguous). The initial arm in {@link start} intentionally
+   * propagates a throw instead, so a misconfigured scheduler fails loudly at start.
+   *
+   * @param owningGeneration the generation that owned the timer whose callback is re-arming.
+   */
+  private rearm(owningGeneration: number): void {
+    if (owningGeneration !== this.generation || this.disposed || !this.started) return;
+    try {
+      this.arm();
+    } catch {
+      // Contain the failure in the existing bounded diagnostics log by recording a truthful
+      // (skipped) outcome — no ownership leaks and no uncaught throw escapes the timer callback.
+      const errorIdentity = this.targets.find((t) => t.auto !== false)?.identity;
+      if (errorIdentity) this.record({ identity: errorIdentity, outcome: 'skipped', reason: 'schedule-error' });
+      this.timer = null;
+    }
   }
 
   /**
-   * Re-arm after a tick, containing a scheduling failure (SM-199, Finding C). The fired handle was
-   * already released, so the scheduler owns no timer here; if `schedule` throws we record it on
-   * {@link errors} and leave the scheduler owning no timer rather than letting the throw escape the
-   * timer callback (where it would surface as an uncaught exception and could leave ownership
-   * ambiguous). The initial arm in {@link start} intentionally propagates a throw instead, so a
-   * misconfigured scheduler fails loudly at start.
+   * Release the owned timer, if any. Ownership is invalidated **before** calling the external
+   * {@link cancel} (SM-199, R2): a reentrant `stop`/`dispose`/`start` triggered synchronously from
+   * inside `cancel` therefore cannot observe, clear, or replace a newer lifecycle's timer through
+   * this slot — the slot is already `null`, and the armed-callback identity is already disarmed, so a
+   * cancel that re-enters the lifecycle sees no owned handle to clobber.
    */
-  private rearm(): void {
-    try {
-      this.arm();
-    } catch (err) {
-      this.errors.push(err);
-      if (this.errors.length > 32) this.errors.shift();
-      this.timer = null;
-    }
-  }
-
   private clearTimer(): void {
-    if (this.timer !== null) {
-      this.cancelFn(this.timer);
-      this.timer = null;
-    }
-    // A cancelled handle is disarmed: any late delivery of its callback is a no-op.
+    // Invalidate ownership BEFORE external cancellation so a reentrant lifecycle cannot overwrite a
+    // newer timer via this (already-released) slot.
+    const handle = this.timer;
+    this.timer = null;
     this.armedCallback = null;
+    if (handle !== null) this.cancelFn(handle);
   }
 
   private record(rec: IdleGcRecord): IdleGcRecord {

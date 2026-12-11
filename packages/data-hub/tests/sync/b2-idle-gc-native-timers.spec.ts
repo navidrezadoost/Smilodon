@@ -12,11 +12,11 @@
  *    removed from the live set when the callback fires or is canceled;
  *  - it never wraps the spec's OWN `sleep()` (a separately captured native `setTimeout`).
  *
- * The corrective (third) test runs the buggy baseline in an ISOLATED child process using REAL
- * repeating `setInterval` exactly as published `@smilodon/data-hub@1.0.0` shipped — so leaked
- * intervals from a negative control cannot pollute this vitest worker, and the child is killed with a
- * bounded timeout even on failure. The parent asserts callback counts AND GC pass counts (natural
- * process termination alone is NOT proof — unref masks it).
+ * §5 PUBLISHED-PACKAGE NEGATIVE CONTROL: an OPT-IN test (gated behind `SM199_NEGATIVE_CONTROL=1`,
+ * so it does NOT run in every unit suite) drives the ACTUAL published `@smilodon/data-hub@1.0.0`
+ * archive (integrity-verified) in an ISOLATED child process via the bounded negative-control harness.
+ * It reports native timers vs. reclamation SEPARATELY — correcting the earlier handwritten model
+ * (which omitted the published `started` guard and conflated delivery with reclamation).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -209,10 +209,12 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
     sched.start();
     await sleep(60);
     sched.dispose();
-    expect(acc.liveNow).toBe(0);
+    expect(acc.liveNow).toBe(0); // owned one-shot natively canceled at dispose
     const after = passes;
+    const callbacksAtDispose = acc.callbacks;
     await sleep(80);
-    expect(passes).toBe(after);
+    expect(passes).toBe(after); // zero further GC passes
+    expect(acc.callbacks).toBe(callbacksAtDispose); // and ZERO native callbacks after dispose
   });
 
   it('repeated start/stop cycles on real timers do not accumulate resources', async () => {
@@ -249,26 +251,67 @@ describe('SM-199 — IdleGcScheduler native-default integration (real Node.js ti
     expect(acc.liveNow).toBe(0);
   });
 
-  it('BUGGY BASELINE (isolated subprocess): published 1.0.0 repeating setInterval leaks callbacks after stop', () => {
-    // Runs the defective scheduler shape (setInterval + re-arm inside the callback) in a CHILD
-    // process so its leaked intervals cannot pollute this worker. The child reports pass counts
-    // BEFORE and AFTER stop; with the bug, passes keep incrementing after stop().
-    const here = dirname(fileURLToPath(import.meta.url));
-    const childPath = resolve(here, 'fixtures/sm199-buggy-idle-gc-child.mjs');
-    const res = spawnSync(process.execPath, [childPath], {
-      encoding: 'utf8',
-      timeout: 20_000,
-    });
-    // The child must run to a clean exit; a timeout/kill is a harness failure, not a product finding.
-    expect(res.error, `child failed to run: ${res.error?.message ?? ''}`).toBeUndefined();
-    expect(res.status, `child exited ${res.status}; stderr: ${res.stderr}`).toBe(0);
-    const out = JSON.parse(res.stdout.trim().split('\n').pop() as string) as {
-      passesAtStop: number;
-      passesAfterStop: number;
-      executedAfterStop: number;
-    };
-    // Documented defect: repeating intervals keep firing and keep scheduling passes after stop().
-    expect(out.executedAfterStop).toBeGreaterThan(0); // baseline bug reproduced
-    expect(out.passesAfterStop).toBeGreaterThan(out.passesAtStop); // passes keep running post-stop
-  });
+  // §5: the published-package negative control is a QUALIFICATION artifact, not a unit-suite test —
+  // it downloads/unpacks the real 1.0.0 archive and is therefore gated behind an explicit opt-in so
+  // it does NOT run in every `npm test` / CI unit suite. Enable with `SM199_NEGATIVE_CONTROL=1`.
+  const runNegativeControl = process.env.SM199_NEGATIVE_CONTROL === '1';
+  it.skipIf(!runNegativeControl)(
+    'PUBLISHED-PACKAGE NEGATIVE CONTROL (isolated subprocess): real 1.0.0 archive leaks repeating timers, but the started guard means ZERO new passes/reclamations after stop',
+    { timeout: 150_000, retry: 0 },
+    () => {
+      // §5: replaces the earlier HANDWRITTEN buggy model (which omitted the published `started`
+      // guard and conflated native delivery with reclamation). This drives the ACTUAL published
+      // 1.0.0 archive (integrity-verified) via the bounded negative-control harness, in a child so
+      // leaked intervals cannot pollute this worker.
+      const here = dirname(fileURLToPath(import.meta.url));
+      const childPath = resolve(here, 'fixtures/sm199-published-negative-control-child.mjs');
+      const res = spawnSync(process.execPath, [childPath], {
+        encoding: 'utf8',
+        timeout: 140_000,
+      });
+      // A timeout/kill is a harness failure, not a product finding.
+      expect(res.error, `child failed to run: ${res.error?.message ?? ''}`).toBeUndefined();
+      expect(res.status, `child exited ${res.status}; stderr: ${res.stderr}`).toBe(0);
+      const out = JSON.parse(res.stdout.trim().split('\n').pop() as string) as {
+        source: string;
+        identity: { name: string; version: string; integrity: string | null };
+        native: {
+          timersCreatedDuringRun: { timeouts: number; intervals: number };
+          maxLiveDuringRun: number;
+          liveAfterStop: number;
+          liveAfterDispose: number;
+          nativeCallbacksAfterStop: number;
+          nativeCallbacksAfterDispose: number;
+        };
+        scheduler: {
+          passInitiationsAtStop: number;
+          newPassInitiationsAfterStop: number;
+          reclaimInvocationsAtStop: number;
+          reclaimInvocationsAfterStop: number;
+          newPassInitiationsAfterDispose: number;
+        };
+        interpretation: { leakedRepeatingTimers: boolean; passesKeepRunningAfterStop: boolean };
+      };
+
+      // It is the actual published artifact, not a stand-in.
+      expect(out.source).toBe('published-npm-archive');
+      expect(out.identity.name).toBe('@smilodon/data-hub');
+      expect(out.identity.version).toBe('1.0.0');
+
+      // The DEFECT as shipped: repeating `setInterval`s are created and leak past stop/dispose.
+      expect(out.native.timersCreatedDuringRun.intervals).toBeGreaterThan(0);
+      expect(out.native.timersCreatedDuringRun.timeouts).toBe(0); // published used setInterval
+      expect(out.native.liveAfterStop).toBeGreaterThan(0); // handles survive stop
+      expect(out.native.liveAfterDispose).toBeGreaterThan(0); // and dispose
+      expect(out.native.nativeCallbacksAfterStop).toBeGreaterThan(0); // still delivering callbacks
+      expect(out.interpretation.leakedRepeatingTimers).toBe(true);
+
+      // The CORRECTION to the earlier misleading model: because the published callback contains a
+      // `started` guard, those leaked intervals start NO new pass and reclaim NOTHING after stop.
+      expect(out.scheduler.newPassInitiationsAfterStop).toBe(0);
+      expect(out.scheduler.reclaimInvocationsAfterStop).toBe(0);
+      expect(out.scheduler.newPassInitiationsAfterDispose).toBe(0);
+      expect(out.interpretation.passesKeepRunningAfterStop).toBe(false);
+    },
+  );
 });

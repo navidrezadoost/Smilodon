@@ -284,6 +284,69 @@ describe('SM-199 Finding B — a dirty follow-up cannot start a pass after stop(
     sched.dispose();
   });
 
+  it('R2 §3 — concurrent: A in-flight, stop→start B, valid B tick while A in flight → exactly one B follow-up, no overlap, no obsolete dirty', async () => {
+    // Generation A has an in-flight pass. Before it settles we stop and start generation B, then
+    // deliver a VALID generation-B tick while A is STILL in flight. Releasing A must yield EXACTLY one
+    // generation-B follow-up — the legitimate current-generation demand is not discarded — with no
+    // overlapping passes and no obsolete (generation-A) dirty intent taking effect.
+    const timer = controllableTimer();
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    let releases: Array<() => void> = [];
+    const entered = { n: 0 };
+    const reclaimHold = () => {
+      entered.n += 1;
+      inFlight += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlight);
+      let release!: () => void;
+      const p = new Promise<void>((r) => (release = r));
+      releases.push(release);
+      return p;
+    };
+    const sched = makeScheduler(timer, {
+      reclaims: {
+        customers: async () => {
+          await reclaimHold();
+          inFlight -= 1;
+          return COMPLETE;
+        },
+      },
+    });
+
+    sched.start(); // generation A
+    timer.fireOwned(); // A's pass #1 enters and blocks (in flight)
+    await flush();
+    expect(entered.n).toBe(1);
+
+    // Stop and start generation B BEFORE A settles.
+    sched.stop();
+    sched.start();
+    expect(timer.ownedCount).toBe(1); // exactly one (B) timer owned
+
+    // Deliver a VALID generation-B tick while A is STILL in flight. A is still the in-flight pass for
+    // the SAME identity, so this coalesces onto it — but under generation B, so it is legitimate
+    // current-generation demand, not obsolete gen-A demand.
+    timer.fireOwned();
+    await flush();
+    expect(entered.n).toBe(1); // still just A's in-flight pass; B's tick coalesced onto it
+
+    // Release A. The settlement must launch EXACTLY ONE generation-B follow-up.
+    const releaseA = releases.shift()!;
+    releaseA();
+    await flush();
+    expect(entered.n).toBe(2); // exactly one B follow-up started
+    expect(maxConcurrent).toBe(1); // never overlapping passes
+
+    // Release the B follow-up and drain; no further passes (no obsolete dirty intent, no queue).
+    const releaseB = releases.shift()!;
+    releaseB();
+    await sched.whenIdle();
+    await flush();
+    expect(entered.n).toBe(2);
+    expect(maxConcurrent).toBe(1);
+    sched.dispose();
+  });
+
   it('dispose while a dirty follow-up is pending never runs it', async () => {
     const timer = controllableTimer();
     let release!: () => void;
@@ -446,7 +509,8 @@ describe('SM-199 Finding C — reentrant lifecycle from host hooks', () => {
     sched.start();
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(1_000); // tick fires, pass runs, re-arm throws
-    expect(sched.errors.length).toBe(1);
+    // The contained failure is recorded in the existing bounded diagnostics log (no public `errors`).
+    expect(sched.log.some((r) => r.reason === 'schedule-error')).toBe(true);
     expect(vi.getTimerCount()).toBe(0); // nothing owned after a contained re-arm failure
     sched.dispose();
     expect(vi.getTimerCount()).toBe(0);
