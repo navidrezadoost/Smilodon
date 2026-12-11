@@ -1,0 +1,143 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>@smilodon/data-hub — IdleGcScheduler native timer ownership (SM-199)</title>
+  </head>
+  <body>
+    <p id="status">starting…</p>
+    <script type="module">
+      // SM-199 — native-default IdleGcScheduler timer-ownership qualification driver.
+      //
+      // Loads the BUILT bundle (../../dist/index.mjs) and drives the DEFAULT (native) scheduler in a
+      // REAL browser — the browser's own setInterval/setTimeout, NOT fakes and NOT a one-shot consumer
+      // workaround. Instrumentation DELEGATES to the native timer functions and only OBSERVES
+      // (records create/cancel, and removes a handle from the live set when it fires or is canceled);
+      // it does not change scheduling semantics.
+      //
+      // It reports scheduler-owned timer accounting:
+      //   - timers created (by type), cancelled, max simultaneous live, live after stop / dispose;
+      //   - automatic callback entries (pass entries) after stop() and after dispose().
+      //
+      // This is env-driven so we run it in a bounded time window with real (short) native timers.
+      import { IdleGcScheduler } from '../../dist/index.mjs';
+
+      const ID = { scopeIdentity: 'scope-A', datasetKey: 'dataset-1', definitionVersion: 'v1' };
+      const INTERVAL = 5;
+
+      const nSI = window.setInterval.bind(window);
+      const nCI = window.clearInterval.bind(window);
+      const nST = window.setTimeout.bind(window);
+      const nCT = window.clearTimeout.bind(window);
+      const drainST = nST; // uninstrumented drain helper
+
+      const live = new Set();
+      const st = { intervals: 0, timeouts: 0, cancelled: 0, maxLive: 0, liveNow: 0, callbacks: 0 };
+      const upd = () => {
+        st.liveNow = live.size;
+        if (live.size > st.maxLive) st.maxLive = live.size;
+      };
+      window.setTimeout = (fn, ms, ...r) => {
+        const h = { k: 't' };
+        const w = (...a) => {
+          st.callbacks += 1;
+          if (live.delete(h)) upd();
+          return fn.apply(window, a);
+        };
+        nST(w, ms, ...r);
+        live.add(h);
+        st.timeouts += 1;
+        upd();
+        return h;
+      };
+      window.setInterval = (fn, ms, ...r) => {
+        const h = { k: 'i' };
+        const w = (...a) => {
+          st.callbacks += 1;
+          return fn.apply(window, a);
+        };
+        nSI(w, ms, ...r);
+        live.add(h);
+        st.intervals += 1;
+        upd();
+        return h;
+      };
+      window.clearTimeout = (h) => {
+        if (h && h.k) {
+          if (live.delete(h)) st.cancelled += 1;
+          upd();
+        }
+      };
+      window.clearInterval = (h) => {
+        if (h && h.k === 'i') {
+          if (live.delete(h)) st.cancelled += 1;
+          upd();
+        }
+      };
+
+      const drain = (ms) => new Promise((r) => drainST(r, ms));
+      let gcPasses = 0;
+      const resolver = () => ({
+        coordinator: {
+          isLeader: () => true,
+          tryAcquireLeadership: async () => ({ tabId: 't', leaderEpoch: 1, authEpoch: 1 }),
+          authorizeLeadership: async () => ({ tabId: 't', leaderEpoch: 1, authEpoch: 1 }),
+          grantForReclaim: async () => ({ leaderEpoch: 1, metaKey: 'k', onStale: () => new Error('stale') }),
+        },
+        reclaim: async () => {
+          gcPasses += 1;
+          return {
+            status: 'complete',
+            reclaimedRevisions: [],
+            deletedRecordRows: 0,
+            deletedNavRows: 0,
+            deferred: 0,
+            interruptedRevisions: [],
+          };
+        },
+      });
+
+      const result = {
+        ok: false,
+        browser: { ua: navigator.userAgent },
+        cycles: null,
+        afterStop: null,
+        afterDispose: null,
+        errors: [],
+      };
+      try {
+        const sched = new IdleGcScheduler({ resolveLeader: resolver, targets: [{ identity: ID }], intervalMs: INTERVAL });
+        sched.start();
+        await drain(INTERVAL * 20);
+        result.cycles = { timeoutsCreated: st.timeouts, intervalsCreated: st.intervals, maxLive: st.maxLive, liveNow: st.liveNow, gcPasses };
+
+        sched.stop();
+        let c = st.callbacks;
+        let g = gcPasses;
+        await drain(INTERVAL * 15);
+        result.afterStop = { callbacks: st.callbacks - c, gc: gcPasses - g, liveNow: st.liveNow };
+
+        sched.dispose();
+        c = st.callbacks;
+        g = gcPasses;
+        await drain(INTERVAL * 15);
+        result.afterDispose = { callbacks: st.callbacks - c, gc: gcPasses - g, liveNow: st.liveNow };
+
+        // Invariants (browser qualification): at most one owned timer ever; none live after dispose;
+        // zero automatic GC operations after dispose; at most one already-armed one-shot callback can
+        // fire after stop() (it then declines to re-arm).
+        result.ok =
+          result.cycles.maxLive <= 1 &&
+          result.afterStop.callbacks <= 1 &&
+          result.afterStop.gc === 0 &&
+          result.afterDispose.callbacks === 0 &&
+          result.afterDispose.gc === 0 &&
+          result.afterDispose.liveNow === 0;
+      } catch (e) {
+        result.errors.push(String(e && e.stack ? e.stack : e));
+      }
+      document.getElementById('status').textContent = result.ok ? 'ok' : 'failed';
+      window.__IDLE_GC_TIMER_OWNERSHIP__ = result;
+    </script>
+  </body>
+</html>

@@ -61,11 +61,12 @@ const projects = allProjects
 
 export default defineConfig({
   testDir: '.',
-  // Two focused scenarios share one config:
-  //   - integrated-browser.spec.ts — N=100k integrated lifecycle (D1);
-  //   - runtime-evidence.spec.ts   — SM-DH-GA-01-R3 §3 idle-GC liveness / integrated sync / raw
-  //                                   retained-storage accounting (small datasets, injected clock).
-  testMatch: ['integrated-browser.spec.ts', 'runtime-evidence.spec.ts'],
+  // Three focused scenarios share one config:
+  //   - integrated-browser.spec.ts       — N=100k integrated lifecycle (D1);
+  //   - runtime-evidence.spec.ts         — SM-DH-GA-01-R3 §3 idle-GC liveness / integrated sync / raw
+  //                                        retained-storage accounting (small datasets, injected clock);
+  //   - idle-gc-timer-ownership.spec.ts  — SM-199 native-default IdleGcScheduler timer ownership.
+  testMatch: ['integrated-browser.spec.ts', 'runtime-evidence.spec.ts', 'idle-gc-timer-ownership.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

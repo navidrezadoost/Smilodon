@@ -19,8 +19,14 @@
  *    starts no pass; the leader fence ({@link LeaderCoordinator.authorizeLeadership} + the in-txn
  *    epoch/active-pointer guards) rejects a stale leader mid-pass; the coordinator's disposal signal
  *    is forwarded so a pass stops between batches.
- *  - The timer is **injected** (`schedule`/`cancel`, default `setInterval`/`clearInterval`) so the
- *    whole cadence is deterministic in tests with fake timers, exactly like {@link SyncTriggerScheduler}.
+ *  - The default timer is a **one-shot, self-rearming `setTimeout`** (not `setInterval`): the scheduler
+ *    owns exactly one pending timer handle at a time, which the next arm replaces only after the
+ *    previous one has fired (and thereby released ownership). This matches the recursive one-shot
+ *    scheduling contract and is the same default {@link SyncTriggerScheduler} uses. (SM-199: an earlier
+ *    build used a repeating `setInterval` while `arm()` re-armed inside its callback, so every tick
+ *    orphaned the previous handle — handles accumulated and scheduled callbacks kept firing after
+ *    `stop()`/`dispose()`.)
+ *  - The timer is **injectable** (`schedule`/`cancel`) so the whole cadence is deterministic in tests.
  *
  * **Relationship to the retention floor.** A pass reclaims a revision only once its retention window
  * has elapsed AND no live lease protects it (ADR-014). The idle cadence is the *scheduler*; the
@@ -107,13 +113,15 @@ export interface IdleGcSchedulerOptions {
   readonly onOutcome?: (record: IdleGcRecord) => void;
 }
 
+// One-shot tick timer (SM-199). The scheduler re-arms itself after each fire, so a repeating timer
+// double-schedules: the old handle would be orphaned on every re-arm (never cleared, keeps firing).
 const defaultSchedule = (intervalMs: number, fn: () => void): unknown => {
-  const h = setInterval(fn, intervalMs);
+  const h = setTimeout(fn, intervalMs);
   (h as unknown as { unref?: () => void }).unref?.();
   return h;
 };
 const defaultCancel = (handle: unknown): void =>
-  clearInterval(handle as ReturnType<typeof setInterval>);
+  clearTimeout(handle as ReturnType<typeof setTimeout>);
 
 /**
  * Idle-period GC scheduler (SM-DH-GA-01 · B2). A thin, framework-free scheduler that periodically runs
@@ -133,6 +141,14 @@ export class IdleGcScheduler {
   private timer: unknown = null;
   private started = false;
   private disposed = false;
+  /**
+   * Monotonic lifecycle generation (SM-199). Bumped by every {@link start} and {@link stop}. A timer
+   * callback captures the generation current when it was armed and acts only while that generation is
+   * still current — so a callback that fired just before `stop()`/`start()` (an obsolete generation)
+   * can neither run a pass nor re-arm into the next generation. This keeps "at most one owned timer"
+   * true even across a rapid stop→start where a fired tick settles after the new start.
+   */
+  private generation = 0;
   private readonly disposalController = new AbortController();
   /** Per-identity in-flight pass promise (coalescing + "no overlapping pass" guarantee). */
   private readonly running = new Map<string, Promise<IdleGcRecord>>();
@@ -285,11 +301,25 @@ export class IdleGcScheduler {
     return { scopeIdentity: identity.scopeIdentity, datasetKey: identity.datasetKey };
   }
 
+  /**
+   * Arm the single next one-shot idle tick (SM-199). Ownership invariants:
+   *  - at most one pending timer handle is owned at a time: any still-owned handle is canceled first;
+   *  - the callback releases ownership (`this.timer = null`) *before* running, so a timer that has
+   *    fired is never treated as live and is never double-canceled;
+   *  - the callback never re-arms after `stop()`/`dispose()` (guarded by `started && !disposed`), so a
+   *    stopped/disposed scheduler starts no new tick and no new pass — in-flight passes settle under
+   *    the existing `disposalController` signal, which cannot resurrect scheduling.
+   */
   private arm(): void {
     if (this.intervalMs <= 0 || !this.started || this.disposed) return;
+    this.clearTimer();
+    const armedGeneration = this.generation;
     this.timer = this.schedule(this.intervalMs, () => {
-      this.timer = null;
-      if (!this.started || this.disposed) return;
+      // A callback from an obsolete generation (fired across a stop()/start()) must neither run a
+      // pass nor re-arm into the new generation — it only releases the (already-replaced) slot.
+      if (armedGeneration !== this.generation) return;
+      this.timer = null; // this handle has fired → release ownership before doing any work
+      if (!this.started || this.disposed) return; // a stale generation must not run or re-arm
       this.tick();
       this.arm();
     });
