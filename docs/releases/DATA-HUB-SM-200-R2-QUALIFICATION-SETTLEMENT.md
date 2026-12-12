@@ -47,8 +47,13 @@ can settle the issue on real CI runners:
 
 Base history: R1 merged via PR #207 (`f6fb810d…`); the R2 tooling was merged via **PR #208 at
 `2026-12-12T10:04:35Z`, merge commit `ada5f3b87420be37bdd92b925144b42b53385464`** (PR #208 tip
-`bf1a20f`). The R2.1 branch is cut from **exact `origin/main` = `ada5f3b87420be37bdd92b925144b42b53385464`**.
-All R1 + R2 commits are present.
+`bf1a20f`). The R2.1 work was developed on `fix/data-hub-sm200-r2.1-premerge-enforcement` (cut from
+`ada5f3b`) and **merged via PR #209 at `2026-12-12T10:23:19Z`, merge commit
+`eb568eda801ec1c0e957ad32011f1b0d10e6de6c`** (checkout `c9bdaff`). **That merge landed while the
+hosted aggregate gate was FAILING** (a workflow evidence-path bug) and with a TypeScript-check defect
+that then failed on `main` — both are workflow/type-surface only and are fixed on the follow-up
+branch (see §13.1). The follow-up branch is rebased onto **`origin/main` = `eb568ed`**; all R1 + R2 +
+R2.1 commits are present.
 
 ## 3. What R2 adds (by file)
 
@@ -277,17 +282,68 @@ This section is the single source of truth for the hosted native-qualification r
 from the hosted `pull_request` run for the R2.1 candidate. **Until a row below shows `aggregate` =
 PASS with exit 0, the verdict is `SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`.**
 
+### 13.1 Recorded runs (honest history — including failures)
+
+**Run 48962541126** — R2.1 candidate, tested checkout SHA
+`e460e3b327452cc96a83dfdc909520af1430484d`, `run-attempt` 1 (the head of PR #209):
+
+| Job | Result |
+| --- | --- |
+| `aggregator regression tests` | **success** |
+| `node — published projection reproduction` | **success** |
+| `native worker — 250k off-thread builds` | **success** |
+| `browser:chromium` | **success** (candidate PASS, NC PASS) |
+| `browser:firefox` | **success** (candidate PASS, NC PASS) |
+| `browser:webkit` | **success** (candidate PASS, NC **PASS** — defect reproduced within budget) |
+| `aggregate — fail-closed gate` | **FAIL (exit 1)** |
+
+The per-engine and controls were **all PASS** in that run, **except** the gate reported
+`native-worker: file MISSING`. Investigation of the aggregate job's artifact download
+(`sm200-evidence-native-worker-attempt-1`, ID 16612260970, digest verified) showed the artifact
+**did** download intact; the evidence record, however, landed at `evidence/evidence/native-worker.json`
+(and the candidate/NC files were read only because the gate's paths happened to resolve) — i.e. a
+**workflow-side path bug** in how `download-artifact@v4` (`merge-multiple: true`) strips the shared
+`evidence/` root from archives that pair a JSON record with a log file. **This is not a qualification
+failure.** Under R2.1's fail-closed rule it correctly produced a **FAIL**, not a pass inferred from an
+absent file.
+
+**Important integrity note:** **PR #209 was merged to `main` at `2026-12-12T10:23:19Z` (merge commit
+`eb568eda801ec1c0e957ad32011f1b0d10e6de6c`) at checkout `c9bdaff`** — i.e. the branch head whose
+qualification run (`48962541126`) had **FAILED the aggregate gate for the path bug above**. The merge
+therefore landed the R2.1 workflow **with that bug still present**, and post-merge `main` did **not**
+carry a passing hosted aggregate. After that merge, two required checks on `main` also failed with
+**`TS7016`** (`TypeScript check` / `typecheck`): the R2.1 specs import `buildProvenance` from
+`provenance.mjs` (which has no declaration file), which root `tsc --noEmit` rejects. That defect
+escaped the local pre-merge typecheck because the *build* tsconfig excludes tests.
+
+Both defects are **workflow / type-surface only** (no production source, no test semantics, no gate
+contract); their fixes are carried on the follow-up branch
+`fix/data-hub-sm200-r2.1-premerge-enforcement` (rebased onto `origin/main` = `eb568ed`):
+
+- **evidence-path flattening** — the aggregate job now normalizes the downloaded layout
+  deterministically (hoists nested `*.json` to `evidence/`) and fails closed on any missing expected
+  file, with a full recursive listing on failure;
+- **`provenance.d.mts`** — a colocated ambient declaration mirroring
+  `buildProvenance`/`playwrightBrowserRevision`/`provenanceGaps`, so root `tsc --noEmit` and the
+  `@smilodon/core`/`@smilodon/angular` typechecks pass (`npm run typecheck` verified green locally),
+  plus `*.d.mts` added to the ESLint `ignorePatterns` (declaration files, same as `*.d.ts`).
+
+### 13.2 Settlement row (to be completed by a PASSING hosted run)
+
+The verdict is **NOT** settled by any run above. It is settled only when a hosted run of the
+follow-up fix produces `aggregate` = **PASS (exit 0)** against the tested checkout SHA.
+
 | Field | Value |
 | --- | --- |
-| Tested checkout SHA (`--expect-sha`) | _populate from run_ |
-| PR head SHA / base SHA | _populate from run_ |
-| Workflow run id / attempt | _populate from run_ |
-| `aggregate` verdict (exit) | _populate_ |
-| 12 browser scenarios (3 engines × {100k,250k} × {flat,grouped}) | _populate_ |
-| Published negative controls (chromium, firefox, webkit) | _populate_ |
-| Published Node control | _populate_ |
-| Native-worker evidence (250k, distinct threads) | _populate_ |
-| Artifacts / run URL | _populate_ |
+| Tested checkout SHA (`--expect-sha`) | _to be populated from the passing follow-up run_ |
+| PR head SHA / base SHA | _to be populated_ |
+| Workflow run id / attempt | _to be populated_ |
+| `aggregate` verdict (exit) | _to be populated (must be PASS / 0)_ |
+| 12 browser scenarios (3 engines × {100k,250k} × {flat,grouped}) | _to be populated_ |
+| Published negative controls (chromium, firefox, webkit) | _to be populated_ |
+| Published Node control | _to be populated_ |
+| Native-worker evidence (250k, distinct threads) | _to be populated_ |
+| Artifacts / run URL | _to be populated_ |
 
 If ANY mandatory condition in §8 is unmet, the verdict is
 `SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`, with the exact unmet condition and its
