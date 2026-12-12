@@ -377,3 +377,25 @@ host with system libraries.
   blocked by missing system libs.
 - New CI job `sm-201-controlled-selection-e2e` runs on every PR to `main`
   (Chromium + Firefox; WebKit documented as environmental).
+
+### H.2G.16 certified-baseline gate
+The governed `Baseline test identity and outcome comparison` gate (pinned
+baseline `c1e95d6`) reports exactly **12 differences**, all
+`baseline: missing → candidate: passed` — the 12 net-new SM-201-R1 Core
+provenance/parity assertions (11 `change-event-provenance.spec.ts` + 1
+`enhanced-select-selection-compatibility` H. event parity). **0 removed, 0
+regressed, 0 changed-outcome, 0 command failures.** This is a pure additive
+coverage delta; the fail-closed manifest requires a Technical Lead decision to
+accept new identities. A bounded proposal is filed at
+`docs/architecture/h2g16/H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md` (with
+`H2G16-SM-201-R1-PROPOSED-RECORDS.json`; proposed digest `e8185c44…`, count
+1080). The manifest itself is **not** modified by SM-201 — ratification is a
+reviewed follow-up. (Note: on the prior PR state `9f0efd9` this gate was green
+because the 12 tests did not yet exist.)
+
+### React Native emulator comparison
+`Controlled React Native emulator comparison (not certification)` fails with
+`EMULATOR_OUTCOME: failure` (Android emulator did not start). The
+`react-native-runtime-certification` workflow has failed on **every run since
+2026-12-08** across many unrelated commits — **pre-existing and environmental**,
+not SM-201.
