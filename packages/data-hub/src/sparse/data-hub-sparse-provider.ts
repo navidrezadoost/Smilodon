@@ -221,14 +221,24 @@ export class DataHubSparseProvider implements ViewportDataSource {
       await this.ensureProjection(entry);
     }
     this.snapshots.set(id, entry);
-    const counts = await this.countsFor(entry);
-    return {
-      id,
-      snapshot: id,
-      revision,
-      totalOptions: counts.totalOptions,
-      totalRows: counts.totalRows,
-    };
+    try {
+      const counts = await this.countsFor(entry, options.signal);
+      throwIfAborted(options.signal);
+      return {
+        id,
+        snapshot: id,
+        revision,
+        totalOptions: counts.totalOptions,
+        totalRows: counts.totalRows,
+      };
+    } catch (e) {
+      // SM-200-R1 §5: opening a grouped/filtered query CONSTRUCTS the projection inline (via
+      // countsFor). If the caller aborted, or the snapshot became unreleased/stale during that
+      // construction, the snapshot must not leak into the live map — drop it before rethrowing so a
+      // half-open query can never be read later.
+      if (this.snapshots.get(id) === entry) this.snapshots.delete(id);
+      throw e;
+    }
   }
 
   release(snapshot: QuerySnapshotId): void {
@@ -247,7 +257,8 @@ export class DataHubSparseProvider implements ViewportDataSource {
     const entry = this.live(snapshot);
     await this.assertCurrent(entry);
     throwIfAborted(signal);
-    const counts = await this.countsFor(entry);
+    const counts = await this.countsFor(entry, signal);
+    throwIfAborted(signal);
     return {
       snapshot,
       revision: entry.revision,
@@ -268,6 +279,10 @@ export class DataHubSparseProvider implements ViewportDataSource {
       throw new InvalidRangeError(range, `limit must be a positive integer`);
     }
     const proj = await this.ensureProjection(entry);
+    throwIfAborted(signal);
+    // Cancellation of THIS read: if the snapshot was released or the revision advanced during the
+    // (yielding) build, reject rather than return rows from an obsolete projection.
+    await this.reassertLive(entry);
     throwIfAborted(signal);
     const clamped = clampRowRange(range, proj.totalRows);
     if (clamped.limit === 0) {
@@ -321,6 +336,8 @@ export class DataHubSparseProvider implements ViewportDataSource {
     await this.assertCurrent(entry);
     const proj = await this.ensureProjection(entry);
     throwIfAborted(signal);
+    await this.reassertLive(entry);
+    throwIfAborted(signal);
     const idx = this.navIndexFor(entry, proj).locateKey(String(optionKey));
     if (!idx) return { optionIndex: null, rowIndex: null };
     return { optionIndex: idx.optionOrdinal, rowIndex: idx.rowOffset };
@@ -337,6 +354,7 @@ export class DataHubSparseProvider implements ViewportDataSource {
         cached = (async () => {
           await self.assertCurrent(entry);
           const proj = await self.ensureProjection(entry);
+          await self.reassertLive(entry);
           const rich = self.navIndexFor(entry, proj);
           return toP04S1NavigationIndex(rich);
         })();
@@ -356,6 +374,7 @@ export class DataHubSparseProvider implements ViewportDataSource {
     const entry = this.live(snapshot);
     await this.assertCurrent(entry);
     const proj = await this.ensureProjection(entry);
+    await this.reassertLive(entry);
     return this.navIndexFor(entry, proj);
   }
 
@@ -384,9 +403,36 @@ export class DataHubSparseProvider implements ViewportDataSource {
     }
   }
 
-  private async countsFor(entry: SnapshotEntry): Promise<{ totalOptions: number; totalRows: number }> {
-    if (entry.cheapCounts) return entry.cheapCounts;
+  /**
+   * Re-assert, AFTER a (potentially long, yielding) projection construction, that neither the
+   * snapshot was released nor the active revision advanced while the build was in flight.
+   *
+   * SM-200-R1 §5: a projection is built cooperatively/off-thread and can take many event-loop
+   * turns. A read that began against revision R must never return rows produced from a projection
+   * whose revision is no longer active (stale publication) or whose snapshot was released. The
+   * design intentionally lets the SHARED construction settle and cache (so a concurrent valid
+   * read is not cancelled), but the individual OBSOLETE read must reject — this is cancellation of
+   * the read, not of the shared build.
+   */
+  private async reassertLive(entry: SnapshotEntry): Promise<void> {
+    if (entry.released || !this.snapshots.has(entry.id)) throw new StaleSnapshotError(entry.id);
+    await this.assertCurrent(entry);
+  }
+
+  private async countsFor(
+    entry: SnapshotEntry,
+    signal?: AbortSignal,
+  ): Promise<{ totalOptions: number; totalRows: number }> {
+    if (entry.cheapCounts) {
+      throwIfAborted(signal);
+      return entry.cheapCounts;
+    }
     const proj = await this.ensureProjection(entry);
+    // SM-200-R1 §5: countsFor may wait on a cooperative construction; re-check caller abort and
+    // liveness (release/stale revision) AFTER the build, before returning counts from it.
+    throwIfAborted(signal);
+    await this.reassertLive(entry);
+    throwIfAborted(signal);
     return { totalOptions: proj.totalOptions, totalRows: proj.totalRows };
   }
 

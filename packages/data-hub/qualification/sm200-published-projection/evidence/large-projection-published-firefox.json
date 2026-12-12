@@ -1,0 +1,66 @@
+{
+  "task": "SM-200-SPARSE-PROJECTION-01",
+  "mode": "published",
+  "browser": "firefox",
+  "source": "published-npm-archive",
+  "identity": {
+    "name": "@smilodon/data-hub",
+    "version": "1.0.0",
+    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg=="
+  },
+  "sizes": [
+    600000
+  ],
+  "engine": "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0",
+  "stages": [
+    {
+      "n": 600000,
+      "kind": "flat",
+      "phase": "getRows",
+      "installMs": 107621,
+      "revision": 1,
+      "openQueryMs": 398,
+      "totalRows": 600000,
+      "totalOptions": 600000,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "too many function arguments",
+        "stack": "stepOrder@http://sm200.local/assets/index-CvgPLtoL.js:1:42091\nstep@http://sm200.local/assets/index-CvgPLtoL.js:1:41453\nxe@http://sm200.local/assets/index-CvgPLtoL.js:1:45606\nasync*Ee@http://sm200.local/assets/index-CvgPLtoL.js:1:45091\nloadOrBuildProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:52612\nasync*ensureProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:51990\ngetRows@http://sm200.local/assets/index-CvgPLtoL.js:1:49745\nasync*_e@http://sm200.local/assets/index-CvgPLtoL.js:1:54879"
+      },
+      "errorStage": "getRows",
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 600000,
+      "kind": "grouped",
+      "phase": "openQuery",
+      "installMs": 112086,
+      "revision": 1,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "too many function arguments",
+        "stack": "flushGroup@http://sm200.local/assets/index-CvgPLtoL.js:1:42814\nstepOrder@http://sm200.local/assets/index-CvgPLtoL.js:1:42499\nstep@http://sm200.local/assets/index-CvgPLtoL.js:1:41453\nxe@http://sm200.local/assets/index-CvgPLtoL.js:1:45606\nasync*Ee@http://sm200.local/assets/index-CvgPLtoL.js:1:45091\nloadOrBuildProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:52612\nasync*ensureProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:51990\ncountsFor@http://sm200.local/assets/index-CvgPLtoL.js:1:51773"
+      },
+      "errorStage": "openQuery",
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    }
+  ],
+  "pageErrors": [],
+  "failures": [],
+  "verdict": "PASS",
+  "date": "2026-12-12T05:27:13.817Z"
+}

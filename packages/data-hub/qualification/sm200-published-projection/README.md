@@ -12,34 +12,119 @@ installs a flat, deterministic dataset into real browser IndexedDB and asks
 `DataHubSparseProvider.getRows()` for the first / middle / final windows — the exact consumer
 pattern from the issue.
 
+Every size is exercised under **two scenarios**, and the verdict is reported **per (size, scenario)**,
+never aggregated:
+
+- **flat** (ungrouped) — first / middle / final windows must be exact contiguous business keys.
+- **grouped** (a single header interleaved) — exactly one header precedes the options; `totalRows =
+  n + 1`, `totalOptions = n`; the options after the header are exact and contiguous.
+
+The harness also enforces a **fail-closed cleanup**: each scenario's database delete must reach a
+terminal `success` event **and** be verified-gone (a re-open must create a fresh empty store), and a
+**scenario-inventory** check fails the run if any (size, scenario) is missing.
+
+> The Chromium profile is pinned to a directory on the repo disk (`evidence/.profile/`, gitignored),
+> not the OS `tmpfs`. A tmpfs profile yields a small/volatile IndexedDB quota (spurious
+> `StorageQuotaError` at 250k) and pathologically slow installs; moving it to real disk is what makes
+> the 250k install ~30s instead of minutes.
+
 ## Run
 
 ```bash
-# Prove the CANDIDATE (local build) passes 100k AND 250k with exact windows.
+# Prove the CANDIDATE (local build) passes 100k AND 250k, flat AND grouped, exact windows.
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=$(...) \
   node qualification/sm200-published-projection/run-large-projection.mjs --mode candidate
 
 # Prove the PUBLISHED 1.0.0 reproduces the RangeError (integrity verified against the npm archive).
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=$(...) \
   node qualification/sm200-published-projection/run-large-projection.mjs --mode published
+
+# Cross-engine: same scenarios in Firefox (candidate and published).
+PLAYWRIGHT_FIREFOX_EXECUTABLE=$(...) \
+  node qualification/sm200-published-projection/run-large-projection.mjs --mode candidate --browser firefox
 ```
 
 Each run writes JSON evidence to `evidence/`:
 
-- `large-projection-candidate.json` — candidate stage ledger + exact windows.
-- `large-projection-published.json` — published-archive reproduction (expects `RangeError`).
+- `large-projection-candidate.json` — candidate stage ledger + exact windows, per (size, scenario).
+- `large-projection-published.json` — published-archive reproduction (per scenario).
+- `large-projection-<mode>-<engine>.json` — the same for non-Chromium engines (e.g.
+  `...-candidate-firefox.json`; WebKit records a `BLOCKED` verdict here when libs are missing).
+- `published-node-fail-before.json` — Node-only reproduction of the defect (60k ok; 130k/250k fail).
 
 `--sizes 100000,250000` (default) overrides the dataset sizes. The 250k native-IDB install is
-**heavy** (minutes); use a smaller `--sizes` for a quick smoke test (e.g. `--sizes 2000`).
+**heavy**; use a smaller `--sizes` for a quick smoke test (e.g. `--sizes 2000`).
+
+### The published crash floor (engine-specific)
+
+The unbounded-spread defect (`this.orderSourceIdx.push(...sel, ...rest)`) overflows the JS call
+stack once the spread exceeds the engine's **max-arguments** limit. That limit — and therefore the
+size at which published 1.0.0 crashes — is **engine-specific** (measured with this harness):
+
+| Engine | 100k | 250k | 400k | 600k | Crashing message |
+| --- | --- | --- | --- | --- | --- |
+| Node 24 (default stack) | ok | `RangeError` (~130k+) | — | — | `Maximum call stack size exceeded` |
+| Chromium (V8) | ok | `RangeError` | — | — | `Maximum call stack size exceeded` |
+| Firefox (SpiderMonkey) | ok | ok | ok | `RangeError` | `too many function arguments` |
+
+The negative control therefore only requires a `RangeError` **at/above the engine's floor**
+(`chromium` 250k, `firefox` 600k), recorded in `PUBLISHED_CRASH_FLOORS` and overridable with
+`SM200_PUBLISHED_FLOOR`. Below the floor, success is the honest expected result. The defect is the
+same in every engine; only the size at which the argument limit is crossed differs.
+
+## Cross-engine (Step 9)
+
+The harness drives a real browser of your choice with `--browser chromium|firefox|webkit`:
+
+| Engine | Candidate 100k/250k (flat+grouped) | Notes |
+| --- | --- | --- |
+| Chromium | **PASS** | primary acceptance engine |
+| Firefox | **PASS** | cross-engine acceptance (`evidence/large-projection-candidate-firefox.json`) |
+| WebKit | **BLOCKED** | host is missing `libicu74`/`libxml2`/`libflite1` (need root); recorded as `BLOCKED`, not silently skipped (`evidence/large-projection-candidate-webkit.json`) |
+
+### Why request interception instead of a loopback server
+
+Files are served via Playwright **request interception** (`context.route`) on a synthetic-but-real
+`http://sm200.local` origin rather than a loopback TCP server. Some sandboxed Firefox builds in CI
+refuse loopback HTTP (`NS_ERROR_NET_ERROR_RESPONSE`) even though the socket is reachable; routed
+requests are fulfilled locally and still give the page a real `http:` origin, so native IndexedDB
+works identically across engines. Chromium accepts both paths, so the switch is behavior-preserving.
 
 ## Result (recorded)
 
-| Mode | Size | Engine | Outcome |
-| --- | --- | --- | --- |
-| published 1.0.0 | 130,000 | Chromium (native IDB) | `RangeError: Maximum call stack size exceeded` |
-| published 1.0.0 | 130k / 250k (flat + grouped) | Node 24 | `RangeError` (see `evidence/published-node-fail-before.json`) |
-| candidate | 100,000 | Chromium (native IDB) | PASS — exact first/mid/final windows |
-| candidate | 250,000 | Chromium (native IDB) | PASS — exact first/mid/final windows |
+| Mode | Size | Scenario | Engine | Outcome |
+| --- | --- | --- | --- | --- |
+| published 1.0.0 | 100,000 | flat | Chromium (native IDB) | OK — below crash floor (no RangeError) |
+| published 1.0.0 | 100,000 | grouped | Chromium (native IDB) | OK — below crash floor (no RangeError) |
+| published 1.0.0 | 250,000 | flat | Chromium (native IDB) | `RangeError` @ getRows (projection build) |
+| published 1.0.0 | 250,000 | grouped | Chromium (native IDB) | `RangeError` @ openQuery (counts build) |
+| published 1.0.0 | 250,000 | flat + grouped | Firefox (native IDB) | OK — below Firefox's 600k floor |
+| published 1.0.0 | 600,000 | flat + grouped | Firefox (native IDB) | `RangeError: too many function arguments` |
+| published 1.0.0 | 60k / 130k / 250k | flat + grouped | Node 24 | 60k ok; 130k/250k `RangeError` (see `evidence/published-node-fail-before.json`) |
+| candidate | 100,000 | flat | Chromium (native IDB) | PASS — exact first/mid/final windows |
+| candidate | 100,000 | grouped | Chromium (native IDB) | PASS — one header, exact counts + options |
+| candidate | 250,000 | flat | Chromium (native IDB) | PASS — exact first/mid/final windows |
+| candidate | 250,000 | grouped | Chromium (native IDB) | PASS — one header, exact counts + options |
+| candidate | 100,000 | flat + grouped | Firefox (native IDB) | PASS — exact windows / counts |
+| candidate | 250,000 | flat + grouped | Firefox (native IDB) | PASS — exact windows / counts |
+| candidate | any | — | WebKit | BLOCKED — missing host system libraries |
+
+### Stage-separated timing (candidate, Chromium, native IDB)
+
+Recorded per scenario — the install (snapshot write) and the projection materialization
+(`openQuery`/`firstRows`) are measured **separately**, so the cost of each phase is visible rather
+than hidden in one number:
+
+| Size | Scenario | install | openQuery | firstRows |
+| --- | --- | --- | --- | --- |
+| 100,000 | flat | ~11 s | ~4 ms | ~4.6 s |
+| 100,000 | grouped | ~12 s | ~4.8 s | ~0.08 s |
+| 250,000 | flat | ~31 s | ~0.8 ms | ~24 s |
+| 250,000 | grouped | ~31 s | ~24 s | ~0.19 s |
+
+(Flat defers the projection build to the first `getRows`, so `firstRows` carries the build cost;
+grouped builds during `openQuery`'s counts pass, so `openQuery` carries it. Exact numbers per run
+are in `evidence/large-projection-candidate.json`.)
 
 ## See also
 
@@ -47,6 +132,15 @@ Fast, no-IndexedDB regression coverage lives in the unit suite:
 
 - `tests/sparse/sm200-large-projection.spec.ts` — 130k/250k structural correctness vs. an
   independent reference, selected-first, disabled, grouping, filter, windows, phased build.
-- `tests/sparse/sm200-offthread-scale.spec.ts` — worker + cooperative paths at 130k.
+- `tests/sparse/sm200-bounded-ordering.spec.ts` — bounded/resumable `stepOrder` produces
+  byte-identical output to the pre-fix builder across flat, grouped, selected-first, and disabled
+  shapes (the root-cause correction).
+- `tests/sparse/sm200-native-worker.spec.ts` — a **real** `node:worker_threads` worker (different
+  threadId) builds a 250k projection (flat and grouped) off the main thread, exactly.
+- `tests/sparse/sm200-lifecycle.spec.ts` — mutations during construction (revision advance, release,
+  revoke, abort) reject with the right error and never leak a half-built snapshot.
+- `tests/sparse/sm200-offthread-scale.spec.ts` — routing/cooperative-path compatibility at 130k. The
+  worker here is a **fake** (runs on the main thread); it validates routing, not real off-thread
+  execution — the real off-thread proof is `sm200-native-worker.spec.ts`.
 - `tests/sparse/sm200-provider-e2e.spec.ts` — real provider first/mid/final windows, revision
   invalidation, cancellation.

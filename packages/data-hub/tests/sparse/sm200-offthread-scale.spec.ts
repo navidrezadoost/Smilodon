@@ -1,11 +1,16 @@
 /**
- * SM-200-SPARSE-PROJECTION-01 §9/§8 — Off-thread build paths at large scale.
+ * SM-200-SPARSE-PROJECTION-01 §9/§8 — Build-path ROUTING compatibility at large scale.
  *
- * Proves the two non-synchronous execution paths — the WORKER build and the COOPERATIVE main-thread
- * build — both handle a large dataset (past the spread-argument limit) that the published 1.0.0
- * builder could not. Both share `BuildPhases`, so the same `appendOrderedIndices` fix applies; this
- * spec confirms the routing does not silently collapse a worker build into a main-thread one and
- * that cooperative slicing yields without changing output.
+ * IMPORTANT (do not over-claim): the "worker" in the worker-backed test below is a FAKE worker. It
+ * runs {@link runBuildNavProjectionRequest} ON THE MAIN THREAD and replies via `queueMicrotask`.
+ * These tests therefore prove routing / request-handler compatibility and that a large dataset does
+ * not collapse into a single O(N) step — they do NOT prove off-thread execution. REAL off-thread
+ * execution at 250k is proven separately in `sm200-native-worker.spec.ts` (a genuine
+ * `node:worker_threads` worker on a different OS thread).
+ *
+ * Both worker-routing and cooperative-slicing share `BuildPhases`, so the same bounded-ordering fix
+ * applies; this spec confirms the routing does not silently collapse a worker request into a
+ * synchronous build and that cooperative slicing yields without changing output.
  *
  * These are FAST: no IndexedDB is installed; only the in-memory projection pipeline runs.
  */
@@ -81,7 +86,7 @@ describe('SM-200 — worker-backed build at 130k', () => {
     predicates,
   });
 
-  it('builds the full projection in the WORKER (no silent main-thread fallback) and matches sync', async () => {
+  it('routes the full build through the worker request handler (no silent synchronous fallback) and matches sync', async () => {
     let posted = 0;
     const factory = liveWorkerFactory(() => { posted += 1; });
     const sync = buildNavProjection(records, cfg);
