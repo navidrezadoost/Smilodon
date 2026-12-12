@@ -197,6 +197,12 @@ INCONCLUSIVE — never a fabricated pass.
 | ESLint on all R2 `.mjs` | clean |
 | Workflow YAML parse | valid (4 jobs, matrix, needs validated) |
 | Production-source diff vs `origin/main` | **none** |
+| Hosted CI on PR #208 — `@smilodon/data-hub — typecheck, test, build & package` | **pass** |
+| Hosted CI on PR #208 — `Unit Tests` | **pass** |
+| Hosted CI on PR #208 — `Regression, lint, and build (Node 20)` | **pass** |
+| Hosted CI on PR #208 — `Core stress targets (Node 20)` | **pass** |
+| Hosted CI on PR #208 — `Reproduce pinned baseline analysis (report-only)` | **pass** |
+| Hosted CI on PR #208 — `D1 integrated multi-browser 100k qualification` | skipped (manual/nightly only; expected) |
 
 ## 12. Residual limitations (honest)
 
