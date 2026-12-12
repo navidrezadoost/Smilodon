@@ -1,0 +1,51 @@
+{
+  "task": "SM-200-SPARSE-PROJECTION-01",
+  "mode": "published-node-fail-before",
+  "source": "published-npm-archive",
+  "identity": {
+    "name": "@smilodon/data-hub",
+    "version": "1.0.0",
+    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg=="
+  },
+  "engine": "node v24.13.1",
+  "stages": [
+    {
+      "N": 60000,
+      "kind": "flat",
+      "ok": true,
+      "total": 60000
+    },
+    {
+      "N": 60000,
+      "kind": "grouped",
+      "ok": true,
+      "total": 60000
+    },
+    {
+      "N": 130000,
+      "kind": "flat",
+      "ok": false,
+      "error": "RangeError: Maximum call stack size exceeded"
+    },
+    {
+      "N": 130000,
+      "kind": "grouped",
+      "ok": false,
+      "error": "RangeError: Maximum call stack size exceeded"
+    },
+    {
+      "N": 250000,
+      "kind": "flat",
+      "ok": false,
+      "error": "RangeError: Maximum call stack size exceeded"
+    },
+    {
+      "N": 250000,
+      "kind": "grouped",
+      "ok": false,
+      "error": "RangeError: Maximum call stack size exceeded"
+    }
+  ],
+  "date": "2026-12-12T02:54:37.346Z",
+  "verdict": "PASS"
+}

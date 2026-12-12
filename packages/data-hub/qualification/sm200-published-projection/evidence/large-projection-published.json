@@ -1,0 +1,35 @@
+{
+  "task": "SM-200-SPARSE-PROJECTION-01",
+  "mode": "published",
+  "source": "published-npm-archive",
+  "identity": {
+    "name": "@smilodon/data-hub",
+    "version": "1.0.0",
+    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg=="
+  },
+  "sizes": [
+    130000
+  ],
+  "engine": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/147.0.0.0 Safari/537.36",
+  "stages": [
+    {
+      "n": 130000,
+      "installMs": 123343.4,
+      "revision": 1,
+      "openQueryMs": 4.1,
+      "totalRows": 130000,
+      "totalOptions": 130000,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded",
+        "stack": "RangeError: Maximum call stack size exceeded\n    at Ie.stepOrder (http://127.0.0.1:35873/assets/index-CghbjXQC.js:1:42091)\n    at Ie.step (http://127.0.0.1:35873/assets/index-CghbjXQC.js:1:41453)\n    at xe (http://127.0.0.1:35873/assets/index-CghbjXQC.js:1:45606)\n    at async Ee (http://127.0.0.1:35873/assets/index-CghbjXQC.js:1:45085)\n    at async De.loadOrBuildProjection (http://127.0.0.1:35873/assets/index-CghbjXQC.js:1:52606)"
+      },
+      "cleanedUp": true
+    }
+  ],
+  "pageErrors": [],
+  "failures": [],
+  "verdict": "PASS",
+  "date": "2026-12-12T02:29:46.076Z"
+}
