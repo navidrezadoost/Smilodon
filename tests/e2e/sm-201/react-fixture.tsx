@@ -1,0 +1,185 @@
+/**
+ * SM-201 React controlled-selection ownership fixture.
+ *
+ * Exercises `@smilodon/react`'s controlled `value` contract in a real browser.
+ * Two harnesses are exposed on `window.__sm201`:
+ *
+ *  - `single(mode)` and `multi(mode)` mount a controlled `Select`. `mode` decides
+ *    how the parent reacts to a user proposal:
+ *      'accept'  – commits immediately (onChange -> setState)
+ *      'reject'  – keeps the committed value (silent rejection)
+ *      'defer'   – commits after `deferMs`, never before (deferred acceptance)
+ *      'deferReject' – waits then keeps the committed value (deferred rejection)
+ *
+ *  - Probe helpers read independent sources of truth:
+ *      `native()`      – Core's public `getSelectedValues()` (native getter)
+ *      `rendered()`    – the rendered selected label text
+ *      `onChangeLog`   – every consumer proposal the parent observed
+ *      `sameElement()` – whether the enhanced-select host was ever remounted
+ *      `activeTag()`   – the focused element tag inside the shadow root
+ *
+ * Bundled by `build-react-fixture.mjs` into a single IIFE (offline, esbuild).
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Select, type SelectHandle } from '@smilodon/react';
+
+type Mode = 'accept' | 'reject' | 'defer' | 'deferReject';
+type Rec = { value: string; label: string };
+
+const ITEMS: Rec[] = [
+  { value: 'alpha', label: 'Alpha' },
+  { value: 'beta', label: 'Beta' },
+  { value: 'gamma', label: 'Gamma' },
+  { value: 'delta', label: 'Delta' },
+];
+
+declare global {
+  interface Window {
+    __sm201: {
+      single: (mode: Mode, initial?: string, deferMs?: number) => void;
+      multi: (mode: Mode, initial?: string[], deferMs?: number) => void;
+      probe: () => {
+        native: string[];
+        rendered: string[];
+        onChangeLog: Array<string | string[]>;
+        sameElement: boolean;
+        activeTag: string | null;
+        committedDisplay: string;
+      };
+      setCommitted: (values: string | string[] | null) => void;
+      clear: () => void;
+      open: () => void;
+      clickOption: (index: number) => void;
+    };
+  }
+}
+
+const onChangeLog: Array<string | string[]> = [];
+const handleRef: { current: SelectHandle | null } = { current: null };
+let hostElement: HTMLElement | null = null;
+let setCommittedExternal: (values: string | string[] | null) => void = () => {};
+
+function makeParent(
+  multiple: boolean,
+  mode: Mode,
+  initialValues: string[],
+  deferMs: number,
+) {
+  return function Parent() {
+    const initial = multiple ? initialValues : initialValues[0] ?? '';
+    const [value, setValue] = React.useState<string | string[]>(initial as string);
+    setCommittedExternal = (values) => {
+      if (values === null) setValue(multiple ? [] : '');
+      else setValue(values as string | string[]);
+    };
+    React.useEffect(() => {
+      hostElement = document.querySelector('enhanced-select');
+    });
+    const onChange = (v: string | string[]) => {
+      onChangeLog.push(Array.isArray(v) ? [...v] : (v as string));
+      if (mode === 'accept') {
+        setValue(v as string | string[]);
+      } else if (mode === 'defer') {
+        setTimeout(() => setValue(v as string | string[]), deferMs);
+      } else if (mode === 'deferReject') {
+        setTimeout(() => {
+          // Keep the committed value by re-asserting it (no state change).
+          setValue((prev) => prev);
+        }, deferMs);
+      }
+      // 'reject' => do nothing.
+    };
+    return (
+      <Select
+        ref={handleRef as any}
+        items={ITEMS}
+        multiple={multiple}
+        value={value as any}
+        searchable
+        onChange={onChange as any}
+      />
+    );
+  };
+}
+
+let root: Root | null = null;
+function mount(node: React.ReactElement) {
+  onChangeLog.length = 0;
+  hostElement = null;
+  const host = document.getElementById('root')!;
+  if (root) root.unmount();
+  root = createRoot(host);
+  root.render(node);
+}
+
+function options() {
+  const el = document.querySelector('enhanced-select');
+  if (!el?.shadowRoot) return [] as HTMLElement[];
+  return Array.from(
+    el.shadowRoot.querySelectorAll('select-option[data-index]'),
+  ).sort(
+    (a, b) => Number(a.getAttribute('data-index')) - Number(b.getAttribute('data-index')),
+  ) as HTMLElement[];
+}
+
+function selectedValuesFromRendered(multiple: boolean): string[] {
+  const el = document.querySelector('enhanced-select');
+  const shadow = el?.shadowRoot as ShadowRoot | null;
+  if (!shadow) return [];
+  const labelToValue = new Map(ITEMS.map((it) => [it.label.toLowerCase(), it.value]));
+
+  // Chip presentation (multiple select): the committed selection is rendered as
+  // selection badges regardless of dropdown open state.
+  const badges = Array.from(shadow.querySelectorAll('.selection-badge-label'))
+    .map((node) => (node.textContent ?? '').trim().toLowerCase())
+    .filter(Boolean);
+  if (multiple || badges.length > 0) {
+    return badges.map((label) => labelToValue.get(label) ?? label);
+  }
+
+  // Single select: the committed selection is mirrored into the combobox input.
+  const input = shadow.querySelector<HTMLInputElement>('input[part="input"], input');
+  const text = (input?.value ?? '').trim().toLowerCase();
+  if (!text) return [];
+  const value = labelToValue.get(text);
+  return value ? [value] : [];
+}
+
+let currentMultiple = false;
+
+window.__sm201 = {
+  single: (mode, initial = 'alpha', deferMs = 40) => {
+    currentMultiple = false;
+    mount(React.createElement(makeParent(false, mode, [initial], deferMs)));
+  },
+  multi: (mode, initial = ['alpha'], deferMs = 40) => {
+    currentMultiple = true;
+    mount(React.createElement(makeParent(true, mode, initial, deferMs)));
+  },
+  setCommitted: (values) => setCommittedExternal(values),
+  clear: () => handleRef.current?.clear(),
+  open: () => {
+    handleRef.current?.open();
+  },
+  clickOption: (index) => {
+    const option = options()[index];
+    if (!option) throw new Error(`no option ${index}`);
+    option.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+  },
+  probe: () => {
+    const el = document.querySelector('enhanced-select') as any;
+    const shadow = el?.shadowRoot as ShadowRoot | null;
+    const active = shadow?.activeElement as HTMLElement | null;
+    const display =
+      (shadow?.querySelector('.selection-badge, .selected-value, [part="value"]')?.textContent ?? '').trim();
+    return {
+      native: (el?.getSelectedValues?.() ?? []) as string[],
+      rendered: selectedValuesFromRendered(currentMultiple),
+      onChangeLog: onChangeLog.map((v) => (Array.isArray(v) ? [...v] : v)),
+      sameElement: hostElement !== null ? el === hostElement : true,
+      activeTag: active ? active.tagName.toLowerCase() : null,
+      committedDisplay: display,
+    };
+  },
+};
