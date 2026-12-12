@@ -1,21 +1,42 @@
 name: SM-200 Hosted Native Qualification
 
-# SM-200-SPARSE-PROJECTION-01-R2 — hosted native qualification & negative controls.
+# SM-200-SPARSE-PROJECTION-01-R2.1 — hosted native qualification & negative controls.
 #
 # Per browser engine (chromium, firefox, webkit) this runs, against REAL browsers + native IndexedDB:
 #   1. candidate acceptance        — local build returns exact windows at 100k AND 250k, flat+grouped
 #   2. published negative control  — the published @smilodon/data-hub reproduces the unbounded-spread
 #                                    RangeError at/above the engine's crash floor (strict; WebKit probes)
-# and, once per run (node job), the published Node-side projection reproduction.
-# The `aggregate` job is the single fail-closed gate (§8): a skipped, BLOCKED, missing, or partial
-# engine fails the run — it never infers a pass from an absent record.
+# plus, once per run:
+#   - node-control   — the published Node-side projection reproduction (deterministic, engine-agnostic)
+#   - native-worker  — REAL node:worker_threads off-thread 250k builds (distinct threads), emitting a
+#                      machine-readable evidence record that the aggregate gate consumes.
 #
-# Deliberately NOT on every PR: this is a heavy multi-engine native qualification. Dispatch or nightly.
+# The `aggregate` job is the SINGLE fail-closed settlement gate (R2.1 §3). A skipped, BLOCKED,
+# INCONCLUSIVE, missing, malformed, contradictory, stale, or duplicate record — for ANY required
+# engine, the published-node control, or the native-worker proof — fails the run. It NEVER infers a
+# pass from an absent record and it accepts NO INCONCLUSIVE exception (R2.1 removed the WebKit one).
+#
+# Triggers:
+#   - pull_request (opened/synchronize/reopened) — scoped to data-hub sources, this workflow, and the
+#     root dependency manifests/lockfiles, so the qualification runs on the candidate PR BEFORE merge.
+#     (Use `pull_request`, NOT `pull_request_target`: untrusted PR code must not run with elevated
+#     credentials or a write token.)
+#   - workflow_dispatch + nightly schedule — kept for opportunistic full-matrix runs.
 #
 # Runner image: ubuntu-24.04 (GA noble). Do NOT use ubuntu-latest — it now resolves to Ubuntu 26.04,
 # whose packages.microsoft.com apt feed is absent, which breaks `playwright install --with-deps`.
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - 'packages/data-hub/**'
+      - '.github/workflows/sm200-hosted-qualification.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'npm-shrinkwrap.json'
+      - '.nvmrc'
   workflow_dispatch:
     inputs:
       published_version:
@@ -25,13 +46,27 @@ on:
   schedule:
     - cron: '0 7 * * *' # nightly at 07:00 UTC (after the 06:00 D1 qualification)
 
-# Only one hosted qualification per branch needs to run at a time; a newer dispatch supersedes.
+# Least privilege: this workflow only reads the repo and uploads artifacts. No package/release
+# publication credentials are granted, and pull_request (not _target) means fork PRs run with a
+# read-only token even if this block were loosened later.
+permissions:
+  contents: read
+
+# Only one hosted qualification per ref needs to run at a time; a newer push/dispatch supersedes.
 concurrency:
   group: sm200-hosted-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   PUBLISHED_VERSION: ${{ github.event.inputs.published_version || '1.0.0' }}
+  # WebKit's crash floor is unmeasured on a provisioned host, so the negative control PROBES for it.
+  # The probe is FINITE and pinned here (documented BEFORE execution per R2.1 §5); see
+  # run-large-projection.mjs probeUnknownFloor(): sizes 200k → ~1.2M in 200k steps within 45 min.
+  # A run that exhausts this budget without reproducing the defect is INCONCLUSIVE — which now FAILS
+  # settlement. The budget is NOT expanded to force a result.
+  SM200_PROBE_MAX: '1200000'
+  SM200_PROBE_STEP: '200000'
+  SM200_PROBE_BUDGET_MS: '2700000'
 
 jobs:
   native-browser:
@@ -44,6 +79,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Record the exact commit under test. For a PR, `github.sha` is the synthetic merge commit, so we
+      # also capture the real PR head SHA; the aggregate gate is given the *tested checkout* SHA and
+      # requires every evidence record's provenance.candidateSha to match it (§2, §8).
+      - name: Record candidate revision
+        id: rev
+        run: |
+          TESTED_SHA="$(git rev-parse HEAD)"
+          echo "tested_sha=$TESTED_SHA" >> "$GITHUB_OUTPUT"
+          echo "pr_head_sha=${{ github.event.pull_request.head.sha || '' }}" >> "$GITHUB_OUTPUT"
+          echo "base_sha=${{ github.event.pull_request.base.sha || '' }}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Candidate revision"
+            echo "- tested checkout SHA: \`$TESTED_SHA\`"
+            echo "- PR head SHA: \`${{ github.event.pull_request.head.sha || 'n/a' }}\`"
+            echo "- base SHA: \`${{ github.event.pull_request.base.sha || 'n/a' }}\`"
+            echo "- run: \`${{ github.run_id }}\` attempt \`${{ github.run_attempt }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -52,10 +105,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Diagnostic only — MUST never block the install/candidate/negative-control steps. Read
+      # browsers.json from disk (the `playwright-core` `exports` map blocks deep `require` of it), and
+      # tolerate any error here.
       - name: Record pinned Playwright + browser revisions
+        continue-on-error: true
         run: |
           node -e "console.log('playwright', require('playwright/package.json').version)"
-          node -e "const b=require('playwright-core/browsers.json').browsers.find(x=>x.name==='${{ matrix.engine }}'); console.log('${{ matrix.engine }}', b.revision, b.browserVersion)"
+          node -e "
+            const fs = require('fs');
+            const p = require.resolve('playwright-core/package.json');
+            const browsers = JSON.parse(fs.readFileSync(require('path').join(require('path').dirname(p), 'browsers.json'), 'utf8'));
+            const b = browsers.browsers.find((x) => x.name === '${{ matrix.engine }}');
+            console.log('${{ matrix.engine }}', b ? b.revision : 'unknown', b ? (b.browserVersion || '') : '');
+          "
 
       # Install ONLY this matrix leg's engine (with its OS dependencies) so a WebKit dependency issue
       # cannot fail the Chromium/Firefox legs and vice versa.
@@ -63,10 +126,9 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.engine }}
 
       - name: Public artifact identity (negative-control target)
-        run: npm view @smilodon/data-hub@${PUBLISHED_VERSION} version dist.integrity || true
+        run: npm view "@smilodon/data-hub@${PUBLISHED_VERSION}" version dist.integrity || true
 
-      # Candidate acceptance, per engine (100k + 250k, flat + grouped). Evidence path is unique per
-      # engine so the uploaded file never collides across the matrix.
+      # Candidate acceptance, per engine (100k + 250k, flat + grouped).
       - name: Candidate acceptance (${{ matrix.engine }})
         env:
           SM200_ENGINE: ${{ matrix.engine }}
@@ -77,9 +139,9 @@ jobs:
 
       # Strict published negative control, per engine. The `--sizes` MUST include the engine's crash
       # floor, otherwise the strict check fails closed ("floor was not exercised"). Chromium's measured
-      # floor is 250k; Firefox's is 600k. WebKit's floor is not yet measured on a provisioned host, so
-      # its floor is unknown and the harness probes within a bounded budget — a non-reproduction there
-      # is an honest INCONCLUSIVE (relayed by the aggregator), never a pass.
+      # floor is 250k; Firefox's is 600k. WebKit's floor is unmeasured, so its floor is unknown and the
+      # harness PROBES within the pinned finite budget above; a non-reproduction there is an honest
+      # INCONCLUSIVE — which the aggregate gate now treats as FAIL (settlement blocked), not a pass.
       - name: Published negative control (${{ matrix.engine }})
         if: always()
         env:
@@ -89,7 +151,7 @@ jobs:
           case "${{ matrix.engine }}" in
             chromium) NC_SIZES="100000,250000" ;;
             firefox)  NC_SIZES="250000,600000" ;;
-            *)        NC_SIZES="100000,250000" ;; # webkit probes (sizes not used)
+            *)        NC_SIZES="100000,250000" ;; # webkit probes (sizes not used; floor unknown)
           esac
           node packages/data-hub/qualification/sm200-published-projection/run-large-projection.mjs \
             --mode negative-control --browser ${{ matrix.engine }} --sizes "$NC_SIZES" \
@@ -107,7 +169,7 @@ jobs:
           retention-days: 30
 
   # Node-side negative control: verify + reproduce the published projection overflow directly (fast,
-  # deterministic, engine-agnostic). Distinct from the native worker_threads proof in the unit suite.
+  # deterministic, engine-agnostic). Distinct from the native worker_threads proof below.
   node-control:
     name: "node — published projection reproduction"
     runs-on: ubuntu-24.04
@@ -133,10 +195,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # Native worker-thread proof (§6): REAL `node:worker_threads` execution of the 250k projection build
-  # (flat, alternating-group, contiguous-5-group), asserting `threadId !== 0`. This is the off-thread
-  # proof, distinct from the Node-side spread reproduction and the in-browser provider path. A failure
-  # here blocks settlement (it is a `needs` of `aggregate`).
+  # Native worker-thread proof (R2.1 §6): REAL `node:worker_threads` execution of the 250k projection
+  # build (flat, alternating-group, contiguous-5-group) on distinct threads, emitting a machine-readable
+  # evidence record (`SM200_NATIVE_EVIDENCE`) that the aggregate gate consumes. This is the off-thread
+  # proof on a real hosted runner — NOT a browser Web Worker certification. Any failure blocks settlement
+  # (native-worker is a `needs` of `aggregate`).
   native-worker:
     name: "native worker — 250k off-thread builds"
     runs-on: ubuntu-24.04
@@ -147,36 +210,67 @@ jobs:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
-      - name: Native worker-thread 250k spec
+      - name: Native worker-thread 250k spec (with machine-readable evidence)
+        env:
+          SM200_NATIVE_EVIDENCE: evidence/native-worker.json
         run: |
+          mkdir -p evidence
           ./node_modules/.bin/vitest run --config packages/data-hub/vitest.config.ts \
             packages/data-hub/tests/sparse/sm200-native-worker.spec.ts \
             --reporter=verbose 2>&1 | tee native-worker.log
           # Fail closed if the 3 native tests are not all "passed" (guards against a filter/skip that
           # exits 0 with fewer tests than expected).
           node -e '
-            const log = require("fs").readFileSync("native-worker.log", "utf8");
-            const m = log.match(/(\d+)\s+passed/);
+            // Strip ANSI colour codes so the summary text is plain.
+            const log = require("fs").readFileSync("native-worker.log", "utf8").replace(/\u001b\[[0-9;]*m/g, "");
+            // Read the vitest SUMMARY "Tests ... N passed (...)" line specifically — NOT the earlier
+            // "Test Files 1 passed (1)" line (which would otherwise be misread as the test count).
+            const line = (log.match(/^\s*Tests\s+.*$/m) || [""])[0];
+            const m = line.match(/(\d+)\s+passed/);
             const passed = m ? Number(m[1]) : 0;
             if (passed < 3) { console.error(`expected >=3 native worker tests passed, saw ${passed}`); process.exit(1); }
-            console.log(`native worker: ${passed} tests passed`);
+            if (!require("fs").existsSync("evidence/native-worker.json")) {
+              console.error("native-worker evidence not written"); process.exit(1);
+            }
+            const ev = JSON.parse(require("fs").readFileSync("evidence/native-worker.json", "utf8"));
+            if (ev.verdict !== "PASS") { console.error(`native-worker evidence verdict ${ev.verdict}`); process.exit(1); }
+            console.log(`native worker: ${passed} tests passed, evidence verdict PASS`);
           '
-      - name: Upload native worker log
+      - name: Upload native worker evidence + log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sm200-native-worker-attempt-${{ github.run_attempt }}
-          path: native-worker.log
+          name: sm200-evidence-native-worker-attempt-${{ github.run_attempt }}
+          path: |
+            evidence/native-worker.json
+            native-worker.log
           if-no-files-found: warn
           retention-days: 30
 
-  # Fail-closed aggregation gate (§8). Downloads every engine's evidence for THIS attempt and refuses
-  # to declare PASS unless every expected engine × size × scenario record is present and passing, the
-  # per-engine negative control PASSes (or is an explicitly-permitted INCONCLUSIVE), and the Node
-  # control PASSes.
+  # Deterministic regression tests for the settlement gate itself (R2.1 §4). Runs the 14 required
+  # failure-class cases (plus guards) against synthetic fixtures so a future edit that weakens the gate
+  # is caught by CI, not by a bad settlement.
+  aggregator-tests:
+    name: "aggregator regression tests"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Aggregator fail-closed regression tests
+        run: |
+          ./node_modules/.bin/vitest run --config packages/data-hub/vitest.config.ts \
+            packages/data-hub/tests/qualification/sm200-aggregator-gate.spec.ts --reporter=verbose
+
+  # Fail-closed aggregation gate (§3). Downloads every engine's evidence for THIS attempt plus the
+  # node-control and native-worker evidence, and refuses to declare PASS unless the full strict contract
+  # holds. It also fails if any required upstream job did not succeed.
   aggregate:
     name: "aggregate — fail-closed gate"
-    needs: [native-browser, node-control, native-worker]
+    needs: [native-browser, node-control, native-worker, aggregator-tests]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -185,7 +279,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Download all per-engine evidence (attempt ${{ github.run_attempt }})
+      - name: Download all evidence (attempt ${{ github.run_attempt }})
         uses: actions/download-artifact@v4
         with:
           pattern: sm200-evidence-*-attempt-${{ github.run_attempt }}
@@ -195,27 +289,45 @@ jobs:
       - name: List downloaded evidence
         run: ls -la evidence || true
 
-      - name: Aggregate verdict (fail-closed)
+      # Re-derive the tested checkout SHA in THIS job (env exported in native-browser does not cross
+      # jobs). The checkout here is the same commit, so provenance.candidateSha must match it.
+      - name: Record tested checkout SHA
+        run: echo "SM200_CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Aggregate verdict (strict, fail-closed)
         env:
-          # A failed upstream job must fail the gate even when its evidence file is absent/partial.
+          # A failed / cancelled / skipped upstream job must fail the gate even when its evidence file
+          # is absent or partial (§3, §7).
           BROWSER_RESULT: ${{ needs.native-browser.result }}
           NODE_RESULT: ${{ needs.node-control.result }}
           NATIVE_WORKER_RESULT: ${{ needs.native-worker.result }}
+          AGGREGATOR_TESTS_RESULT: ${{ needs.aggregator-tests.result }}
         run: |
-          if [ "$NATIVE_WORKER_RESULT" != "success" ] || [ "$NODE_RESULT" != "success" ]; then
-            echo "::error::upstream job failed (native-browser=$BROWSER_RESULT node-control=$NODE_RESULT native-worker=$NATIVE_WORKER_RESULT)"
-            exit 1
-          fi
+          set -euo pipefail
+          for pair in \
+            "native-browser=$BROWSER_RESULT" \
+            "node-control=$NODE_RESULT" \
+            "native-worker=$NATIVE_WORKER_RESULT" \
+            "aggregator-tests=$AGGREGATOR_TESTS_RESULT"; do
+            name="${pair%%=*}"; result="${pair#*=}"
+            if [ "$result" != "success" ]; then
+              echo "::error::upstream job '$name' did not succeed (result=$result)"
+              exit 1
+            fi
+          done
           node packages/data-hub/qualification/sm200-published-projection/aggregate-qualification.mjs \
             --sizes 100000,250000 \
+            --expect-sha "$SM200_CANDIDATE_SHA" \
+            --expect-run-id "${{ github.run_id }}" \
+            --expect-run-attempt "${{ github.run_attempt }}" \
             --candidate chromium=evidence/candidate-chromium.json \
             --candidate firefox=evidence/candidate-firefox.json \
             --candidate webkit=evidence/candidate-webkit.json \
             --negative-control chromium=evidence/negative-control-chromium.json \
             --negative-control firefox=evidence/negative-control-firefox.json \
             --negative-control webkit=evidence/negative-control-webkit.json \
-            --allow-inconclusive-negative-control webkit \
             --published-node evidence/published-node.json \
+            --native-worker evidence/native-worker.json \
             --out aggregate-verdict.json
 
       - name: Upload aggregate verdict

@@ -179,40 +179,48 @@ proof (`sm200-native-worker.spec.ts`).
 
 ### Fail-closed aggregator (`aggregate-qualification.mjs`)
 
-The single settlement gate. It reads one evidence record per engine per phase (matched by explicit
-`--candidate <engine>=<path>` / `--negative-control <engine>=<path>` pairs), requires:
+The single settlement gate (R2.1 strict). It reads one evidence record per engine per phase (matched
+by explicit `--candidate <engine>=<path>` / `--negative-control <engine>=<path>` pairs), requires:
 
-- candidate PASS on **every** engine × size × scenario, with verified cleanup, no page errors, and
-  complete provenance;
-- negative control PASS (or an explicitly-permitted `INCONCLUSIVE`, e.g. WebKit via
-  `--allow-inconclusive-negative-control webkit`);
-- the Node control PASS when supplied.
+- candidate PASS on **every** engine × size × scenario, with verified cleanup, no page errors, no
+  duplicate/conflicting stages, and complete provenance;
+- negative control PASS on **every** engine — **there is no `INCONCLUSIVE` exception** (R2.1 removed
+  `--allow-inconclusive-negative-control`; a WebKit `INCONCLUSIVE` is a **FAIL**);
+- the Node control and the native-worker evidence both supplied and PASS;
+- `--expect-sha` (the tested checkout SHA) matches every record, run id/attempt match, and every
+  upstream job succeeded.
 
-A missing / BLOCKED / partial / skipped record is a **FAIL** — the gate never infers a pass from an
-absent file. It writes `aggregate-verdict.json` and exits `0` (PASS) / `1` (FAIL) / `3` (only-an-allowed
-INCONCLUSIVE remains).
+A missing / BLOCKED / INCONCLUSIVE / malformed / contradictory / stale / duplicate / skipped record is
+a **FAIL** — the gate never infers a pass from an absent file. It writes `aggregate-verdict.json` and
+exits `0` (PASS) / `1` (FAIL) / `2` (usage). The 14 required failure classes are covered by
+`tests/qualification/sm200-aggregator-gate.spec.ts`.
 
 ### Hosted workflow (`.github/workflows/sm200-hosted-qualification.yml`)
 
-Runs by `workflow_dispatch` or nightly. Pinned to **`ubuntu-24.04`** (GA) — *not* `ubuntu-latest`,
-which now resolves to Ubuntu 26.04 and breaks `playwright install --with-deps` (its
-`packages.microsoft.com` apt feed is absent). Jobs:
+Runs on **`pull_request`** (`opened`/`synchronize`/`reopened`, path-scoped to data-hub + this workflow
++ root manifests/lockfiles) so it qualifies the candidate **before merge**, plus `workflow_dispatch`
+and nightly. Pinned to **`ubuntu-24.04`** (GA) — *not* `ubuntu-latest`, which now resolves to Ubuntu
+26.04 and breaks `playwright install --with-deps` (its `packages.microsoft.com` apt feed is absent).
+Uses `pull_request` (not `_target`) with `permissions: contents: read`. Jobs:
 
 - `native-browser` — matrix `[chromium, firefox, webkit]`, `fail-fast: false`; per engine installs
   only that engine (`npx playwright install --with-deps <engine>`), runs candidate then negative
   control, uploads per-engine evidence (`...-attempt-<n>`).
 - `node-control` — published Node-side reproduction.
-- `native-worker` — the real `node:worker_threads` 250k off-thread spec, with a hard `>=3 passed`
-  assertion so a filtered/skipped run cannot pass.
-- `aggregate` — `needs: [native-browser, node-control, native-worker]`, downloads all evidence for
-  this attempt and runs the fail-closed gate; a failed upstream job also fails the gate.
+- `native-worker` — the real `node:worker_threads` 250k off-thread spec, with `SM200_NATIVE_EVIDENCE`
+  set (machine-readable evidence) plus a hard `>=3 passed` + evidence-verdict-PASS assertion.
+- `aggregator-tests` — the aggregator regression tests, so a weakened gate is caught by CI.
+- `aggregate` — `needs: [native-browser, node-control, native-worker, aggregator-tests]`, downloads
+  all evidence for this attempt, fails if any upstream job did not succeed, then runs the strict gate
+  with `--expect-sha`/`--expect-run-id`/`--expect-run-attempt` and `--native-worker`.
 
 ```bash
-# local dry run of the gate against per-engine evidence files:
+# local dry run of the strict gate against per-engine evidence files:
 node qualification/sm200-published-projection/aggregate-qualification.mjs \
   --sizes 100000,250000 \
-  --candidate chromium=evidence/candidate-chromium.json \
-  --negative-control chromium=evidence/negative-control-chromium.json \
-  --allow-inconclusive-negative-control webkit \
+  --expect-sha "$(git rev-parse HEAD)" \
+  --candidate chromium=evidence/candidate-chromium.json --candidate firefox=evidence/candidate-firefox.json --candidate webkit=evidence/candidate-webkit.json \
+  --negative-control chromium=evidence/negative-control-chromium.json --negative-control firefox=evidence/negative-control-firefox.json --negative-control webkit=evidence/negative-control-webkit.json \
+  --published-node evidence/published-node.json --native-worker evidence/native-worker.json \
   --out aggregate-verdict.json
 ```
