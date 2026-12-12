@@ -60,6 +60,7 @@
   "ignorePatterns": [
     "**/dist/**",
     "**/*.d.ts",
+    "**/*.d.mts",
     "docs-site/lib/**",
     "docs-site/assets/prism/**"
   ],
