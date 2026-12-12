@@ -40,7 +40,7 @@ can settle the issue on real CI runners:
 | --- | --- |
 | Production source (`nav-build.ts`, `data-hub-sparse-provider.ts`, `idle-gc.ts`) | **untouched** |
 | WP-03 | not started |
-| Issue #200 | **open** (not closed until hosted gate passes) |
+| Issue #200 | **open** — the hosted gate has now passed (§13.2), but closing the issue is left to a maintainer; this PR does not close it |
 | Issue #199 | **closed** before R2 began; **out of scope, untouched** |
 | Version bump | none (stays `@smilodon/data-hub@1.0.0`) |
 | Publish | none |
@@ -244,14 +244,24 @@ never a per-check cherry-pick.
 | Workflow YAML parse + `actionlint` (structural) | valid; 0 structural errors |
 | Production-source diff vs `origin/main` | **none** |
 
-**Hosted regression CI on PR #208 (the earlier R2 PR):** settlement of `E2E Tests - react`,
-`build-and-test`, and `Test Summary` was **not** clean — 25 pass / **3 fail** / 1 skip, where the 3
-failures are pre-existing infrastructure issues (a `packages.microsoft.com` 403 and vite
-bundling/sourcemap warnings), unrelated to the data-hub sparse code. These hosted regression-CI
-results are distinct from (and do not substitute for) the native-qualification aggregate.
+**Hosted regression CI on PR #210 (this follow-up PR) and the settlement qualification:** the
+formerly-failing required checks are now green — `Regression, lint, and build (Node 20)` (this includes
+the **TypeScript check** that failed with `TS7016` on `main` post-#209, now fixed by `provenance.d.mts`),
+`@smilodon/data-hub — typecheck, test, build & package`, and all `Contract Tests`, `Guarded
+virtualization (chromium/firefox/webkit)`, `Locked …` checks. The hosted **native qualification
+matrix is fully green** (§13.2: `aggregate` = PASS, exit 0).
 
-**Hosted native qualification matrix:** see §13 for the authoritative per-run result. It must be
-`aggregate` = **PASS (exit 0)**, with all required checks green, before any settlement is claimed.
+A small set of pre-existing, **unrelated** UI E2E checks still fail on PR #210 —
+`build-and-test` (its "E2E tests" step: SM-192 `load-more-label` `locator.click` / `toBeVisible`
+30 s timeouts on firefox/webkit), `E2E Tests - react` (`toBeVisible` timeout), and its aggregate
+`Test Summary`. This branch touches **no** E2E/SM-192 files, no production source, and no test
+semantics (`git diff --name-only origin/main...HEAD` = `.eslintrc.json`, the SM-200 workflow, the
+settlement doc, and `provenance.d.mts` only), so these are the same class of pre-existing hosted-E2E
+flakes noted for prior PRs (see §12) — not regressions from this work, and distinct from (and not a
+substitute for) the native-qualification aggregate.
+
+**Hosted native qualification matrix:** see §13 for the authoritative per-run result — it is
+`aggregate` = **PASS (exit 0)** on run `48968255389` (§13.2), which is what settles the issue.
 
 ## 12. Residual limitations (honest)
 
