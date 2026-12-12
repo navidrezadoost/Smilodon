@@ -153,6 +153,19 @@ class BuildPhases implements PhasedBuild {
   private currentGroup: string | null = null;
   private grouping: boolean;
 
+  // Resumable selected-first emitter state (order phase). Bounded ordering construction means the
+  // partition [rangeStart, rangeEnd) is emitted over MULTIPLE steps without reordering: `emitPass`
+  // is the sub-pass (0 = selected keys, 1 = unselected) and `emitPos` the position within it. This
+  // replaces the former single-shot `appendOrderedIndices(0, N)` which processed a whole (possibly
+  // dataset-sized) range in one step. When not emitting, `emitPass === -1`.
+  private emitActive = false;
+  private emitPass = 0;
+  private emitPos = 0;
+  private emitStart = 0;
+  private emitEnd = 0;
+  /** Working budget left in the CURRENT synchronous step (reset each `stepOrder`). */
+  private orderBudget = 0;
+
   // assign phase state
   private ord = 0;
   private row = 0;
@@ -165,6 +178,8 @@ class BuildPhases implements PhasedBuild {
   private readonly groupKeys: string[] = [];
   private readonly eligibleOrdinals: number[] = [];
   private headersByBefore!: Map<number, number>;
+  /** Cursor into `headerBeforeOrdinal` while folding header-map construction into `stepAssign`. */
+  private headerPtr = 0;
   private resultData: NavProjectionData | null = null;
   private orderInitialized = false;
 
@@ -204,7 +219,16 @@ class BuildPhases implements PhasedBuild {
     // Weight each phase by its share of work.
     const filterShare = this.total === 0 ? 0 : this.cursor / this.total;
     if (this.phase === 'filter') return filterShare * 0.5;
-    if (this.phase === 'order') return 0.5 + (this.matched.length === 0 ? 0 : 0.25);
+    if (this.phase === 'order') {
+      const n = this.matched.length;
+      if (n === 0) return 0.75;
+      // Flat: emission visits each index twice (selected pass, then unselected pass).
+      // Grouped: group scan progress dominates; emission resumption is short-lived.
+      const done = this.grouping
+        ? this.cursor / n
+        : (this.emitStart + Math.min(this.emitPos, this.emitEnd) + (this.emitPass === 1 ? 0 : this.emitEnd - this.emitStart)) / (2 * n);
+      return 0.5 + 0.25 * Math.min(1, Math.max(0, done));
+    }
     const n = this.matched.length;
     return 0.75 + (n === 0 ? 0.25 : (this.ord / n) * 0.25);
   }
@@ -216,64 +240,129 @@ class BuildPhases implements PhasedBuild {
 
   // --- order phase -----------------------------------------------------------
 
-  private stepOrder(_slice: number): void {
+  /**
+   * Order phase, bounded by `slice`. Produces the exact same `orderSourceIdx` / header metadata as
+   * the original single-pass algorithm, but consumes at most ~`slice` units of work per call and
+   * RESUMES across calls:
+   *
+   *  - Flat: the whole `[0, matched.length)` range is emitted selected-first, resuming the
+   *    selected/unselected sub-passes across steps (a 250k selection is never processed at once).
+   *  - Grouped: groups are scanned within the budget; a group boundary finalizes the previous
+   *    group (its header recorded exactly once) and its range is emitted selected-first, resuming
+   *    across steps. A SINGLE giant group is therefore emitted in bounded chunks; MANY small groups
+   *    are scanned only until the budget is spent, not all at once.
+   *
+   * When the entire order phase is done, {@link beginAssign} transitions to the assign phase.
+   * Item (SM-200-R1 §2) — this consumes the slice budget that the previous `stepOrder(_slice)`
+   * ignored.
+   */
+  private stepOrder(slice: number): void {
+    this.orderBudget = Math.max(1, Math.trunc(slice)) || 1;
     if (!this.grouping) {
-      // Flat: partition selected/rest over matched. Uses the same bounded appender as grouped
-      // builds — NEVER `push(...sel, ...rest)` (see appendOrderedIndices).
+      // Flat: one range [0, matched.length), emitted selected-first across steps.
       if (!this.orderInitialized) {
-        this.appendOrderedIndices(0, this.matched.length);
         this.orderInitialized = true;
-        this.beginAssign();
+        this.beginEmit(0, this.matched.length);
       }
+      this.continueEmit();
+      if (!this.emitActive) this.beginAssign();
       return;
     }
     const groupOf = this.cfg.groupOf!;
-    for (; this.cursor < this.matched.length; this.cursor += 1) {
-      const g = groupOf(this.matched[this.cursor]);
-      if (this.currentGroup === null) {
-        this.currentGroup = g;
-        this.groupStart = this.cursor;
-      } else if (g !== this.currentGroup) {
-        this.flushGroup(this.cursor, this.currentGroup);
-        this.currentGroup = g;
-        this.groupStart = this.cursor;
+    // Resume any in-progress group emission first.
+    this.continueEmit();
+    while (!this.emitActive && this.orderBudget > 0) {
+      if (this.cursor < this.matched.length) {
+        // Bounded group scan: spend one budget unit per record examined.
+        const g = groupOf(this.matched[this.cursor]);
+        this.orderBudget -= 1;
+        this.cursor += 1;
+        if (this.currentGroup === null) {
+          this.currentGroup = g;
+          this.groupStart = this.cursor - 1;
+        } else if (g !== this.currentGroup) {
+          // Boundary at `this.cursor - 1`: finalize the just-closed group [groupStart, boundary),
+          // then open the next group starting at `boundary`.
+          const boundary = this.cursor - 1;
+          this.openGroup(boundary, this.currentGroup, this.groupStart);
+          this.currentGroup = g;
+          this.groupStart = boundary;
+          this.continueEmit();
+        }
+      } else {
+        // End of stream: finalize the last open group (if any), then assign.
+        if (this.currentGroup !== null) {
+          this.openGroup(this.matched.length, this.currentGroup, this.groupStart);
+          this.currentGroup = null;
+          this.continueEmit();
+        }
+        if (!this.emitActive) this.beginAssign();
+        return;
       }
     }
-    if (this.currentGroup !== null) this.flushGroup(this.matched.length, this.currentGroup);
-    this.beginAssign();
+    // Budget exhausted mid-scan or mid-emit: resume on the next step.
+    if (!this.emitActive && this.cursor >= this.matched.length && this.currentGroup === null) {
+      this.beginAssign();
+    }
   }
 
-  private flushGroup(end: number, groupKey: string): void {
+  /** Record a group's header (once) and start emitting its [start, end) range selected-first. */
+  private openGroup(end: number, groupKey: string, start: number): void {
     this.headerBeforeOrdinal.push(this.orderSourceIdx.length);
     this.headerGroups.push(groupKey);
-    this.appendOrderedIndices(this.groupStart, end);
+    this.beginEmit(start, end);
+  }
+
+  /** Begin a selected-first emission over `matched[start, end)`. */
+  private beginEmit(start: number, end: number): void {
+    this.emitActive = true;
+    this.emitPass = 0;
+    this.emitPos = start;
+    this.emitStart = start;
+    this.emitEnd = end;
   }
 
   /**
-   * Append the source indices in `matched[start, end)` to `orderSourceIdx` in SELECTED-FIRST order:
-   * selected keys first, then the rest, each retaining source order. This is the exact ordering the
-   * flat path applies globally and each group applies within itself.
-   *
-   * SM-200: indices MUST be appended with a bounded per-index loop — NEVER via
-   * `push(...sel, ...rest)`. Array spread into a call expands every element into a distinct function
-   * argument, and a large dataset (or one large group) exceeds the engine's argument-count limit,
-   * throwing `RangeError: Maximum call stack size exceeded` even though the projection itself is a
-   * plain array of numbers. The loop produces byte-for-byte the same `orderSourceIdx` for every
-   * input, at any size.
+   * Continue the active emission, spending at most `orderBudget` units (one unit per examined
+   * source index), resuming across calls with byte-for-byte identical output. Emits selected keys
+   * (pass 0) first, then the unselected (pass 1), each in source order.
    */
-  private appendOrderedIndices(start: number, end: number): void {
+  private continueEmit(): void {
+    if (!this.emitActive) return;
     const selectedFirst = this.cfg.selectedFirst;
-    // Selected-first: emit selected indices, then unselected, each in source order.
-    for (let i = start; i < end; i += 1) {
-      if (selectedFirst && selectedFirst.has(this.matched[i].key)) this.orderSourceIdx.push(i);
+    while (this.orderBudget > 0) {
+      if (this.emitPass === 0) {
+        if (this.emitPos >= this.emitEnd) {
+          // Selected pass complete: restart at range start for the unselected pass.
+          this.emitPass = 1;
+          this.emitPos = this.emitStart;
+          continue;
+        }
+        const i = this.emitPos;
+        this.emitPos += 1;
+        this.orderBudget -= 1;
+        if (selectedFirst && selectedFirst.has(this.matched[i].key)) this.orderSourceIdx.push(i);
+      } else {
+        if (this.emitPos >= this.emitEnd) {
+          this.emitActive = false;
+          return;
+        }
+        const i = this.emitPos;
+        this.emitPos += 1;
+        this.orderBudget -= 1;
+        if (!(selectedFirst && selectedFirst.has(this.matched[i].key))) this.orderSourceIdx.push(i);
+      }
     }
-    for (let i = start; i < end; i += 1) {
-      if (!(selectedFirst && selectedFirst.has(this.matched[i].key))) this.orderSourceIdx.push(i);
-    }
+    // Budget spent but emission incomplete: resume on the next step.
   }
 
   // --- assign phase ----------------------------------------------------------
 
+  /**
+   * Enter the assign phase. Header-lookup map construction is NOT done here (it could be
+   * dataset-sized when there are many groups) — it is folded into the bounded {@link stepAssign}
+   * pass so no dataset-sized synchronous operation runs outside the slice budget.
+   */
   private beginAssign(): void {
     const totalOptions = this.matched.length;
     this.order = new Uint32Array(totalOptions);
@@ -281,11 +370,7 @@ class BuildPhases implements PhasedBuild {
     this.eligibility = new Uint8Array(totalOptions);
     this.visualRowByOrdinal = new Uint32Array(totalOptions);
     this.headersByBefore = new Map();
-    if (this.grouping) {
-      for (let h = 0; h < this.headerBeforeOrdinal.length; h += 1) {
-        this.headersByBefore.set(this.headerBeforeOrdinal[h], h);
-      }
-    }
+    this.headerPtr = 0;
     this.ord = 0;
     this.row = 0;
     this.phase = 'assign';
@@ -295,25 +380,52 @@ class BuildPhases implements PhasedBuild {
   private stepAssign(slice: number): void {
     const totalOptions = this.matched.length;
     const end = Math.min(totalOptions, this.ord + Math.max(1, slice));
-    for (; this.ord < end; this.ord += 1) {
-      const o = this.ord;
-      const hIdx = this.grouping ? this.headersByBefore.get(o) : undefined;
-      if (hIdx !== undefined) {
-        this.groupHeaderRows.push(this.row);
-        this.groupKeys.push(this.headerGroups[hIdx]);
+    // Fold the bounded header-lookup map construction into this pass: for every option ordinal we
+    // visit, record any header that precedes it. Total work across the phase is O(totalOptions +
+    // headers), all inside the slice budget.
+    if (this.grouping) {
+      let h = this.headerPtr;
+      for (; this.ord < end; this.ord += 1) {
+        const o = this.ord;
+        // Headers before `o` are exactly those whose before-ordinal pointer is <= o.
+        while (h < this.headerBeforeOrdinal.length && this.headerBeforeOrdinal[h] <= o) {
+          this.headersByBefore.set(this.headerBeforeOrdinal[h], h);
+          h += 1;
+        }
+        const hIdx = this.headersByBefore.get(o);
+        if (hIdx !== undefined) {
+          this.groupHeaderRows.push(this.row);
+          this.groupKeys.push(this.headerGroups[hIdx]);
+          this.row += 1;
+        }
+        const srcIdx = this.orderSourceIdx[o];
+        this.order[o] = srcIdx;
+        this.keysByOrdinal[o] = this.matched[srcIdx].key;
+        const disabled = this.disabledByKey.get(this.matched[srcIdx].key) === true;
+        this.eligibility[o] = disabled ? 0 : 1;
+        if (!disabled) {
+          this.eligibleCount += 1;
+          this.eligibleOrdinals.push(o);
+        }
+        this.visualRowByOrdinal[o] = this.row;
         this.row += 1;
       }
-      const srcIdx = this.orderSourceIdx[o];
-      this.order[o] = srcIdx;
-      this.keysByOrdinal[o] = this.matched[srcIdx].key;
-      const disabled = this.disabledByKey.get(this.matched[srcIdx].key) === true;
-      this.eligibility[o] = disabled ? 0 : 1;
-      if (!disabled) {
-        this.eligibleCount += 1;
-        this.eligibleOrdinals.push(o);
+      this.headerPtr = h;
+    } else {
+      for (; this.ord < end; this.ord += 1) {
+        const o = this.ord;
+        const srcIdx = this.orderSourceIdx[o];
+        this.order[o] = srcIdx;
+        this.keysByOrdinal[o] = this.matched[srcIdx].key;
+        const disabled = this.disabledByKey.get(this.matched[srcIdx].key) === true;
+        this.eligibility[o] = disabled ? 0 : 1;
+        if (!disabled) {
+          this.eligibleCount += 1;
+          this.eligibleOrdinals.push(o);
+        }
+        this.visualRowByOrdinal[o] = this.row;
+        this.row += 1;
       }
-      this.visualRowByOrdinal[o] = this.row;
-      this.row += 1;
     }
     if (this.ord >= totalOptions) this.finishAssign();
   }
