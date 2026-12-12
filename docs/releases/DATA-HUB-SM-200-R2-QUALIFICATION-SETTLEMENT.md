@@ -203,11 +203,21 @@ INCONCLUSIVE — never a fabricated pass.
 - **Hosted execution is not yet recorded in this PR.** The workflow is authored, YAML-validated, and
   its constituent parts are locally certified (candidate PASS on Chromium + Firefox, negative control
   PASS on Chromium + Firefox, Node control PASS, aggregator PASS/FAIL paths verified). The **hosted**
-  run (which is what settles WebKit and produces `aggregate-verdict.json` on CI) must be triggered
-  after the PR is opened — via `workflow_dispatch` or a push that matches the workflow. Until that run
-  is green, the issue is **not** settled. This PR therefore claims
+  run (which is what settles WebKit and produces `aggregate-verdict.json` on CI) can only be triggered
+  once this workflow file exists on the default branch: GitHub requires a `workflow_dispatch` workflow
+  to be present on the default branch before `gh workflow run` can find it (dispatching against this
+  feature branch returns HTTP 404). Therefore, after this PR is merged (by a human, not self-merged), a
+  maintainer dispatches **SM-200 Hosted Native Qualification**; until that run is green, the issue is
+  **not** settled. This PR therefore claims
   `HOSTED NATIVE QUALIFICATION PIPELINE COMPLETE AND LOCALLY CERTIFIED; HOSTED RUN PENDING`, not a
   hosted PASS.
+
+  To settle on the hosted runner (after merge):
+
+  ```bash
+  gh workflow run sm200-hosted-qualification.yml    # from main
+  gh run watch                                     # then inspect sm200-aggregate-verdict-attempt-<n>
+  ```
 - **WebKit floor is unmeasured.** The WebKit negative control probes rather than asserts; its honest
   outcome may be PASS (floor found) or INCONCLUSIVE (bounded budget). This is by design and is
   surfaced, not hidden.
