@@ -105,10 +105,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Diagnostic only — MUST never block the install/candidate/negative-control steps. Read
+      # browsers.json from disk (the `playwright-core` `exports` map blocks deep `require` of it), and
+      # tolerate any error here.
       - name: Record pinned Playwright + browser revisions
+        continue-on-error: true
         run: |
           node -e "console.log('playwright', require('playwright/package.json').version)"
-          node -e "const b=require('playwright-core/browsers.json').browsers.find(x=>x.name==='${{ matrix.engine }}'); console.log('${{ matrix.engine }}', b.revision, b.browserVersion)"
+          node -e "
+            const fs = require('fs');
+            const p = require.resolve('playwright-core/package.json');
+            const browsers = JSON.parse(fs.readFileSync(require('path').join(require('path').dirname(p), 'browsers.json'), 'utf8'));
+            const b = browsers.browsers.find((x) => x.name === '${{ matrix.engine }}');
+            console.log('${{ matrix.engine }}', b ? b.revision : 'unknown', b ? (b.browserVersion || '') : '');
+          "
 
       # Install ONLY this matrix leg's engine (with its OS dependencies) so a WebKit dependency issue
       # cannot fail the Chromium/Firefox legs and vice versa.
@@ -211,8 +221,12 @@ jobs:
           # Fail closed if the 3 native tests are not all "passed" (guards against a filter/skip that
           # exits 0 with fewer tests than expected).
           node -e '
-            const log = require("fs").readFileSync("native-worker.log", "utf8");
-            const m = log.match(/(\d+)\s+passed/);
+            // Strip ANSI colour codes so the summary text is plain.
+            const log = require("fs").readFileSync("native-worker.log", "utf8").replace(/\u001b\[[0-9;]*m/g, "");
+            // Read the vitest SUMMARY "Tests ... N passed (...)" line specifically — NOT the earlier
+            // "Test Files 1 passed (1)" line (which would otherwise be misread as the test count).
+            const line = (log.match(/^\s*Tests\s+.*$/m) || [""])[0];
+            const m = line.match(/(\d+)\s+passed/);
             const passed = m ? Number(m[1]) : 0;
             if (passed < 3) { console.error(`expected >=3 native worker tests passed, saw ${passed}`); process.exit(1); }
             if (!require("fs").existsSync("evidence/native-worker.json")) {
