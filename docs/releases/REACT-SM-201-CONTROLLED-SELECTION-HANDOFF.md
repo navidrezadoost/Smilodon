@@ -377,3 +377,35 @@ natively on Chromium and Firefox (WebKit pending a host with system libraries).
 
 Rationale: the directive forbids unauthorised `@smilodon/core` production
 changes and requires escalation instead; Path A is sufficient and lower-risk.
+
+## 18. Hosted-CI status (post-push)
+
+The authoritative unit/contract/typecheck/lint/build layer is **green** on the
+PR:
+
+- `build-and-test` — Lint, Typecheck, Build, Packed consumers, **Core unit
+  (1644 pass)**, data-loading (48), contracts (73) all pass. The job's only red
+  is the **Playwright E2E step** (see below).
+- `Regression, lint, and build`, `Locked build/type/unit/contract`,
+  `Core stress targets`, both `Guarded virtualization`, `EnhancedSelect
+  lifecycle`, `chromium-keyboard-certification`, and all `Contract Tests - *`
+  jobs: **pass**.
+
+The remaining red is entirely in the **Playwright E2E** layer and is
+**pre-existing on `main`** (base `dea3bde` was already red), unrelated to SM-201:
+
+- `sm192-load-more-label.spec.ts:121/141/156` — load-more label contract; fails
+  on `main` and on this PR, Firefox/WebKit/Chromium (load-sensitive).
+- `option-reopen-active-state.spec.ts:192` (webkit) — pre-existing.
+- `react-adapter.spec.ts` load-more projections (firefox/webkit) — the test's
+  own comments note the option-render vs busy-clear race "especially under CI
+  load"; flaky (passes on retry locally).
+- `group-loading-style-customization.spec.ts:159` (firefox) — load-sensitive.
+- `selected-label-tooltip.spec.ts:253` (webkit) — a **documented known flake**
+  (`docs/architecture/143-169-package-b-browser-stability.md:235` records it as
+  `FAIL | PASS | flake rotation (no code change)`); passes on `react-chromium`
+  locally.
+
+None of these touch controlled-selection ownership, and none regress relative to
+`main`. SM-201's own qualification (jsdom 35/35, native Chromium 9/9, Firefox
+9/9) is fully green.
