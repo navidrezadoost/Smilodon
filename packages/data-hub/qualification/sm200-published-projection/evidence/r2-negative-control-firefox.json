@@ -1,0 +1,286 @@
+{
+  "task": "SM-200-SPARSE-PROJECTION-01",
+  "mode": "negative-control",
+  "browser": "firefox",
+  "source": "published-npm-archive",
+  "identity": {
+    "name": "@smilodon/data-hub",
+    "version": "1.0.0",
+    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+    "expectedIntegrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+    "integrityVerified": true
+  },
+  "sizes": [
+    250000,
+    600000
+  ],
+  "floor": 600000,
+  "floorKnown": true,
+  "provenance": {
+    "candidateSha": "f6fb810df7d15c44dce2a44aa19804c086a3fd18",
+    "workflow": {
+      "provider": "local",
+      "workflow": null,
+      "runId": null,
+      "runAttempt": null,
+      "runUrl": null,
+      "job": null,
+      "matrixEngine": "firefox"
+    },
+    "runtime": {
+      "node": "v24.13.1",
+      "platform": "linux",
+      "arch": "x64",
+      "osRelease": "6.12.117-1-MANJARO",
+      "runnerImage": null,
+      "runnerLabels": null
+    },
+    "resources": {
+      "cpuCount": 24,
+      "cpuModel": "AMD Ryzen 9 7845HX with Radeon Graphics",
+      "totalMemBytes": 33250725888,
+      "totalMemGb": 30.97,
+      "freeMemBytes": 13989490688
+    },
+    "playwright": {
+      "version": "1.59.1",
+      "browser": "firefox",
+      "revision": "1511",
+      "browserVersion": "148.0.2"
+    }
+  },
+  "engine": "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0",
+  "stages": [
+    {
+      "n": 250000,
+      "kind": "flat",
+      "phase": "getRows",
+      "installMs": 31906,
+      "revision": 1,
+      "openQueryMs": 53,
+      "totalRows": 250000,
+      "totalOptions": 250000,
+      "firstRowsMs": 14231,
+      "firstKeys": [
+        "k0000000",
+        "k0000001",
+        "k0000002",
+        "k0000003",
+        "k0000004",
+        "k0000005",
+        "k0000006",
+        "k0000007",
+        "k0000008",
+        "k0000009",
+        "k0000010",
+        "k0000011",
+        "k0000012",
+        "k0000013",
+        "k0000014",
+        "k0000015",
+        "k0000016",
+        "k0000017",
+        "k0000018",
+        "k0000019",
+        "k0000020",
+        "k0000021",
+        "k0000022",
+        "k0000023"
+      ],
+      "firstKindAll": true,
+      "midKeys": [
+        "k0125000",
+        "k0125001",
+        "k0125002",
+        "k0125003",
+        "k0125004",
+        "k0125005",
+        "k0125006",
+        "k0125007",
+        "k0125008",
+        "k0125009",
+        "k0125010",
+        "k0125011",
+        "k0125012",
+        "k0125013",
+        "k0125014",
+        "k0125015",
+        "k0125016",
+        "k0125017",
+        "k0125018",
+        "k0125019",
+        "k0125020",
+        "k0125021",
+        "k0125022",
+        "k0125023"
+      ],
+      "finalKeys": [
+        "k0249976",
+        "k0249977",
+        "k0249978",
+        "k0249979",
+        "k0249980",
+        "k0249981",
+        "k0249982",
+        "k0249983",
+        "k0249984",
+        "k0249985",
+        "k0249986",
+        "k0249987",
+        "k0249988",
+        "k0249989",
+        "k0249990",
+        "k0249991",
+        "k0249992",
+        "k0249993",
+        "k0249994",
+        "k0249995",
+        "k0249996",
+        "k0249997",
+        "k0249998",
+        "k0249999"
+      ],
+      "finalLen": 24,
+      "okFirst": true,
+      "okMid": true,
+      "okFinal": true,
+      "ok": true,
+      "error": null,
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 250000,
+      "kind": "grouped",
+      "phase": "getRows",
+      "installMs": 29077,
+      "revision": 1,
+      "openQueryMs": 13929,
+      "totalRows": 250001,
+      "totalOptions": 250000,
+      "firstRowsMs": 28,
+      "firstKeys": [
+        null,
+        "k0000000",
+        "k0000001",
+        "k0000002",
+        "k0000003",
+        "k0000004",
+        "k0000005",
+        "k0000006",
+        "k0000007",
+        "k0000008",
+        "k0000009",
+        "k0000010",
+        "k0000011",
+        "k0000012",
+        "k0000013",
+        "k0000014",
+        "k0000015",
+        "k0000016",
+        "k0000017",
+        "k0000018",
+        "k0000019",
+        "k0000020",
+        "k0000021",
+        "k0000022"
+      ],
+      "firstKindAll": false,
+      "headerRows": 1,
+      "okFirst": true,
+      "okGrouped": true,
+      "ok": true,
+      "error": null,
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 600000,
+      "kind": "flat",
+      "phase": "getRows",
+      "installMs": 108335,
+      "revision": 1,
+      "openQueryMs": 1148,
+      "totalRows": 600000,
+      "totalOptions": 600000,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "too many function arguments",
+        "stack": "stepOrder@http://sm200.local/assets/index-CvgPLtoL.js:1:42091\nstep@http://sm200.local/assets/index-CvgPLtoL.js:1:41453\nxe@http://sm200.local/assets/index-CvgPLtoL.js:1:45606\nasync*Ee@http://sm200.local/assets/index-CvgPLtoL.js:1:45091\nloadOrBuildProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:52612\nasync*ensureProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:51990\ngetRows@http://sm200.local/assets/index-CvgPLtoL.js:1:49745\nasync*_e@http://sm200.local/assets/index-CvgPLtoL.js:1:54879"
+      },
+      "errorStage": "getRows",
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 600000,
+      "kind": "grouped",
+      "phase": "openQuery",
+      "installMs": 140194,
+      "revision": 1,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "too many function arguments",
+        "stack": "flushGroup@http://sm200.local/assets/index-CvgPLtoL.js:1:42814\nstepOrder@http://sm200.local/assets/index-CvgPLtoL.js:1:42499\nstep@http://sm200.local/assets/index-CvgPLtoL.js:1:41453\nxe@http://sm200.local/assets/index-CvgPLtoL.js:1:45606\nasync*Ee@http://sm200.local/assets/index-CvgPLtoL.js:1:45091\nloadOrBuildProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:52612\nasync*ensureProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:51990\ncountsFor@http://sm200.local/assets/index-CvgPLtoL.js:1:51773"
+      },
+      "errorStage": "openQuery",
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    }
+  ],
+  "pageErrors": [],
+  "negativeControl": {
+    "failures": [],
+    "perScenario": [
+      {
+        "n": 600000,
+        "kind": "flat",
+        "reproduced": true,
+        "reasons": [],
+        "errorStage": "getRows",
+        "error": {
+          "name": "RangeError",
+          "message": "too many function arguments",
+          "stack": "stepOrder@http://sm200.local/assets/index-CvgPLtoL.js:1:42091\nstep@http://sm200.local/assets/index-CvgPLtoL.js:1:41453\nxe@http://sm200.local/assets/index-CvgPLtoL.js:1:45606\nasync*Ee@http://sm200.local/assets/index-CvgPLtoL.js:1:45091\nloadOrBuildProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:52612\nasync*ensureProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:51990\ngetRows@http://sm200.local/assets/index-CvgPLtoL.js:1:49745\nasync*_e@http://sm200.local/assets/index-CvgPLtoL.js:1:54879"
+        }
+      },
+      {
+        "n": 600000,
+        "kind": "grouped",
+        "reproduced": true,
+        "reasons": [],
+        "errorStage": "openQuery",
+        "error": {
+          "name": "RangeError",
+          "message": "too many function arguments",
+          "stack": "flushGroup@http://sm200.local/assets/index-CvgPLtoL.js:1:42814\nstepOrder@http://sm200.local/assets/index-CvgPLtoL.js:1:42499\nstep@http://sm200.local/assets/index-CvgPLtoL.js:1:41453\nxe@http://sm200.local/assets/index-CvgPLtoL.js:1:45606\nasync*Ee@http://sm200.local/assets/index-CvgPLtoL.js:1:45091\nloadOrBuildProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:52612\nasync*ensureProjection@http://sm200.local/assets/index-CvgPLtoL.js:1:51990\ncountsFor@http://sm200.local/assets/index-CvgPLtoL.js:1:51773"
+        }
+      }
+    ]
+  },
+  "failures": [],
+  "verdict": "PASS",
+  "date": "2026-12-12T07:01:18.829Z"
+}

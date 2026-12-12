@@ -1,51 +1,123 @@
 {
   "task": "SM-200-SPARSE-PROJECTION-01",
-  "mode": "published-node-fail-before",
-  "source": "published-npm-archive",
+  "mode": "published-node",
+  "engine": "v24.13.1",
   "identity": {
     "name": "@smilodon/data-hub",
     "version": "1.0.0",
-    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg=="
+    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+    "expectedIntegrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+    "integrityVerified": true
   },
-  "engine": "node v24.13.1",
+  "floor": 130000,
   "stages": [
     {
       "N": 60000,
       "kind": "flat",
-      "ok": true,
-      "total": 60000
+      "expectedCrash": false,
+      "reproduced": false,
+      "errorStage": null,
+      "error": null,
+      "totalOptions": 60000,
+      "totalRows": 60000,
+      "ms": 10.32,
+      "verdict": "ok"
     },
     {
       "N": 60000,
       "kind": "grouped",
-      "ok": true,
-      "total": 60000
+      "expectedCrash": false,
+      "reproduced": false,
+      "errorStage": null,
+      "error": null,
+      "totalOptions": 60000,
+      "totalRows": 60001,
+      "ms": 17.19,
+      "verdict": "ok"
     },
     {
       "N": 130000,
       "kind": "flat",
-      "ok": false,
-      "error": "RangeError: Maximum call stack size exceeded"
+      "expectedCrash": true,
+      "reproduced": true,
+      "errorStage": "build",
+      "error": "RangeError: Maximum call stack size exceeded",
+      "totalOptions": null,
+      "totalRows": null,
+      "ms": null,
+      "verdict": "reproduced"
     },
     {
       "N": 130000,
       "kind": "grouped",
-      "ok": false,
-      "error": "RangeError: Maximum call stack size exceeded"
+      "expectedCrash": true,
+      "reproduced": true,
+      "errorStage": "build",
+      "error": "RangeError: Maximum call stack size exceeded",
+      "totalOptions": null,
+      "totalRows": null,
+      "ms": null,
+      "verdict": "reproduced"
     },
     {
       "N": 250000,
       "kind": "flat",
-      "ok": false,
-      "error": "RangeError: Maximum call stack size exceeded"
+      "expectedCrash": true,
+      "reproduced": true,
+      "errorStage": "build",
+      "error": "RangeError: Maximum call stack size exceeded",
+      "totalOptions": null,
+      "totalRows": null,
+      "ms": null,
+      "verdict": "reproduced"
     },
     {
       "N": 250000,
       "kind": "grouped",
-      "ok": false,
-      "error": "RangeError: Maximum call stack size exceeded"
+      "expectedCrash": true,
+      "reproduced": true,
+      "errorStage": "build",
+      "error": "RangeError: Maximum call stack size exceeded",
+      "totalOptions": null,
+      "totalRows": null,
+      "ms": null,
+      "verdict": "reproduced"
     }
   ],
-  "date": "2026-12-12T02:54:37.346Z",
-  "verdict": "PASS"
+  "provenance": {
+    "candidateSha": "f6fb810df7d15c44dce2a44aa19804c086a3fd18",
+    "workflow": {
+      "provider": "local",
+      "workflow": null,
+      "runId": null,
+      "runAttempt": null,
+      "runUrl": null,
+      "job": null,
+      "matrixEngine": null
+    },
+    "runtime": {
+      "node": "v24.13.1",
+      "platform": "linux",
+      "arch": "x64",
+      "osRelease": "6.12.117-1-MANJARO",
+      "runnerImage": null,
+      "runnerLabels": null
+    },
+    "resources": {
+      "cpuCount": 24,
+      "cpuModel": "AMD Ryzen 9 7845HX with Radeon Graphics",
+      "totalMemBytes": 33250725888,
+      "totalMemGb": 30.97,
+      "freeMemBytes": 14331449344
+    },
+    "playwright": {
+      "version": "1.59.1",
+      "browser": null,
+      "revision": null,
+      "browserVersion": null
+    }
+  },
+  "failures": [],
+  "verdict": "PASS",
+  "date": "2026-12-12T06:42:05.158Z"
 }

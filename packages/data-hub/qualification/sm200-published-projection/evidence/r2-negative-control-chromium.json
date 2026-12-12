@@ -1,0 +1,286 @@
+{
+  "task": "SM-200-SPARSE-PROJECTION-01",
+  "mode": "negative-control",
+  "browser": "chromium",
+  "source": "published-npm-archive",
+  "identity": {
+    "name": "@smilodon/data-hub",
+    "version": "1.0.0",
+    "integrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+    "expectedIntegrity": "sha512-iZR6XPAZjsMGhseQL1V9QtfLX5P/l6yGMmNLtYwVJ5HYHW5OMCuFADj7P9b6F3Ift+bMqy/PWVYlsBKNmLr9Tg==",
+    "integrityVerified": true
+  },
+  "sizes": [
+    100000,
+    250000
+  ],
+  "floor": 250000,
+  "floorKnown": true,
+  "provenance": {
+    "candidateSha": "f6fb810df7d15c44dce2a44aa19804c086a3fd18",
+    "workflow": {
+      "provider": "local",
+      "workflow": null,
+      "runId": null,
+      "runAttempt": null,
+      "runUrl": null,
+      "job": null,
+      "matrixEngine": "chromium"
+    },
+    "runtime": {
+      "node": "v24.13.1",
+      "platform": "linux",
+      "arch": "x64",
+      "osRelease": "6.12.117-1-MANJARO",
+      "runnerImage": null,
+      "runnerLabels": null
+    },
+    "resources": {
+      "cpuCount": 24,
+      "cpuModel": "AMD Ryzen 9 7845HX with Radeon Graphics",
+      "totalMemBytes": 33250725888,
+      "totalMemGb": 30.97,
+      "freeMemBytes": 15301521408
+    },
+    "playwright": {
+      "version": "1.59.1",
+      "browser": "chromium",
+      "revision": "1217",
+      "browserVersion": "147.0.7727.15"
+    }
+  },
+  "engine": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/147.0.0.0 Safari/537.36",
+  "stages": [
+    {
+      "n": 100000,
+      "kind": "flat",
+      "phase": "getRows",
+      "installMs": 11513.3,
+      "revision": 1,
+      "openQueryMs": 2.8,
+      "totalRows": 100000,
+      "totalOptions": 100000,
+      "firstRowsMs": 4775.8,
+      "firstKeys": [
+        "k0000000",
+        "k0000001",
+        "k0000002",
+        "k0000003",
+        "k0000004",
+        "k0000005",
+        "k0000006",
+        "k0000007",
+        "k0000008",
+        "k0000009",
+        "k0000010",
+        "k0000011",
+        "k0000012",
+        "k0000013",
+        "k0000014",
+        "k0000015",
+        "k0000016",
+        "k0000017",
+        "k0000018",
+        "k0000019",
+        "k0000020",
+        "k0000021",
+        "k0000022",
+        "k0000023"
+      ],
+      "firstKindAll": true,
+      "midKeys": [
+        "k0050000",
+        "k0050001",
+        "k0050002",
+        "k0050003",
+        "k0050004",
+        "k0050005",
+        "k0050006",
+        "k0050007",
+        "k0050008",
+        "k0050009",
+        "k0050010",
+        "k0050011",
+        "k0050012",
+        "k0050013",
+        "k0050014",
+        "k0050015",
+        "k0050016",
+        "k0050017",
+        "k0050018",
+        "k0050019",
+        "k0050020",
+        "k0050021",
+        "k0050022",
+        "k0050023"
+      ],
+      "finalKeys": [
+        "k0099976",
+        "k0099977",
+        "k0099978",
+        "k0099979",
+        "k0099980",
+        "k0099981",
+        "k0099982",
+        "k0099983",
+        "k0099984",
+        "k0099985",
+        "k0099986",
+        "k0099987",
+        "k0099988",
+        "k0099989",
+        "k0099990",
+        "k0099991",
+        "k0099992",
+        "k0099993",
+        "k0099994",
+        "k0099995",
+        "k0099996",
+        "k0099997",
+        "k0099998",
+        "k0099999"
+      ],
+      "finalLen": 24,
+      "okFirst": true,
+      "okMid": true,
+      "okFinal": true,
+      "ok": true,
+      "error": null,
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 100000,
+      "kind": "grouped",
+      "phase": "getRows",
+      "installMs": 12178.1,
+      "revision": 1,
+      "openQueryMs": 4588.9,
+      "totalRows": 100001,
+      "totalOptions": 100000,
+      "firstRowsMs": 66.9,
+      "firstKeys": [
+        null,
+        "k0000000",
+        "k0000001",
+        "k0000002",
+        "k0000003",
+        "k0000004",
+        "k0000005",
+        "k0000006",
+        "k0000007",
+        "k0000008",
+        "k0000009",
+        "k0000010",
+        "k0000011",
+        "k0000012",
+        "k0000013",
+        "k0000014",
+        "k0000015",
+        "k0000016",
+        "k0000017",
+        "k0000018",
+        "k0000019",
+        "k0000020",
+        "k0000021",
+        "k0000022"
+      ],
+      "firstKindAll": false,
+      "headerRows": 1,
+      "okFirst": true,
+      "okGrouped": true,
+      "ok": true,
+      "error": null,
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 250000,
+      "kind": "flat",
+      "phase": "getRows",
+      "installMs": 30546.3,
+      "revision": 1,
+      "openQueryMs": 0.3,
+      "totalRows": 250000,
+      "totalOptions": 250000,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded",
+        "stack": "RangeError: Maximum call stack size exceeded\n    at Re.stepOrder (http://sm200.local/assets/index-CvgPLtoL.js:1:42091)\n    at Re.step (http://sm200.local/assets/index-CvgPLtoL.js:1:41453)\n    at xe (http://sm200.local/assets/index-CvgPLtoL.js:1:45606)\n    at async Ee (http://sm200.local/assets/index-CvgPLtoL.js:1:45085)\n    at async De.loadOrBuildProjection (http://sm200.local/assets/index-CvgPLtoL.js:1:52606)"
+      },
+      "errorStage": "getRows",
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    },
+    {
+      "n": 250000,
+      "kind": "grouped",
+      "phase": "openQuery",
+      "installMs": 31004.9,
+      "revision": 1,
+      "ok": false,
+      "error": {
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded",
+        "stack": "RangeError: Maximum call stack size exceeded\n    at Re.flushGroup (http://sm200.local/assets/index-CvgPLtoL.js:1:42814)\n    at Re.stepOrder (http://sm200.local/assets/index-CvgPLtoL.js:1:42499)\n    at Re.step (http://sm200.local/assets/index-CvgPLtoL.js:1:41453)\n    at xe (http://sm200.local/assets/index-CvgPLtoL.js:1:45606)\n    at async Ee (http://sm200.local/assets/index-CvgPLtoL.js:1:45085)\n    at async De.loadOrBuildProjection (http://sm200.local/assets/index-CvgPLtoL.js:1:52606)"
+      },
+      "errorStage": "openQuery",
+      "cleanup": {
+        "attempted": true,
+        "event": "success",
+        "verified": true,
+        "error": null
+      },
+      "cleanedUp": true
+    }
+  ],
+  "pageErrors": [],
+  "negativeControl": {
+    "failures": [],
+    "perScenario": [
+      {
+        "n": 250000,
+        "kind": "flat",
+        "reproduced": true,
+        "reasons": [],
+        "errorStage": "getRows",
+        "error": {
+          "name": "RangeError",
+          "message": "Maximum call stack size exceeded",
+          "stack": "RangeError: Maximum call stack size exceeded\n    at Re.stepOrder (http://sm200.local/assets/index-CvgPLtoL.js:1:42091)\n    at Re.step (http://sm200.local/assets/index-CvgPLtoL.js:1:41453)\n    at xe (http://sm200.local/assets/index-CvgPLtoL.js:1:45606)\n    at async Ee (http://sm200.local/assets/index-CvgPLtoL.js:1:45085)\n    at async De.loadOrBuildProjection (http://sm200.local/assets/index-CvgPLtoL.js:1:52606)"
+        }
+      },
+      {
+        "n": 250000,
+        "kind": "grouped",
+        "reproduced": true,
+        "reasons": [],
+        "errorStage": "openQuery",
+        "error": {
+          "name": "RangeError",
+          "message": "Maximum call stack size exceeded",
+          "stack": "RangeError: Maximum call stack size exceeded\n    at Re.flushGroup (http://sm200.local/assets/index-CvgPLtoL.js:1:42814)\n    at Re.stepOrder (http://sm200.local/assets/index-CvgPLtoL.js:1:42499)\n    at Re.step (http://sm200.local/assets/index-CvgPLtoL.js:1:41453)\n    at xe (http://sm200.local/assets/index-CvgPLtoL.js:1:45606)\n    at async Ee (http://sm200.local/assets/index-CvgPLtoL.js:1:45085)\n    at async De.loadOrBuildProjection (http://sm200.local/assets/index-CvgPLtoL.js:1:52606)"
+        }
+      }
+    ]
+  },
+  "failures": [],
+  "verdict": "PASS",
+  "date": "2026-12-12T06:51:19.569Z"
+}
