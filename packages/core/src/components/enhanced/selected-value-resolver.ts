@@ -25,6 +25,8 @@
  * and emits.
  */
 
+import type { SelectionReason } from '../../engine/selection-policy.js';
+
 /** Post-fetch effect profile. */
 export interface ResolveEffects {
   /** Label forwarded to the selection-replacement path (diagnostics). */
@@ -37,6 +39,12 @@ export interface ResolveEffects {
   emitChange: boolean;
   /** Scroll to the selected option after replacement (only when configured). */
   scrollToSelected: boolean;
+  /**
+   * SM-201 provenance attached to the emitted `change`. The resolver stages it
+   * on the host immediately before invoking `emitChange`, so the continuation
+   * that follows the awaited lookup carries the operation identity.
+   */
+  changeProvenance?: { reason?: SelectionReason; operationId?: string };
 }
 
 /**
@@ -62,6 +70,8 @@ export interface SelectedValueResolverDeps {
   updateInputDisplay: () => void;
   /** Emit the change event. */
   emitChange: () => void;
+  /** Stage provenance (reason/operationId) for the host's next `emitChange` call. */
+  stageChangeProvenance?: (provenance: { reason?: SelectionReason; operationId?: string }) => void;
   /** Scroll to the selected option (respects the caller's enabled gate). */
   scrollToSelected: () => void;
   /** Report an error (only for the current generation). */
@@ -100,7 +110,14 @@ export class SelectedValueResolver {
 
       if (effects.render) deps.renderOptions();
       if (effects.updateInputDisplay) deps.updateInputDisplay();
-      if (effects.emitChange) deps.emitChange();
+      if (effects.emitChange) {
+        // Stage provenance only for the current generation so a superseded
+        // operation's identity can never leak onto a later emission.
+        if (effects.changeProvenance && deps.stageChangeProvenance) {
+          deps.stageChangeProvenance(effects.changeProvenance);
+        }
+        deps.emitChange();
+      }
       if (effects.scrollToSelected) deps.scrollToSelected();
     } catch (error) {
       if (!this.isCurrent(generation)) return;

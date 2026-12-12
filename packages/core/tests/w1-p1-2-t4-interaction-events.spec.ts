@@ -347,7 +347,11 @@ describe('W1-P1.2 Task 4 (T4-04) — exact select and change payloads', () => {
     const rec = record(el);
     clickOption(el, 'b');
     const d = (evEntry(rec, 'change') as any).detail;
-    expect(Object.keys(d).sort()).toEqual(['selectedIndices', 'selectedItems', 'selectedValues']);
+    // SM-201: pointer proposals carry additive `reason`; operationId is absent
+    // for user proposals.
+    expect(Object.keys(d).sort()).toEqual(['reason', 'selectedIndices', 'selectedItems', 'selectedValues']);
+    expect(d.reason).toBe('pointer');
+    expect('operationId' in d).toBe(false);
     expect(d.selectedItems).toEqual([THREE[1]]);
     expect(d.selectedValues).toEqual(['b']);
     expect(d.selectedIndices).toEqual([1]);

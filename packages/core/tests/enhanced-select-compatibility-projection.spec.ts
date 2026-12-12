@@ -100,10 +100,12 @@ describe('EnhancedSelect compatibility projections', () => {
 
     clickOption(select, 1);
 
+    // SM-201: additive `reason` provenance; the selection payload is unchanged.
     expect(changes.at(-1)).toEqual({
       selectedItems: [makeItems()[1]],
       selectedValues: ['BAN'],
       selectedIndices: [1],
+      reason: 'pointer',
     });
   });
 
