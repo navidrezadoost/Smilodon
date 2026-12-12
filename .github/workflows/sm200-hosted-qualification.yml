@@ -282,12 +282,43 @@ jobs:
       - name: Download all evidence (attempt ${{ github.run_attempt }})
         uses: actions/download-artifact@v4
         with:
+          # Only the evidence artifacts — NOT the verdict artifact (which also matches a loose
+          # `sm200-*-attempt-*` pattern) so a stale `aggregate-verdict.json` never enters evidence/.
           pattern: sm200-evidence-*-attempt-${{ github.run_attempt }}
           path: evidence
           merge-multiple: true
 
-      - name: List downloaded evidence
-        run: ls -la evidence || true
+      # Normalize the downloaded layout into a flat `evidence/` before the gate reads it. The evidence
+      # artifact steps upload the evidence file AND a log, so `upload-artifact`'s common-root stripping
+      # preserves the shared `evidence/` dir inside each artifact (archive: `evidence/native-worker.json`
+      # + `native-worker.log`, `evidence/candidate-*.json` + `evidence/negative-control-*.json`).
+      # With `merge-multiple: true` + `path: evidence`, those land at `evidence/evidence/*.json` (plus
+      # stray root files), so the gate's `evidence/*.json` paths would miss them. Flatten deterministically
+      # and fail closed if the exact expected file set is not present.
+      - name: Normalize downloaded evidence layout
+        run: |
+          set -euo pipefail
+          # Hoist every JSON evidence file (recursively) to evidence/ root; ignore anything else.
+          find evidence -mindepth 2 -type f -name '*.json' -exec mv -f {} evidence/ \;
+          # Drop now-empty nested dirs.
+          find evidence -mindepth 1 -type d -empty -delete
+          echo "--- normalized evidence/ ---"
+          ls -la evidence
+          missing=0
+          for f in \
+            candidate-chromium.json candidate-firefox.json candidate-webkit.json \
+            negative-control-chromium.json negative-control-firefox.json negative-control-webkit.json \
+            published-node.json native-worker.json; do
+            if [ ! -f "evidence/$f" ]; then
+              echo "::error::expected evidence file missing after normalization: evidence/$f"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "--- full recursive listing for diagnosis ---"
+            find evidence -type f | sort
+            exit 1
+          fi
 
       # Re-derive the tested checkout SHA in THIS job (env exported in native-browser does not cross
       # jobs). The checkout here is the same commit, so provenance.candidateSha must match it.
