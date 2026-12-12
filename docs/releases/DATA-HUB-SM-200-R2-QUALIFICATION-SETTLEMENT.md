@@ -3,13 +3,17 @@
 `SM-200-SPARSE-PROJECTION-01` — Issue #200 — PR #207 (R1) follow-up.
 
 **Target verdict:** `SM-200-SPARSE-PROJECTION-01 — HOSTED NATIVE QUALIFICATION SETTLED`
-**Actual verdict of this PR (see §10):** `SM-200-SPARSE-PROJECTION-01 — HOSTED NATIVE QUALIFICATION
-PIPELINE COMPLETE AND LOCALLY CERTIFIED; HOSTED RUN PENDING CI EXECUTION.`
+**Actual verdict of this PR (see §12 and §13):** determined solely by the hosted aggregate gate. This
+document is updated by the R2.1 candidate (PR-on-`main`) once its hosted `pull_request` run produces
+`aggregate-verdict.json`; see §13 for the authoritative per-run record. **It is not claimed settled
+until that hosted gate exits PASS.** Until then the verdict is
+`SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`, with the unmet condition listed in §13.
 
 > Scope guard (honored): **no** production algorithm changes (`nav-build.ts`,
-> `data-hub-sparse-provider.ts`, `idle-gc.ts` untouched); no WP-03; Issues #199/#200 are **not**
-> closed; no version bump; no publish; no self-merge. This PR adds qualification tooling, one CI
-> workflow, documentation, and evidence only.
+> `data-hub-sparse-provider.ts`, `idle-gc.ts` untouched); no WP-03; no version bump; no publish; no
+> self-merge. **Issue #200 stays open** until the hosted gate passes; **Issue #199 is closed and was
+> not touched by any R2/R2.1 work** (it is out of scope). This PR adds qualification tooling, one CI
+> workflow, documentation, tests, and evidence only.
 
 ---
 
@@ -34,14 +38,17 @@ can settle the issue on real CI runners:
 | --- | --- |
 | Production source (`nav-build.ts`, `data-hub-sparse-provider.ts`, `idle-gc.ts`) | **untouched** |
 | WP-03 | not started |
-| Issues #199 / #200 | open (not closed) |
+| Issue #200 | **open** (not closed until hosted gate passes) |
+| Issue #199 | **closed** before R2 began; **out of scope, untouched** |
 | Version bump | none (stays `@smilodon/data-hub@1.0.0`) |
 | Publish | none |
 | Self-merge | none (PR only) |
 | Unsupported browser claims | none (WebKit status reported honestly) |
 
-Base: this branch is cut from **exact `origin/main` = `f6fb810df7d15c44dce2a44aa19804c086a3fd18`**
-(the PR #207 merge). All R1 commits are present.
+Base history: R1 merged via PR #207 (`f6fb810d…`); the R2 tooling was merged via **PR #208 at
+`2026-12-12T10:04:35Z`, merge commit `ada5f3b87420be37bdd92b925144b42b53385464`** (PR #208 tip
+`bf1a20f`). The R2.1 branch is cut from **exact `origin/main` = `ada5f3b87420be37bdd92b925144b42b53385464`**.
+All R1 + R2 commits are present.
 
 ## 3. What R2 adds (by file)
 
@@ -76,9 +83,10 @@ correctly refused by the gate (§8).
 - **`--mode negative-control`** (strict): the published archive MUST reproduce the unbounded-spread
   `RangeError` at/above the engine's crash floor. On an engine with a **known** floor (chromium 250k,
   firefox 600k) a no-crash at the floor is a **FAIL**. On WebKit the floor is **unknown**, so the run
-  *probes* upward within a bounded budget (`SM200_PROBE_MAX` 1.2M, `SM200_PROBE_STEP` 200k,
-  `SM200_PROBE_BUDGET_MS` 45 min) and reports PASS (floor found + reproduced) or **INCONCLUSIVE** —
-  never a fabricated pass.
+  *probes* upward within a bounded budget — pinned in the workflow env *before* execution as
+  `SM200_PROBE_MAX` 1.2M, `SM200_PROBE_STEP` 200k, `SM200_PROBE_BUDGET_MS` 45 min — and reports PASS
+  (floor found + reproduced) or **INCONCLUSIVE** — never a fabricated pass. In R2.1 the
+  `INCONCLUSIVE` result is a settlement FAIL (see §8), not a success.
 - **`--evidence-path <file>`**: each engine/attempt writes its own evidence file — no overwrites.
 - **Verdict-driven exit codes**: `PASS=0, FAIL=1, BLOCKED=3, INCONCLUSIVE=4`.
 - **Fail-open gap fixed**: the strict floor check now fails closed if the floor size was **not
@@ -114,44 +122,65 @@ Recorded (`evidence/published-node-fail-before.json`, integrity verified = `true
   (chromium `100000,250000`; firefox `250000,600000`; webkit probes); upload per-engine evidence
   (`sm200-evidence-<engine>-attempt-<n>`).
 - **`node-control`** — the published Node-side reproduction.
-- **`native-worker`** — the real `node:worker_threads` 250k spec, with a hard `>=3 passed` assertion so
-  a filtered/skipped run cannot pass.
-- **`aggregate`** — `needs: [native-browser, node-control, native-worker]`; downloads all evidence for
-  the attempt, fails if an upstream job failed, then runs the fail-closed gate.
+- **`native-worker`** — the real `node:worker_threads` 250k spec, run with `SM200_NATIVE_EVIDENCE`
+  set so it emits a machine-readable `evidence/native-worker.json`, plus a hard `>=3 passed` + evidence-
+  verdict-`PASS` assertion so a filtered/skipped run cannot pass. Uploaded as
+  `sm200-evidence-native-worker-attempt-<n>`.
+- **`aggregator-tests`** — runs the aggregator regression tests (§8) so a weakened gate is caught by CI.
+- **`aggregate`** — `needs: [native-browser, node-control, native-worker, aggregator-tests]`; re-derives
+  the tested checkout SHA, fails if **any** upstream job did not `succeed`, then runs the strict
+  fail-closed gate with `--expect-sha`/`--expect-run-id`/`--expect-run-attempt` and `--native-worker`.
 
-Triggers: `workflow_dispatch` and nightly `cron`. Not on every PR (heavy multi-engine native run).
+Triggers (R2.1): **`pull_request`** (`opened`/`synchronize`/`reopened`) scoped to `packages/data-hub/**`,
+this workflow file, and root dependency manifests/lockfiles — so the qualification runs **on the
+candidate PR before merge**, settling against the tested checkout SHA. Plus `workflow_dispatch` and a
+nightly `cron` for opportunistic full-matrix runs. It deliberately uses `pull_request` (NOT
+`pull_request_target`) with `permissions: contents: read`, so untrusted PR code never runs with a
+write token or publication credentials.
 
-## 8. Fail-closed aggregator (`aggregate-qualification.mjs`)
+## 8. Fail-closed aggregator (`aggregate-qualification.mjs`) — R2.1 strict semantics
 
 The single settlement gate. Evidence is matched by explicit
 `--candidate <engine>=<path>` / `--negative-control <engine>=<path>` pairs so the gate is independent
-of file naming. It requires:
+of file naming. **R2.1 removed the previous `--allow-inconclusive-negative-control` exception**; there
+is now **no** acceptance of `INCONCLUSIVE` anywhere. The gate PASSes **only** when ALL of the
+following hold:
 
-- **candidate** `verdict === PASS` on **every** engine, with every (size ∈ `--sizes`) × (flat, grouped)
-  stage `ok === true`, `cleanedUp === true`, no page errors, and **complete provenance**;
-- **negative control** `verdict === PASS`, OR `INCONCLUSIVE` **only** when the engine is named in
-  `--allow-inconclusive-negative-control` (e.g. `webkit`); `FAIL`/`BLOCKED`/`MISSING` ⇒ gate FAIL;
-- **Node control** `PASS` when supplied.
+- **candidate** `verdict === PASS` on **every** engine (chromium, firefox, webkit), with every
+  (size ∈ `--sizes`) × (flat, grouped) stage `ok === true`, `cleanedUp === true`, no page errors,
+  no duplicate/conflicting/extra stage, and **complete provenance**;
+- **negative control** `verdict === PASS` on **every** engine; `FAIL`/`BLOCKED`/`INCONCLUSIVE`/
+  `MISSING` ⇒ gate FAIL (an `INCONCLUSIVE` WebKit control is **not** a reproduced defect and does not
+  satisfy the contract);
+- **published-node** supplied and `PASS`;
+- **native-worker** supplied and `PASS` (3 cases, flat + grouped-alternating + grouped-contiguous, all
+  `ok`, on distinct non-zero thread ids, dataset 250k);
+- **provenance consistency**: every record's `provenance.candidateSha` equals `--expect-sha` (the tested
+  checkout SHA) and all records agree; run id/attempt equal `--expect-run-id`/`--expect-run-attempt`;
+- every upstream job (native-browser, node-control, native-worker, aggregator-tests) reported `success`.
 
-It writes `aggregate-verdict.json` and exits `0` (PASS) / `1` (FAIL) / `3` (only an allowed
-INCONCLUSIVE remains). **A skipped matrix leg or failed artifact download ⇒ a MISSING candidate file ⇒
-gate FAIL.** It never infers a pass from an absent record.
+It writes `aggregate-verdict.json` and exits `0` (PASS) / `1` (FAIL) / `2` (usage). **A skipped
+matrix leg, a failed artifact download, a failed upstream job, or any missing/malformed/contradictory/
+stale/duplicate record ⇒ FAIL.** It never infers a pass from an absent record and preserves each
+scenario's original verdict verbatim (it only adds the settlement verdict).
 
-Local validation of the gate (real R2 evidence):
-
-| Input | Result |
-| --- | --- |
-| chromium + firefox (both PASS) + node PASS | **PASS** (exit 0) |
-| + webkit **BLOCKED** (host libs absent locally) | **FAIL** (exit 1) — webkit candidate not PASS / negative-control MISSING |
-| stale R1 evidence (no provenance) | **FAIL** (exit 1) — incomplete provenance |
+Deterministic regression tests (`tests/qualification/sm200-aggregator-gate.spec.ts`, **16/16 pass**)
+prove each of the 14 required failure classes (complete-valid PASS; missing scenario; candidate
+correctness fail; cleanup fail; WebKit-NC INCONCLUSIVE; NC BLOCKED; NC FAIL; missing Node; missing/
+unsuccessful native-worker; mismatched SHA; mismatched run/attempt; duplicate/conflicting; missing/
+malformed provenance; absent required engine) each produce a non-zero FAIL — plus a usage-error guard
+and a contradicting-record guard. These run as the `aggregator-tests` CI job that `aggregate` depends on.
 
 ## 9. Native-worker off-thread proof (§6)
 
 `tests/sparse/sm200-native-worker.spec.ts` spawns a real OS thread (`node:worker_threads`), bundles
 the CURRENT builder via esbuild, and builds a 250k projection **inside the worker**, asserting
 `threadId !== 0`, exact 250k option accounting (flat), `n` groups (alternating regions), and 5
-contiguous groups (`totalRows = n + 5`). Local run: **3 passed** in ~0.5s. The hosted `native-worker`
-job runs this spec and fails closed if fewer than 3 tests pass.
+contiguous groups (`totalRows = n + 5`). R2.1 makes the spec emit a machine-readable evidence record
+when `SM200_NATIVE_EVIDENCE` is set (`{cases:[{shape,threadId,ok}], verdict, provenance}`), which the
+hosted `native-worker` job uploads and the aggregate gate requires. Local run: **3 passed** in ~0.5s,
+with distinct thread ids 1/2/3 and evidence verdict PASS. The hosted `native-worker` job fails closed
+if fewer than 3 tests pass **or** the evidence verdict is not PASS.
 
 ## 10. Evidence recorded
 
@@ -172,7 +201,7 @@ All R2 records below are provenance-stamped (candidate sha `f6fb810d`, Playwrigh
 | --- | --- | --- | --- |
 | Chromium | 100k ok (flat+grouped) | 250k `RangeError` @ getRows / @ openQuery | **PASS** |
 | Firefox | 250k ok (flat+grouped) | 600k `RangeError: too many function arguments` @ getRows / @ openQuery | **PASS** |
-| WebKit | — | probe (floor unknown) | pending hosted |
+| WebKit | — | probe (floor unknown) | **pending hosted** — must PASS (a reproduced defect) to count; INCONCLUSIVE ⇒ gate FAIL |
 
 **Node control:** PASS (60k ok; 130k/250k reproduced).
 
@@ -183,56 +212,86 @@ libicudata.so.74`). This is an **environment blocker**, reported honestly as `BL
 skipped, not a pass). The hosted `ubuntu-24.04` runner installs WebKit's system libraries via
 `npx playwright install --with-deps webkit`, which is the intended provisioning path. On the hosted
 run, WebKit's crash floor (currently **unmeasured**, so `null` → probe) is discovered within the
-bounded budget and the aggregator relays WebKit as PASS (floor found) or an explicitly-permitted
-INCONCLUSIVE — never a fabricated pass.
+bounded budget. **In R2.1 this is not a free pass:** the WebKit negative control must PASS (the
+published defect must be reproduced at the discovered floor). If the bounded probe cannot reproduce
+it, the result is `INCONCLUSIVE`, which the aggregate gate treats as **FAIL** (settlement blocked) —
+it is never relayed as a success and never a fabricated pass.
 
 ## 11. Regression & quality gates
 
+This section distinguishes layers that must **not** be conflated: local runs, the hosted
+regression-CI checks, the hosted native-qualification aggregate, and overall settlement. Only the
+**hosted native-qualification aggregate** (job `aggregate`, artifact
+`sm200-aggregate-verdict-attempt-<n>`, exit 0) can settle the issue; a green regression-CI suite does
+**not** stand in for it, and "relevant checks passing" means the **full hosted matrix gate is green**,
+never a per-check cherry-pick.
+
+**Local (R2.1 candidate):**
+
 | Gate | Result |
 | --- | --- |
-| Full data-hub suite (`vitest run`) | **680 passed / 15 skipped / 0 failed** (matches R1 baseline exactly) |
-| Native worker spec | 3 passed |
-| Node control | PASS |
+| Aggregator regression tests (`sm200-aggregator-gate.spec.ts`) | **16/16 pass** |
+| Native worker spec (+ evidence emission) | 3 passed; evidence verdict PASS, distinct thread ids |
 | TypeScript build typecheck (`tsc --noEmit -p tsconfig.build.json`) | clean |
-| ESLint on all R2 `.mjs` | clean |
-| Workflow YAML parse | valid (4 jobs, matrix, needs validated) |
+| ESLint on changed `.mjs` + specs | clean |
+| Workflow YAML parse + `actionlint` (structural) | valid; 0 structural errors |
 | Production-source diff vs `origin/main` | **none** |
-| Hosted CI on PR #208 — `@smilodon/data-hub — typecheck, test, build & package` | **pass** |
-| Hosted CI on PR #208 — `Unit Tests` | **pass** |
-| Hosted CI on PR #208 — `Regression, lint, and build (Node 20)` | **pass** |
-| Hosted CI on PR #208 — `Core stress targets (Node 20)` | **pass** |
-| Hosted CI on PR #208 — `Reproduce pinned baseline analysis (report-only)` | **pass** |
-| Hosted CI on PR #208 — `D1 integrated multi-browser 100k qualification` | skipped (manual/nightly only; expected) |
+
+**Hosted regression CI on PR #208 (the earlier R2 PR):** settlement of `E2E Tests - react`,
+`build-and-test`, and `Test Summary` was **not** clean — 25 pass / **3 fail** / 1 skip, where the 3
+failures are pre-existing infrastructure issues (a `packages.microsoft.com` 403 and vite
+bundling/sourcemap warnings), unrelated to the data-hub sparse code. These hosted regression-CI
+results are distinct from (and do not substitute for) the native-qualification aggregate.
+
+**Hosted native qualification matrix:** see §13 for the authoritative per-run result. It must be
+`aggregate` = **PASS (exit 0)**, with all required checks green, before any settlement is claimed.
 
 ## 12. Residual limitations (honest)
 
-- **Hosted execution is not yet recorded in this PR.** The workflow is authored, YAML-validated, and
-  its constituent parts are locally certified (candidate PASS on Chromium + Firefox, negative control
-  PASS on Chromium + Firefox, Node control PASS, aggregator PASS/FAIL paths verified). The **hosted**
-  run (which is what settles WebKit and produces `aggregate-verdict.json` on CI) can only be triggered
-  once this workflow file exists on the default branch: GitHub requires a `workflow_dispatch` workflow
-  to be present on the default branch before `gh workflow run` can find it (dispatching against this
-  feature branch returns HTTP 404). Therefore, after this PR is merged (by a human, not self-merged), a
-  maintainer dispatches **SM-200 Hosted Native Qualification**; until that run is green, the issue is
-  **not** settled. This PR therefore claims
-  `HOSTED NATIVE QUALIFICATION PIPELINE COMPLETE AND LOCALLY CERTIFIED; HOSTED RUN PENDING`, not a
-  hosted PASS.
-
-  To settle on the hosted runner (after merge):
-
-  ```bash
-  gh workflow run sm200-hosted-qualification.yml    # from main
-  gh run watch                                     # then inspect sm200-aggregate-verdict-attempt-<n>
-  ```
-- **WebKit floor is unmeasured.** The WebKit negative control probes rather than asserts; its honest
-  outcome may be PASS (floor found) or INCONCLUSIVE (bounded budget). This is by design and is
-  surfaced, not hidden.
-- **The `build-and-test` 403 in R1 CI** is an `ubuntu-latest` = Ubuntu 26.04 / Microsoft-apt issue,
-  not a code defect. This workflow pins `ubuntu-24.04` to avoid it; the pre-existing job is left as-is
-  (out of R2 scope).
+- **Correction of an earlier false statement.** A previous revision of this document claimed the
+  hosted qualification *could only be triggered once this workflow file exists on the default branch*
+  (i.e. requires merging #208 first). That was **wrong** for R2.1: the workflow now has a
+  `pull_request` trigger, so the qualification runs **on the candidate PR itself, before merge**, on
+  the tested checkout SHA. `workflow_dispatch`/nightly remain available but are no longer the only
+  path. No settlement therefore depends on first merging #208/#this PR.
+- **Hosted execution is the sole settler.** The constituent parts are locally certified (candidate
+  PASS on Chromium + Firefox; negative control PASS on Chromium + Firefox; Node control PASS;
+  aggregator PASS/FAIL paths verified + 16/16 regression tests; native-worker evidence PASS). The
+  **hosted** run — which is what exercises WebKit and produces `aggregate-verdict.json` on CI — is
+  what settles the issue (§13). A locally-green suite does **not** settle it.
+- **WebKit floor is unmeasured.** The WebKit negative control probes rather than asserts, within the
+  pinned finite budget (`SM200_PROBE_MAX` 1.2M, `SM200_PROBE_STEP` 200k, `SM200_PROBE_BUDGET_MS`
+  45 min; documented before execution, not expanded). Its honest outcome must be PASS (floor found +
+  defect reproduced) to count; `INCONCLUSIVE` (budget exhausted / artifact fixed) is a **gate FAIL**,
+  surfaced, never hidden and never a pass.
+- **The `build-and-test` 403 in the earlier CI** is an `ubuntu-latest` = Ubuntu 26.04 / Microsoft-apt
+  issue, not a code defect. This workflow pins `ubuntu-24.04` to avoid it; the pre-existing job is
+  left as-is (out of scope).
 - The Node-side control drives the published **builder** directly (the actual failure site) rather than
   a pure-JS IndexedDB; the real-IndexedDB provider path is covered by the browser harness and
   `sm200-provider-e2e.spec.ts`.
+
+## 13. Authoritative hosted run record (R2.1)
+
+This section is the single source of truth for the hosted native-qualification result. It is filled
+from the hosted `pull_request` run for the R2.1 candidate. **Until a row below shows `aggregate` =
+PASS with exit 0, the verdict is `SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`.**
+
+| Field | Value |
+| --- | --- |
+| Tested checkout SHA (`--expect-sha`) | _populate from run_ |
+| PR head SHA / base SHA | _populate from run_ |
+| Workflow run id / attempt | _populate from run_ |
+| `aggregate` verdict (exit) | _populate_ |
+| 12 browser scenarios (3 engines × {100k,250k} × {flat,grouped}) | _populate_ |
+| Published negative controls (chromium, firefox, webkit) | _populate_ |
+| Published Node control | _populate_ |
+| Native-worker evidence (250k, distinct threads) | _populate_ |
+| Artifacts / run URL | _populate_ |
+
+If ANY mandatory condition in §8 is unmet, the verdict is
+`SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`, with the exact unmet condition and its
+evidence link recorded here.
 
 ## Appendix — reproduction commands
 
@@ -249,13 +308,18 @@ node .../run-large-projection.mjs --mode negative-control --browser chromium --s
 # Node-side published reproduction
 node .../published-node-control.mjs --evidence-path evidence/published-node.json
 
-# Fail-closed gate
+# Native-worker evidence emission
+SM200_NATIVE_EVIDENCE=evidence/native-worker.json ./node_modules/.bin/vitest run \
+  --config packages/data-hub/vitest.config.ts packages/data-hub/tests/sparse/sm200-native-worker.spec.ts
+
+# Fail-closed gate (strict R2.1 — all three engines, --expect-sha required, --native-worker required;
+# there is no --allow-inconclusive-negative-control flag anymore)
 node .../aggregate-qualification.mjs --sizes 100000,250000 \
-  --candidate chromium=evidence/candidate-chromium.json --candidate firefox=evidence/candidate-firefox.json \
-  --negative-control chromium=evidence/negative-control-chromium.json \
-  --negative-control firefox=evidence/negative-control-firefox.json \
-  --allow-inconclusive-negative-control webkit \
-  --published-node evidence/published-node.json --out aggregate-verdict.json
+  --expect-sha "$(git rev-parse HEAD)" \
+  --candidate chromium=evidence/candidate-chromium.json --candidate firefox=evidence/candidate-firefox.json --candidate webkit=evidence/candidate-webkit.json \
+  --negative-control chromium=evidence/negative-control-chromium.json --negative-control firefox=evidence/negative-control-firefox.json --negative-control webkit=evidence/negative-control-webkit.json \
+  --published-node evidence/published-node.json --native-worker evidence/native-worker.json \
+  --out aggregate-verdict.json
 ```
 
 Generated with [Continue](https://continue.dev)
