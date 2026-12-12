@@ -217,18 +217,11 @@ class BuildPhases implements PhasedBuild {
   // --- order phase -----------------------------------------------------------
 
   private stepOrder(_slice: number): void {
-    const selectedFirst = this.cfg.selectedFirst;
     if (!this.grouping) {
-      // Flat: partition selected/rest over matched (synchronous over options is acceptable here
-      // because `matched.length <= total`; the caller can pre-slice by using small steps above).
+      // Flat: partition selected/rest over matched. Uses the same bounded appender as grouped
+      // builds — NEVER `push(...sel, ...rest)` (see appendOrderedIndices).
       if (!this.orderInitialized) {
-        const sel: number[] = [];
-        const rest: number[] = [];
-        for (let i = 0; i < this.matched.length; i += 1) {
-          if (selectedFirst && selectedFirst.has(this.matched[i].key)) sel.push(i);
-          else rest.push(i);
-        }
-        this.orderSourceIdx.push(...sel, ...rest);
+        this.appendOrderedIndices(0, this.matched.length);
         this.orderInitialized = true;
         this.beginAssign();
       }
@@ -253,14 +246,30 @@ class BuildPhases implements PhasedBuild {
   private flushGroup(end: number, groupKey: string): void {
     this.headerBeforeOrdinal.push(this.orderSourceIdx.length);
     this.headerGroups.push(groupKey);
+    this.appendOrderedIndices(this.groupStart, end);
+  }
+
+  /**
+   * Append the source indices in `matched[start, end)` to `orderSourceIdx` in SELECTED-FIRST order:
+   * selected keys first, then the rest, each retaining source order. This is the exact ordering the
+   * flat path applies globally and each group applies within itself.
+   *
+   * SM-200: indices MUST be appended with a bounded per-index loop — NEVER via
+   * `push(...sel, ...rest)`. Array spread into a call expands every element into a distinct function
+   * argument, and a large dataset (or one large group) exceeds the engine's argument-count limit,
+   * throwing `RangeError: Maximum call stack size exceeded` even though the projection itself is a
+   * plain array of numbers. The loop produces byte-for-byte the same `orderSourceIdx` for every
+   * input, at any size.
+   */
+  private appendOrderedIndices(start: number, end: number): void {
     const selectedFirst = this.cfg.selectedFirst;
-    const sel: number[] = [];
-    const rest: number[] = [];
-    for (let i = this.groupStart; i < end; i += 1) {
-      if (selectedFirst && selectedFirst.has(this.matched[i].key)) sel.push(i);
-      else rest.push(i);
+    // Selected-first: emit selected indices, then unselected, each in source order.
+    for (let i = start; i < end; i += 1) {
+      if (selectedFirst && selectedFirst.has(this.matched[i].key)) this.orderSourceIdx.push(i);
     }
-    this.orderSourceIdx.push(...sel, ...rest);
+    for (let i = start; i < end; i += 1) {
+      if (!(selectedFirst && selectedFirst.has(this.matched[i].key))) this.orderSourceIdx.push(i);
+    }
   }
 
   // --- assign phase ----------------------------------------------------------
