@@ -175,4 +175,137 @@ test.describe('SM-201 controlled selection ownership (native)', () => {
     expect(p.native).toEqual(['alpha']);
     expect(p.rendered).toEqual(['alpha']);
   });
+
+  test('multi — rejected removal of an existing chip restores the committed set', async ({ page }) => {
+    await boot(page);
+    await mountMulti(page, 'reject', ['alpha', 'beta']);
+    // Remove the first chip; the parent rejects the resulting proposal.
+    await page.evaluate(() => (window as any).__sm201.removeChip(0));
+    await settle(page);
+    const p = await probe(page);
+    expect([...p.native].sort()).toEqual(['alpha', 'beta']);
+    expect([...p.rendered].sort()).toEqual(['alpha', 'beta']);
+    // Exactly one proposal, a removal proposal ([beta] or [alpha]).
+    expect(p.onChangeLog).toHaveLength(1);
+    expect(p.sameElement).toBe(true);
+  });
+
+  test('multi — deferred acceptance of an addition does not prematurely commit', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(
+      () => (window as any).__sm201.multi('defer', ['alpha'], 400),
+    );
+    await page.waitForFunction(() => {
+      const el = document.querySelector('enhanced-select') as any;
+      return Boolean(el) && (el.getSelectedValues?.()?.length ?? 0) > 0;
+    });
+    await openAndClick(page, 1); // beta
+    const immediate = await probe(page);
+    expect([...immediate.native].sort()).toEqual(['alpha']);
+    await page.waitForTimeout(700);
+    const settled = await probe(page);
+    expect([...settled.native].sort()).toEqual(['alpha', 'beta']);
+    expect(settled.onChangeLog).toHaveLength(1);
+    expect(settled.sameElement).toBe(true);
+  });
+
+  test('controlled imperative clear() rejection restores and proposes empty once', async ({ page }) => {
+    await boot(page);
+    await mountMulti(page, 'reject', ['alpha']);
+    await page.evaluate(() => (window as any).__sm201.clear());
+    await settle(page);
+    const p = await probe(page);
+    // Rejected clear: committed selection restored, one empty proposal.
+    expect([...p.native].sort()).toEqual(['alpha']);
+    expect([...p.rendered].sort()).toEqual(['alpha']);
+    expect(p.onChangeLog).toHaveLength(1);
+    expect(p.onChangeLog[0]).toEqual([]);
+    expect(p.sameElement).toBe(true);
+  });
+
+  test('controlled imperative clear() acceptance commits empty', async ({ page }) => {
+    await boot(page);
+    await mountMulti(page, 'accept', ['alpha']);
+    await page.evaluate(() => (window as any).__sm201.clear());
+    await settle(page);
+    const p = await probe(page);
+    expect(p.native).toEqual([]);
+    expect(p.onChangeLog).toHaveLength(1);
+    expect(p.onChangeLog[0]).toEqual([]);
+    expect(p.sameElement).toBe(true);
+  });
+
+  test('native identity — the enhanced-select host is never remounted', async ({ page }) => {
+    await boot(page);
+    const seen: boolean[] = [];
+    const record = async () => seen.push((await probe(page)).hostIsEnhanced);
+    await mountSingle(page, 'reject', 'alpha');
+    await record();
+    await openAndClick(page, 1);
+    await settle(page);
+    await record();
+    await page.evaluate(() => (window as any).__sm201.setCommitted('gamma'));
+    await page.waitForFunction(() => {
+      const el = document.querySelector('enhanced-select') as any;
+      return JSON.stringify(el.getSelectedValues?.()) === JSON.stringify(['gamma']);
+    });
+    await record();
+    expect(seen).toEqual([true, true, true]);
+    const p = await probe(page);
+    expect(p.native).toEqual(['gamma']);
+    expect(p.sameElement).toBe(true);
+  });
+
+  test('external sync — committed replacement does not duplicate callbacks', async ({ page }) => {
+    await boot(page);
+    await mountMulti(page, 'reject', ['alpha']);
+    await page.evaluate(() => (window as any).__sm201.setCommitted(['beta', 'gamma']));
+    await page.waitForFunction(() => {
+      const el = document.querySelector('enhanced-select') as any;
+      return JSON.stringify([...(el.getSelectedValues?.() ?? [])].sort()) === JSON.stringify(['beta', 'gamma']);
+    });
+    await settle(page);
+    const p = await probe(page);
+    expect([...p.native].sort()).toEqual(['beta', 'gamma']);
+    expect(p.onChangeLog).toHaveLength(0);
+    expect(p.sameElement).toBe(true);
+  });
+
+  for (const dir of ['ltr', 'rtl'] as const) {
+    test(`rejected proposal restores under ${dir.toUpperCase()} direction`, async ({ page }) => {
+      await boot(page);
+      await mountSingle(page, 'reject', 'alpha');
+      await page.evaluate((d) => (window as any).__sm201.setDir(d), dir);
+      await page.waitForFunction(() => {
+        const el = document.querySelector('enhanced-select') as any;
+        return Boolean(el) && (el.getSelectedValues?.()?.length ?? 0) > 0;
+      });
+      await openAndClick(page, 1);
+      await settle(page);
+      const p = await probe(page);
+      expect(p.dir).toBe(dir);
+      expect(p.native).toEqual(['alpha']);
+      expect(p.rendered).toEqual(['alpha']);
+      expect(p.onChangeLog).toEqual(['beta']);
+      expect(p.sameElement).toBe(true);
+    });
+  }
+
+  test('hydration — server-side selection resolves without firing onChange', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      const fetcher = async (values: string[]) =>
+        values.map((value) => ({ value, label: value.toUpperCase() }));
+      (window as any).__sm201.hydrated('reject', ['delta'], fetcher);
+    });
+    await page.waitForFunction(() => {
+      const el = document.querySelector('enhanced-select') as any;
+      return JSON.stringify(el.getSelectedValues?.()) === JSON.stringify(['delta']);
+    });
+    await settle(page);
+    const p = await probe(page);
+    expect(p.native).toEqual(['delta']);
+    expect(p.onChangeLog).toHaveLength(0);
+    expect(p.sameElement).toBe(true);
+  });
 });

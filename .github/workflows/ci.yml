@@ -55,6 +55,60 @@ jobs:
           npm run size
 
   # ---------------------------------------------------------------------------
+  # SM-201 — React controlled-selection ownership native qualification.
+  #
+  # Runs on every pull request targeting `main` (not workflow_dispatch-only), so
+  # a regression in controlled selection ownership is caught before merge. Builds
+  # the workspace Core + React dists first (the fixture bundles from `dist/`),
+  # then drives the real `@smilodon/react` `Select` in Chromium and Firefox.
+  #
+  # WebKit is exercised where system libs are available, but is NOT part of the
+  # gating matrix: on runners without libicu74/libxml2/libflite1 (and on many
+  # developer hosts) WebKit cannot launch. That is an environment limitation, not
+  # a code failure, so this job intentionally pins chromium + firefox.
+  #
+  # No continue-on-error: any SM-201 assertion failure fails this job.
+  # ---------------------------------------------------------------------------
+  sm-201-controlled-selection-e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install deps
+        run: npm ci
+      - name: Build Core
+        run: npm run build --workspace @smilodon/core
+      - name: Build React
+        run: npm run build --workspace @smilodon/react
+      - name: Build SM-201 React fixture (from dist)
+        run: node tests/e2e/sm-201/build-react-fixture.mjs
+      - name: Install Chromium + Firefox browsers
+        run: npx playwright install --with-deps chromium firefox
+      - name: Run SM-201 native ownership qualification
+        run: |
+          set -o pipefail
+          mkdir -p ci-diagnostics
+          PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/sm-201.json \
+            npx playwright test --config=tests/e2e/sm-201/playwright.config.ts \
+            --project=chromium --project=firefox 2>&1 \
+            | tee ci-diagnostics/sm-201.log
+      - name: Upload SM-201 diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-201-controlled-selection-diagnostics
+          path: |
+            ci-diagnostics/sm-201.log
+            ci-diagnostics/sm-201.json
+            test-results/
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
   # W1-P1.3 deterministic Chromium keyboard certification (R18E).
   #
   # The Task-2 / Task-3 keyboard suites run ONLY here, on the EXACT recorded
