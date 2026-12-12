@@ -1,0 +1,228 @@
+name: SM-200 Hosted Native Qualification
+
+# SM-200-SPARSE-PROJECTION-01-R2 — hosted native qualification & negative controls.
+#
+# Per browser engine (chromium, firefox, webkit) this runs, against REAL browsers + native IndexedDB:
+#   1. candidate acceptance        — local build returns exact windows at 100k AND 250k, flat+grouped
+#   2. published negative control  — the published @smilodon/data-hub reproduces the unbounded-spread
+#                                    RangeError at/above the engine's crash floor (strict; WebKit probes)
+# and, once per run (node job), the published Node-side projection reproduction.
+# The `aggregate` job is the single fail-closed gate (§8): a skipped, BLOCKED, missing, or partial
+# engine fails the run — it never infers a pass from an absent record.
+#
+# Deliberately NOT on every PR: this is a heavy multi-engine native qualification. Dispatch or nightly.
+#
+# Runner image: ubuntu-24.04 (GA noble). Do NOT use ubuntu-latest — it now resolves to Ubuntu 26.04,
+# whose packages.microsoft.com apt feed is absent, which breaks `playwright install --with-deps`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      published_version:
+        description: 'Published @smilodon/data-hub version to use as the negative control'
+        required: false
+        default: '1.0.0'
+  schedule:
+    - cron: '0 7 * * *' # nightly at 07:00 UTC (after the 06:00 D1 qualification)
+
+# Only one hosted qualification per branch needs to run at a time; a newer dispatch supersedes.
+concurrency:
+  group: sm200-hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PUBLISHED_VERSION: ${{ github.event.inputs.published_version || '1.0.0' }}
+
+jobs:
+  native-browser:
+    name: "browser:${{ matrix.engine }} — candidate + negative control"
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Record pinned Playwright + browser revisions
+        run: |
+          node -e "console.log('playwright', require('playwright/package.json').version)"
+          node -e "const b=require('playwright-core/browsers.json').browsers.find(x=>x.name==='${{ matrix.engine }}'); console.log('${{ matrix.engine }}', b.revision, b.browserVersion)"
+
+      # Install ONLY this matrix leg's engine (with its OS dependencies) so a WebKit dependency issue
+      # cannot fail the Chromium/Firefox legs and vice versa.
+      - name: Install ${{ matrix.engine }} (with OS deps)
+        run: npx playwright install --with-deps ${{ matrix.engine }}
+
+      - name: Public artifact identity (negative-control target)
+        run: npm view @smilodon/data-hub@${PUBLISHED_VERSION} version dist.integrity || true
+
+      # Candidate acceptance, per engine (100k + 250k, flat + grouped). Evidence path is unique per
+      # engine so the uploaded file never collides across the matrix.
+      - name: Candidate acceptance (${{ matrix.engine }})
+        env:
+          SM200_ENGINE: ${{ matrix.engine }}
+        run: |
+          node packages/data-hub/qualification/sm200-published-projection/run-large-projection.mjs \
+            --mode candidate --browser ${{ matrix.engine }} --sizes 100000,250000 \
+            --evidence-path "evidence/candidate-${{ matrix.engine }}.json"
+
+      # Strict published negative control, per engine. The `--sizes` MUST include the engine's crash
+      # floor, otherwise the strict check fails closed ("floor was not exercised"). Chromium's measured
+      # floor is 250k; Firefox's is 600k. WebKit's floor is not yet measured on a provisioned host, so
+      # its floor is unknown and the harness probes within a bounded budget — a non-reproduction there
+      # is an honest INCONCLUSIVE (relayed by the aggregator), never a pass.
+      - name: Published negative control (${{ matrix.engine }})
+        if: always()
+        env:
+          SM200_ENGINE: ${{ matrix.engine }}
+          SM200_PUBLISHED_VERSION: ${{ env.PUBLISHED_VERSION }}
+        run: |
+          case "${{ matrix.engine }}" in
+            chromium) NC_SIZES="100000,250000" ;;
+            firefox)  NC_SIZES="250000,600000" ;;
+            *)        NC_SIZES="100000,250000" ;; # webkit probes (sizes not used)
+          esac
+          node packages/data-hub/qualification/sm200-published-projection/run-large-projection.mjs \
+            --mode negative-control --browser ${{ matrix.engine }} --sizes "$NC_SIZES" \
+            --evidence-path "evidence/negative-control-${{ matrix.engine }}.json"
+
+      - name: Upload ${{ matrix.engine }} evidence (attempt ${{ github.run_attempt }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm200-evidence-${{ matrix.engine }}-attempt-${{ github.run_attempt }}
+          path: |
+            evidence/candidate-${{ matrix.engine }}.json
+            evidence/negative-control-${{ matrix.engine }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Node-side negative control: verify + reproduce the published projection overflow directly (fast,
+  # deterministic, engine-agnostic). Distinct from the native worker_threads proof in the unit suite.
+  node-control:
+    name: "node — published projection reproduction"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Published Node-side reproduction
+        env:
+          SM200_PUBLISHED_VERSION: ${{ env.PUBLISHED_VERSION }}
+        run: |
+          node packages/data-hub/qualification/sm200-published-projection/published-node-control.mjs \
+            --evidence-path "evidence/published-node.json"
+      - name: Upload node evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm200-evidence-node-attempt-${{ github.run_attempt }}
+          path: evidence/published-node.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Native worker-thread proof (§6): REAL `node:worker_threads` execution of the 250k projection build
+  # (flat, alternating-group, contiguous-5-group), asserting `threadId !== 0`. This is the off-thread
+  # proof, distinct from the Node-side spread reproduction and the in-browser provider path. A failure
+  # here blocks settlement (it is a `needs` of `aggregate`).
+  native-worker:
+    name: "native worker — 250k off-thread builds"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Native worker-thread 250k spec
+        run: |
+          ./node_modules/.bin/vitest run --config packages/data-hub/vitest.config.ts \
+            packages/data-hub/tests/sparse/sm200-native-worker.spec.ts \
+            --reporter=verbose 2>&1 | tee native-worker.log
+          # Fail closed if the 3 native tests are not all "passed" (guards against a filter/skip that
+          # exits 0 with fewer tests than expected).
+          node -e '
+            const log = require("fs").readFileSync("native-worker.log", "utf8");
+            const m = log.match(/(\d+)\s+passed/);
+            const passed = m ? Number(m[1]) : 0;
+            if (passed < 3) { console.error(`expected >=3 native worker tests passed, saw ${passed}`); process.exit(1); }
+            console.log(`native worker: ${passed} tests passed`);
+          '
+      - name: Upload native worker log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm200-native-worker-attempt-${{ github.run_attempt }}
+          path: native-worker.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Fail-closed aggregation gate (§8). Downloads every engine's evidence for THIS attempt and refuses
+  # to declare PASS unless every expected engine × size × scenario record is present and passing, the
+  # per-engine negative control PASSes (or is an explicitly-permitted INCONCLUSIVE), and the Node
+  # control PASSes.
+  aggregate:
+    name: "aggregate — fail-closed gate"
+    needs: [native-browser, node-control, native-worker]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download all per-engine evidence (attempt ${{ github.run_attempt }})
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sm200-evidence-*-attempt-${{ github.run_attempt }}
+          path: evidence
+          merge-multiple: true
+
+      - name: List downloaded evidence
+        run: ls -la evidence || true
+
+      - name: Aggregate verdict (fail-closed)
+        env:
+          # A failed upstream job must fail the gate even when its evidence file is absent/partial.
+          BROWSER_RESULT: ${{ needs.native-browser.result }}
+          NODE_RESULT: ${{ needs.node-control.result }}
+          NATIVE_WORKER_RESULT: ${{ needs.native-worker.result }}
+        run: |
+          if [ "$NATIVE_WORKER_RESULT" != "success" ] || [ "$NODE_RESULT" != "success" ]; then
+            echo "::error::upstream job failed (native-browser=$BROWSER_RESULT node-control=$NODE_RESULT native-worker=$NATIVE_WORKER_RESULT)"
+            exit 1
+          fi
+          node packages/data-hub/qualification/sm200-published-projection/aggregate-qualification.mjs \
+            --sizes 100000,250000 \
+            --candidate chromium=evidence/candidate-chromium.json \
+            --candidate firefox=evidence/candidate-firefox.json \
+            --candidate webkit=evidence/candidate-webkit.json \
+            --negative-control chromium=evidence/negative-control-chromium.json \
+            --negative-control firefox=evidence/negative-control-firefox.json \
+            --negative-control webkit=evidence/negative-control-webkit.json \
+            --allow-inconclusive-negative-control webkit \
+            --published-node evidence/published-node.json \
+            --out aggregate-verdict.json
+
+      - name: Upload aggregate verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm200-aggregate-verdict-attempt-${{ github.run_attempt }}
+          path: aggregate-verdict.json
+          if-no-files-found: warn
+          retention-days: 30

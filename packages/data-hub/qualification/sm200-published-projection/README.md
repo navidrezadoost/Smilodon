@@ -144,3 +144,75 @@ Fast, no-IndexedDB regression coverage lives in the unit suite:
   execution — the real off-thread proof is `sm200-native-worker.spec.ts`.
 - `tests/sparse/sm200-provider-e2e.spec.ts` — real provider first/mid/final windows, revision
   invalidation, cancellation.
+
+## R2 — hosted native qualification & settlement
+
+R2 turns the local harness into a **hosted, fail-closed qualification** that can settle the issue on
+real CI runners (not just a developer machine). It changes no product code — only this qualification
+tooling.
+
+### New modes on `run-large-projection.mjs`
+
+- `--mode negative-control` — **strict** published-artifact reproduction. The published archive MUST
+  reproduce the unbounded-spread `RangeError` at/above the engine's crash floor. On an engine whose
+  floor is KNOWN (chromium 250k, firefox 600k) no-crash at the floor is a **FAIL**. On WebKit the
+  floor is **UNKNOWN**, so the run *probes* upward (bounded by `SM200_PROBE_MAX` default 1.2M,
+  `SM200_PROBE_STEP` default 200k, `SM200_PROBE_BUDGET_MS` default 45 min) and reports PASS (floor
+  found + reproduced) or **INCONCLUSIVE** (budget exhausted / artifact appears fixed) — never a
+  fabricated pass.
+- `--evidence-path <file>` — write evidence to an explicit path so distinct engines / attempts never
+  overwrite each other.
+- Exit codes are verdict-driven: `PASS=0, FAIL=1, BLOCKED=3, INCONCLUSIVE=4`.
+
+### Provenance (`provenance.mjs`)
+
+Every record stamps `candidateSha`, the workflow run/attempt (`GITHUB_*`), Node/platform/arch, runner
+image, CPU/memory, and the resolved Playwright version + browser revision/version. The aggregator
+rejects any record whose provenance block is incomplete.
+
+### Node-side control (`published-node-control.mjs`)
+
+Verifies the published archive (version + sha512) and reproduces the defect by driving the published
+`runBuildNavProjectionRequest` directly at 60k (ok) / floor (130k, RangeError) / 250k (RangeError) —
+fast and engine-agnostic. This is Node evidence, distinct from the native `worker_threads` off-thread
+proof (`sm200-native-worker.spec.ts`).
+
+### Fail-closed aggregator (`aggregate-qualification.mjs`)
+
+The single settlement gate. It reads one evidence record per engine per phase (matched by explicit
+`--candidate <engine>=<path>` / `--negative-control <engine>=<path>` pairs), requires:
+
+- candidate PASS on **every** engine × size × scenario, with verified cleanup, no page errors, and
+  complete provenance;
+- negative control PASS (or an explicitly-permitted `INCONCLUSIVE`, e.g. WebKit via
+  `--allow-inconclusive-negative-control webkit`);
+- the Node control PASS when supplied.
+
+A missing / BLOCKED / partial / skipped record is a **FAIL** — the gate never infers a pass from an
+absent file. It writes `aggregate-verdict.json` and exits `0` (PASS) / `1` (FAIL) / `3` (only-an-allowed
+INCONCLUSIVE remains).
+
+### Hosted workflow (`.github/workflows/sm200-hosted-qualification.yml`)
+
+Runs by `workflow_dispatch` or nightly. Pinned to **`ubuntu-24.04`** (GA) — *not* `ubuntu-latest`,
+which now resolves to Ubuntu 26.04 and breaks `playwright install --with-deps` (its
+`packages.microsoft.com` apt feed is absent). Jobs:
+
+- `native-browser` — matrix `[chromium, firefox, webkit]`, `fail-fast: false`; per engine installs
+  only that engine (`npx playwright install --with-deps <engine>`), runs candidate then negative
+  control, uploads per-engine evidence (`...-attempt-<n>`).
+- `node-control` — published Node-side reproduction.
+- `native-worker` — the real `node:worker_threads` 250k off-thread spec, with a hard `>=3 passed`
+  assertion so a filtered/skipped run cannot pass.
+- `aggregate` — `needs: [native-browser, node-control, native-worker]`, downloads all evidence for
+  this attempt and runs the fail-closed gate; a failed upstream job also fails the gate.
+
+```bash
+# local dry run of the gate against per-engine evidence files:
+node qualification/sm200-published-projection/aggregate-qualification.mjs \
+  --sizes 100000,250000 \
+  --candidate chromium=evidence/candidate-chromium.json \
+  --negative-control chromium=evidence/negative-control-chromium.json \
+  --allow-inconclusive-negative-control webkit \
+  --out aggregate-verdict.json
+```
