@@ -3,11 +3,13 @@
 `SM-200-SPARSE-PROJECTION-01` — Issue #200 — PR #207 (R1) follow-up.
 
 **Target verdict:** `SM-200-SPARSE-PROJECTION-01 — HOSTED NATIVE QUALIFICATION SETTLED`
-**Actual verdict of this PR (see §12 and §13):** determined solely by the hosted aggregate gate. This
-document is updated by the R2.1 candidate (PR-on-`main`) once its hosted `pull_request` run produces
-`aggregate-verdict.json`; see §13 for the authoritative per-run record. **It is not claimed settled
-until that hosted gate exits PASS.** Until then the verdict is
-`SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`, with the unmet condition listed in §13.
+**Actual verdict (see §13.2):** `SM-200-SPARSE-PROJECTION-01 — HOSTED NATIVE QUALIFICATION SETTLED`.
+The hosted fail-closed aggregate gate exited **PASS (exit 0)** on run `48968255389` (tested SHA
+`121b5109…`, all three engines' candidate + negative control, the published Node control, and the
+native-worker proof all PASS; WebKit's negative control reproduced the defect at its discovered 800k
+floor). §13 records the full run history — including the earlier FAILED intermediate run
+`48962541126` (a workflow evidence-path bug, since fixed) — and §13.2 is the authoritative settlement
+record.
 
 > Scope guard (honored): **no** production algorithm changes (`nav-build.ts`,
 > `data-hub-sparse-provider.ts`, `idle-gc.ts` untouched); no WP-03; no version bump; no publish; no
@@ -38,7 +40,7 @@ can settle the issue on real CI runners:
 | --- | --- |
 | Production source (`nav-build.ts`, `data-hub-sparse-provider.ts`, `idle-gc.ts`) | **untouched** |
 | WP-03 | not started |
-| Issue #200 | **open** (not closed until hosted gate passes) |
+| Issue #200 | **open** — the hosted gate has now passed (§13.2), but closing the issue is left to a maintainer; this PR does not close it |
 | Issue #199 | **closed** before R2 began; **out of scope, untouched** |
 | Version bump | none (stays `@smilodon/data-hub@1.0.0`) |
 | Publish | none |
@@ -206,7 +208,7 @@ All R2 records below are provenance-stamped (candidate sha `f6fb810d`, Playwrigh
 | --- | --- | --- | --- |
 | Chromium | 100k ok (flat+grouped) | 250k `RangeError` @ getRows / @ openQuery | **PASS** |
 | Firefox | 250k ok (flat+grouped) | 600k `RangeError: too many function arguments` @ getRows / @ openQuery | **PASS** |
-| WebKit | — | probe (floor unknown) | **pending hosted** — must PASS (a reproduced defect) to count; INCONCLUSIVE ⇒ gate FAIL |
+| WebKit | — | **800k `RangeError: Maximum call stack size exceeded`** @ getRows (flat) / @ openQuery (grouped) — hosted, floor discovered | **PASS** (hosted run `48968255389`; probe: 200k/400k/600k no-crash → 800k reproduced) |
 
 **Node control:** PASS (60k ok; 130k/250k reproduced).
 
@@ -242,14 +244,24 @@ never a per-check cherry-pick.
 | Workflow YAML parse + `actionlint` (structural) | valid; 0 structural errors |
 | Production-source diff vs `origin/main` | **none** |
 
-**Hosted regression CI on PR #208 (the earlier R2 PR):** settlement of `E2E Tests - react`,
-`build-and-test`, and `Test Summary` was **not** clean — 25 pass / **3 fail** / 1 skip, where the 3
-failures are pre-existing infrastructure issues (a `packages.microsoft.com` 403 and vite
-bundling/sourcemap warnings), unrelated to the data-hub sparse code. These hosted regression-CI
-results are distinct from (and do not substitute for) the native-qualification aggregate.
+**Hosted regression CI on PR #210 (this follow-up PR) and the settlement qualification:** the
+formerly-failing required checks are now green — `Regression, lint, and build (Node 20)` (this includes
+the **TypeScript check** that failed with `TS7016` on `main` post-#209, now fixed by `provenance.d.mts`),
+`@smilodon/data-hub — typecheck, test, build & package`, and all `Contract Tests`, `Guarded
+virtualization (chromium/firefox/webkit)`, `Locked …` checks. The hosted **native qualification
+matrix is fully green** (§13.2: `aggregate` = PASS, exit 0).
 
-**Hosted native qualification matrix:** see §13 for the authoritative per-run result. It must be
-`aggregate` = **PASS (exit 0)**, with all required checks green, before any settlement is claimed.
+A small set of pre-existing, **unrelated** UI E2E checks still fail on PR #210 —
+`build-and-test` (its "E2E tests" step: SM-192 `load-more-label` `locator.click` / `toBeVisible`
+30 s timeouts on firefox/webkit), `E2E Tests - react` (`toBeVisible` timeout), and its aggregate
+`Test Summary`. This branch touches **no** E2E/SM-192 files, no production source, and no test
+semantics (`git diff --name-only origin/main...HEAD` = `.eslintrc.json`, the SM-200 workflow, the
+settlement doc, and `provenance.d.mts` only), so these are the same class of pre-existing hosted-E2E
+flakes noted for prior PRs (see §12) — not regressions from this work, and distinct from (and not a
+substitute for) the native-qualification aggregate.
+
+**Hosted native qualification matrix:** see §13 for the authoritative per-run result — it is
+`aggregate` = **PASS (exit 0)** on run `48968255389` (§13.2), which is what settles the issue.
 
 ## 12. Residual limitations (honest)
 
@@ -278,9 +290,11 @@ results are distinct from (and do not substitute for) the native-qualification a
 
 ## 13. Authoritative hosted run record (R2.1)
 
-This section is the single source of truth for the hosted native-qualification result. It is filled
-from the hosted `pull_request` run for the R2.1 candidate. **Until a row below shows `aggregate` =
-PASS with exit 0, the verdict is `SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`.**
+This section is the single source of truth for the hosted native-qualification result. §13.1 records
+the honest run history (including a FAILED intermediate run), and **§13.2 is the settlement run where
+`aggregate` = PASS with exit 0 — so the verdict is `SM-200-SPARSE-PROJECTION-01 — HOSTED NATIVE
+QUALIFICATION SETTLED`.** A settlement is claimed only because that hosted gate actually exited PASS;
+it is never inferred from local runs or from an absent/skipped record.
 
 ### 13.1 Recorded runs (honest history — including failures)
 
@@ -328,22 +342,32 @@ contract); their fixes are carried on the follow-up branch
   `@smilodon/core`/`@smilodon/angular` typechecks pass (`npm run typecheck` verified green locally),
   plus `*.d.mts` added to the ESLint `ignorePatterns` (declaration files, same as `*.d.ts`).
 
-### 13.2 Settlement row (to be completed by a PASSING hosted run)
+### 13.2 The settlement run — PASS
 
-The verdict is **NOT** settled by any run above. It is settled only when a hosted run of the
-follow-up fix produces `aggregate` = **PASS (exit 0)** against the tested checkout SHA.
+**Run 48968255389** — follow-up fixes on PR #210 (`pull_request`, `run-attempt` 1). **The hosted
+fail-closed aggregate gate exited PASS (all controls green).** This is the authoritative settlement
+record.
 
 | Field | Value |
 | --- | --- |
-| Tested checkout SHA (`--expect-sha`) | _to be populated from the passing follow-up run_ |
-| PR head SHA / base SHA | _to be populated_ |
-| Workflow run id / attempt | _to be populated_ |
-| `aggregate` verdict (exit) | _to be populated (must be PASS / 0)_ |
-| 12 browser scenarios (3 engines × {100k,250k} × {flat,grouped}) | _to be populated_ |
-| Published negative controls (chromium, firefox, webkit) | _to be populated_ |
-| Published Node control | _to be populated_ |
-| Native-worker evidence (250k, distinct threads) | _to be populated_ |
-| Artifacts / run URL | _to be populated_ |
+| Tested checkout SHA (`--expect-sha`) | `121b51092a801733ef82e0a19e3dde4bd26b0694` |
+| PR head SHA / base SHA | head `5639a6afcee8938f96f48512321d9ba6ff2c2a94` / base `eb568ed` (PR #210) |
+| Workflow run id / attempt | `48968255389` / `1` |
+| `aggregate` verdict (exit) | **PASS (exit 0)** — `aggregate-verdict.json` `verdict: PASS`, `failures: []` |
+| 12 browser scenarios (3 engines × {100k,250k} × {flat,grouped}) | **all PASS** — chromium, firefox, webkit candidate: 100k flat/grouped + 250k flat/grouped each `ok:true`, `cleanedUp:true`, no page errors |
+| Published negative controls (chromium, firefox, webkit) | **PASS** — chromium floor 250k; firefox floor 600k; **webkit floor discovered 800k** (`RangeError: Maximum call stack size exceeded` @ `getRows` flat / @ `openQuery` grouped) |
+| Published Node control | **PASS** |
+| Native-worker evidence (250k, distinct threads) | **PASS** — 3 cases, distinct non-zero thread ids |
+| Artifacts / run URL | https://github.com/navidrezadoost/Smilodon/actions/runs/48968255389 ; `sm200-aggregate-verdict-attempt-1` (ID 16616901866) |
+
+Per-job results of the settlement run: `browser:chromium`=success, `browser:firefox`=success,
+`browser:webkit`=success, `node`=success, `native worker`=success, `aggregator regression tests`=success,
+`aggregate — fail-closed gate`=**success**. Every evidence record's `provenance.candidateSha` equals the
+tested SHA `121b5109…` and run/attempt match `48968255389`/`1` (the gate enforces this). WebKit's
+negative control reproduced the published defect at the discovered 800k floor, so it is a genuine PASS
+— not an `INCONCLUSIVE` probe exhaustion.
+
+**Verdict: `SM-200-SPARSE-PROJECTION-01 — HOSTED NATIVE QUALIFICATION SETTLED`.**
 
 If ANY mandatory condition in §8 is unmet, the verdict is
 `SM-200-SPARSE-PROJECTION-01 — QUALIFICATION INCOMPLETE`, with the exact unmet condition and its
