@@ -291,6 +291,29 @@ test.describe('SM-201 controlled selection ownership (native)', () => {
     });
   }
 
+  test('pagination — acknowledged page append preserves accepted pages and selection', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => (window as any).__sm201.paginated(['p1-1']));
+    await page.waitForFunction(() => {
+      const el = document.querySelector('enhanced-select') as any;
+      return JSON.stringify(el.getSelectedValues?.()) === JSON.stringify(['p1-1']);
+    });
+    const initialCount = await page.evaluate(() => (window as any).__sm201.loadedItemCount());
+    expect(initialCount).toBe(2); // page 1 only
+
+    // Append page 2 (acknowledged remote pagination).
+    await page.evaluate(() => (window as any).__sm201.paginate());
+    await page.waitForFunction(() => (window as any).__sm201.loadedItemCount() === 4);
+    await settle(page);
+    const finalCount = await page.evaluate(() => (window as any).__sm201.loadedItemCount());
+    expect(finalCount).toBe(4); // page 1 preserved + page 2 appended
+    const p = await probe(page);
+    // Selection survives the append; no consumer callback during pagination.
+    expect(p.native).toEqual(['p1-1']);
+    expect(p.onChangeLog).toEqual([]);
+    expect(p.sameElement).toBe(true);
+  });
+
   test('hydration — server-side selection resolves without firing onChange', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => {
