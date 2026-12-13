@@ -16,7 +16,7 @@ import {
   largeDataset,
   searchableItems,
 } from './fixtures/test-data';
-import { createElement } from 'react';
+import React, { createElement } from 'react';
 
 const reactItems = basicItems as unknown as SelectItem[];
 
@@ -744,8 +744,27 @@ class ReactContractTests extends ContractTestRunner {
   
   async clearsViaImperativeAPI(): Promise<ContractTestResult> {
     return this._runContract(async () => {
+      // Controlled (SM-201): an imperative clear is a *proposal*. It is
+      // observable as a committed clear only when the controlled parent accepts
+      // it (here: commit every onChange), exactly as a real controlled consumer
+      // would.
       let handle: SelectHandle | null = null;
-      const result = render(createElement(Select, { items: reactItems, value: '1', ref: (value: SelectHandle | null) => { handle = value; } }));
+      let committedValue: unknown = '1';
+      let rerender: (() => void) | null = null;
+      const Controlled = () => {
+        const [, force] = React.useState(0);
+        rerender = () => force((n) => n + 1);
+        return createElement(Select, {
+          items: reactItems,
+          value: committedValue as string,
+          onChange: (value: unknown) => {
+            committedValue = value;
+            rerender?.();
+          },
+          ref: (value: SelectHandle | null) => { handle = value; },
+        });
+      };
+      const result = render(createElement(Controlled));
       this.cleanup = result.unmount;
       await waitFor(() => expect(handle?.getSelectedValues()).toEqual(['1']));
       act(() => handle!.clear());

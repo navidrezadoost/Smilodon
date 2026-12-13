@@ -327,11 +327,25 @@ describe('W1-R3A selection compatibility projection', () => {
       clickOption(select, 1);
 
       expect(order).toEqual(['select', 'change']);
+      // SM-201: pointer proposals carry additive `reason` provenance; the
+      // selection payload itself is unchanged.
       expect(changes.at(-1)).toEqual({
         selectedItems: [makeItems()[1]],
         selectedValues: ['BAN'],
         selectedIndices: [1],
+        reason: 'pointer',
       });
+    });
+
+    it('SM-201: user proposals carry a reason but no operationId', () => {
+      select.updateConfig({ selection: { mode: 'multi' } });
+      select.setItems(makeItems());
+      const changes: any[] = [];
+      select.addEventListener('change', (e) => changes.push((e as CustomEvent).detail));
+      clickOption(select, 1);
+      const detail = changes.at(-1);
+      expect(detail.reason).toBe('pointer');
+      expect('operationId' in detail).toBe(false);
     });
 
     it('preserves clear behavior: clear() empties selection and emits change', () => {

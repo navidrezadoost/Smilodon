@@ -39,6 +39,9 @@ declare global {
     __sm201: {
       single: (mode: Mode, initial?: string, deferMs?: number) => void;
       multi: (mode: Mode, initial?: string[], deferMs?: number) => void;
+      hydrated: (mode: Mode, initial?: string[], fetchSelectedItems?: (values: string[]) => Promise<Rec[]>) => void;
+      setDir: (dir: 'ltr' | 'rtl') => void;
+      removeChip: (index: number) => void;
       probe: () => {
         native: string[];
         rendered: string[];
@@ -46,6 +49,8 @@ declare global {
         sameElement: boolean;
         activeTag: string | null;
         committedDisplay: string;
+        dir: string;
+        hostIsEnhanced: boolean;
       };
       setCommitted: (values: string | string[] | null) => void;
       clear: () => void;
@@ -60,11 +65,15 @@ const handleRef: { current: SelectHandle | null } = { current: null };
 let hostElement: HTMLElement | null = null;
 let setCommittedExternal: (values: string | string[] | null) => void = () => {};
 
+type HydrateFn = (values: string[]) => Promise<Rec[]>;
+
 function makeParent(
   multiple: boolean,
   mode: Mode,
   initialValues: string[],
   deferMs: number,
+  serverHydrate?: HydrateFn,
+  dir: 'ltr' | 'rtl' = 'ltr',
 ) {
   return function Parent() {
     const initial = multiple ? initialValues : initialValues[0] ?? '';
@@ -90,12 +99,17 @@ function makeParent(
       }
       // 'reject' => do nothing.
     };
+    const config = serverHydrate
+      ? { serverSide: { enabled: true, fetchSelectedItems: serverHydrate } }
+      : undefined;
     return (
       <Select
         ref={handleRef as any}
         items={ITEMS}
         multiple={multiple}
         value={value as any}
+        config={config as any}
+        direction={dir}
         searchable
         onChange={onChange as any}
       />
@@ -147,15 +161,51 @@ function selectedValuesFromRendered(multiple: boolean): string[] {
 }
 
 let currentMultiple = false;
+let currentDir: 'ltr' | 'rtl' = 'ltr';
+let currentHydrator: HydrateFn | undefined;
+let currentMode: Mode = 'accept';
+let currentInitial: string[] = [];
 
 window.__sm201 = {
   single: (mode, initial = 'alpha', deferMs = 40) => {
     currentMultiple = false;
+    currentDir = 'ltr';
+    currentHydrator = undefined;
+    currentMode = mode;
+    currentInitial = [initial];
     mount(React.createElement(makeParent(false, mode, [initial], deferMs)));
   },
   multi: (mode, initial = ['alpha'], deferMs = 40) => {
     currentMultiple = true;
+    currentDir = 'ltr';
+    currentHydrator = undefined;
+    currentMode = mode;
+    currentInitial = initial;
     mount(React.createElement(makeParent(true, mode, initial, deferMs)));
+  },
+  hydrated: (mode, initial = ['alpha'], fetchSelectedItems) => {
+    currentMultiple = true;
+    currentMode = mode;
+    currentInitial = initial;
+    currentHydrator = fetchSelectedItems;
+    mount(React.createElement(makeParent(true, mode, initial, 40, fetchSelectedItems, currentDir)));
+  },
+  setDir: (dir) => {
+    currentDir = dir;
+    mount(
+      React.createElement(
+        makeParent(currentMultiple, currentMode, currentInitial, 40, currentHydrator, currentDir),
+      ),
+    );
+  },
+  removeChip: (index) => {
+    const el = document.querySelector('enhanced-select');
+    const shadow = el?.shadowRoot;
+    if (!shadow) throw new Error('no shadow');
+    const buttons = Array.from(shadow.querySelectorAll('[part="chip-remove"]')) as HTMLElement[];
+    const btn = buttons[index];
+    if (!btn) throw new Error(`no chip-remove ${index}`);
+    btn.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
   },
   setCommitted: (values) => setCommittedExternal(values),
   clear: () => handleRef.current?.clear(),
@@ -180,6 +230,8 @@ window.__sm201 = {
       sameElement: hostElement !== null ? el === hostElement : true,
       activeTag: active ? active.tagName.toLowerCase() : null,
       committedDisplay: display,
+      dir: (el?.getAttribute('dir') ?? '') as string,
+      hostIsEnhanced: Boolean(el && el.tagName.toLowerCase() === 'enhanced-select'),
     };
   },
 };

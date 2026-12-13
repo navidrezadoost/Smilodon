@@ -53,6 +53,25 @@ interface ReactRendererCacheEntry {
   root: Root;
 }
 
+/**
+ * SM-201 — a controlled write the adapter has issued and is awaiting the
+ * acknowledgement (`change`) of. `kind` distinguishes a parent-value commit
+ * from a rejection/deferral restoration (diagnostics only). Ownership of a
+ * `change` is decided by matching its Core-assigned `operationId` against the
+ * in-flight set; the payload is never consulted.
+ */
+interface ControlledOperation {
+  operationId: string;
+  kind: "commit" | "restore";
+}
+
+/**
+ * SM-201 — maximum number of identified writes issued to converge the native
+ * selection toward the committed value after a restore. Bounds reconciliation to
+ * a finite number of attempts (no unbounded retry loop).
+ */
+const RECONCILE_ATTEMPTS = 2;
+
 const DEFAULT_DATA_LOADING_CONFIG: ResolvedDataLoadingConfig = {
   protocol: "legacy",
   searchMode: "local",
@@ -685,12 +704,18 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
   // SM-201: Single controlled-selection reconciliation authority.
   // The adapter owns the committed React `value` and reconciles the native
   // selection toward it after any native proposal that the parent rejects or
-  // defers. `restoreLedgerRef` correlates the change events produced by the
-  // adapter's OWN restoration `setSelectedValues` calls so they are not
-  // re-forwarded as consumer proposals — genuine proposals have different
-  // values and are always forwarded. `mountedRef` gates async restoration
-  // completion so an unmounted instance never takes ownership.
-  const restoreLedgerRef = useRef<Array<{ values: Array<string | number> }>>([]);
+  // defers. Ownership of a `change` event is decided EXCLUSIVELY by the
+  // operation identity Core attaches to it (`detail.operationId`, carried from
+  // `setSelectedValues(values, { operationId })`): a `change` whose operationId
+  // the adapter itself issued is its own restoration and is swallowed; every
+  // other `change` — a genuine proposal, even if its payload equals the committed
+  // value — is forwarded exactly once. `inflightOperationsRef` tracks the
+  // adapter-issued operations currently awaiting acknowledgement so a superseded
+  // one is never reconciled; `pendingRestoreTokenRef` supersedes stale
+  // reconciliation continuations; `mountedRef` gates all async completion so an
+  // unmounted instance never takes ownership.
+  const inflightOperationsRef = useRef<Map<string, ControlledOperation>>(new Map());
+  const operationSeqRef = useRef(0);
   const pendingRestoreTokenRef = useRef(0);
   const mountedRef = useRef(true);
   const [acceptedProtocol, setAcceptedProtocol] = useState<"legacy" | "acknowledged">("legacy");
@@ -726,9 +751,8 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
   }, []);
 
   // Normalize the committed controlled value into the same shape Core reports
-  // from `getSelectedValues()` so comparisons are faithful:
+  // from `getSelectedValues()`:
   // - single select's empty sentinel (`""`) means "nothing selected" => `[]`
-  // - array order is ignored (membership is authoritative for ownership)
   const normalizeCommittedValues = useCallback(
     (candidate: SelectComponentProps["value"]): Array<string | number> => {
       const values = toValueArray(candidate);
@@ -737,9 +761,9 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     [toValueArray],
   );
 
-  const committedValuesRef = useRef<Array<string | number>>([]);
-  committedValuesRef.current = toValueArray(value);
-
+  // Membership comparison (order-independent). Used only to decide whether the
+  // native selection already matches the committed value — NEVER to attribute a
+  // `change` event (attribution is by operationId only).
   const areValueSetsEqual = useCallback(
     (left: Array<string | number>, right: Array<string | number>) => {
       if (left.length !== right.length) return false;
@@ -754,77 +778,84 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     [],
   );
 
-  // Consume the ledger entry for an adapter-initiated restoration whose change
-  // event has just arrived. Returns true when this change was caused by our own
-  // restoration and must therefore NOT be forwarded as a consumer proposal.
-  const consumeInternalRestore = useCallback(
-    (values: Array<string | number>) => {
-      const ledger = restoreLedgerRef.current;
-      const index = ledger.findIndex((entry) => areValueSetsEqual(entry.values, values));
-      if (index === -1) return false;
-      ledger.splice(index, 1);
-      return true;
-    },
-    [areValueSetsEqual],
+  // Core's emitted values may be any shape; compare them in the adapter's
+  // normalized space so a single-select sentinel matches its committed form.
+  const currentNativeValues = useCallback(
+    (element: any): Array<string | number> =>
+      normalizeCommittedValues(element?.getSelectedValues?.() ?? []),
+    [normalizeCommittedValues],
   );
 
-  // The single owned reconciliation primitive. Any adapter code that changes the
-  // native selection in controlled mode (the controlled commitment effect, a
-  // rejected/deferred proposal restore, or an async post-settle reconcile) routes
-  // through here so that exactly one ledger entry is recorded per restoration and
-  // the resulting change event is swallowed. The distinct `payloadValues` let a
-  // future single/multi coercion in Core still be correlated precisely.
-  const restoreSelection = useCallback(
-    (
-      element: any,
-      payloadValues: Array<string | number>,
-      expectedValues: Array<string | number> = payloadValues,
-    ) => {
-      if (!element?.setSelectedValues) return undefined;
-      restoreLedgerRef.current.push({ values: expectedValues });
-      return element.setSelectedValues(payloadValues);
+  // Issue a uniquely-identified controlled write. The operationId is the ONLY
+  // thing that lets the change handler recognise the write's own `change`.
+  const issueOperationId = useCallback(
+    (kind: ControlledOperation["kind"]) => {
+      operationSeqRef.current += 1;
+      const operationId = `sm-201:${kind}:${operationSeqRef.current}`;
+      inflightOperationsRef.current.set(operationId, { operationId, kind });
+      return operationId;
     },
     [],
   );
 
-  // Reconcile the native selection toward the committed controlled value. If the
-  // native selection diverges (a rejected or deferred proposal), restore it and
-  // record the correlation entry so the restore's own change is not forwarded.
+  // Invalidate every in-flight controlled write (a newer write has superseded
+  // them). Their continuations become no-ops and their `change` events, if they
+  // somehow still arrive, are treated as ordinary proposals rather than as the
+  // adapter's own restoration.
+  const invalidateInflightOperations = useCallback(() => {
+    inflightOperationsRef.current.clear();
+  }, []);
+
+  // Reconcile the native selection toward the committed controlled value. Issues
+  // a uniquely-identified write and, after it settles, re-checks convergence,
+  // retrying through a fresh identified write at most `RECONCILE_ATTEMPTS` times
+  // (never an unbounded loop). A superseded token or unmount aborts.
   const reconcileControlledSelection = useCallback(
     (element: any) => {
       const token = ++pendingRestoreTokenRef.current;
-      // In controlled mode `value` is always defined (that is what makes it
-      // controlled). An empty array is a valid committed value (multi clear), so
-      // it must be restored too; only a genuinely undefined prop is skipped.
+      // In controlled mode `value` is always defined inside this effect/handler
+      // path; an undefined prop is genuinely "do not own".
       if (value === undefined) return;
       const committed = normalizeCommittedValues(value);
-      const current = (element.getSelectedValues?.() ?? []) as Array<string | number>;
-      if (areValueSetsEqual(committed, current)) return;
-      const result = restoreSelection(element, committed);
-      // serverSide Core resolves selection asynchronously; re-check after it
-      // settles so a stale completion cannot leave the native selection diverged.
-      // The committed value still governs because the parent has not changed it.
-      if (result && typeof (result as Promise<void>)?.then === "function") {
-        (result as Promise<void>).then(
-          () => {
-            if (!mountedRef.current || token !== pendingRestoreTokenRef.current) return;
-            const settled = (element.getSelectedValues?.() ?? []) as Array<string | number>;
-            if (!areValueSetsEqual(committed, settled)) restoreSelection(element, committed);
-          },
-          () => {
-            // Restoration failure is recoverable: the next native proposal or
-            // controlled value change triggers another reconciliation pass.
-          },
-        );
-      }
+      if (areValueSetsEqual(committed, currentNativeValues(element))) return;
+
+      const isCurrent = () => mountedRef.current
+        && token === pendingRestoreTokenRef.current
+        && elementRef.current === element;
+
+      const attempt = (remaining: number) => {
+        if (!isCurrent()) return;
+        if (areValueSetsEqual(committed, currentNativeValues(element))) return;
+        if (remaining <= 0) return;
+        // Before issuing the replacement, supersede any still-pending writes so
+        // their late continuations cannot clobber this newer target.
+        invalidateInflightOperations();
+        const operationId = issueOperationId("restore");
+        const result = element.setSelectedValues?.(committed, { operationId });
+        const settle = () => {
+          // The restoration's own `change` consumed the operation; re-check.
+          if (!isCurrent()) return;
+          if (areValueSetsEqual(committed, currentNativeValues(element))) return;
+          attempt(remaining - 1);
+        };
+        if (result && typeof (result as Promise<void>)?.then === "function") {
+          (result as Promise<void>).then(settle, settle);
+        } else {
+          settle();
+        }
+      };
+      attempt(RECONCILE_ATTEMPTS);
     },
-    [value, normalizeCommittedValues, areValueSetsEqual, restoreSelection],
+    [
+      value,
+      normalizeCommittedValues,
+      areValueSetsEqual,
+      currentNativeValues,
+      invalidateInflightOperations,
+      issueOperationId,
+    ],
   );
 
-  // Stable refs so the long-lived Core event subscription can consult the latest
-  // reconciliation logic without being torn down and rebuilt on every render.
-  const consumeInternalRestoreRef = useRef(consumeInternalRestore);
-  consumeInternalRestoreRef.current = consumeInternalRestore;
   const reconcileControlledSelectionRef = useRef(reconcileControlledSelection);
   reconcileControlledSelectionRef.current = reconcileControlledSelection;
 
@@ -1204,7 +1235,7 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     };
 
     const handleChange = (event: Event) => {
-      const { selectedItems, selectedValues } =
+      const { selectedItems, selectedValues, operationId } =
         (event as CustomEvent<ChangeEventDetail>).detail;
       const callbacks = callbackStateRef.current;
       const values = selectedValues as Array<string | number>;
@@ -1219,13 +1250,17 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
         return;
       }
 
-      // Controlled ownership (SM-201). The parent owns `value`. Every change is
-      // first attributed: a change produced by the adapter's own restoration is
-      // swallowed; every other change is a genuine native proposal and is
-      // forwarded exactly once. After forwarding a genuine proposal, reconcile
-      // the native selection back to the committed value in case the parent
-      // rejected or deferred it (the `value` prop is unchanged).
-      if (consumeInternalRestoreRef.current(values)) return;
+      // Controlled ownership (SM-201). The parent owns `value`. Attribution is
+      // by Core operation identity, never by payload: a `change` carrying an
+      // operationId the adapter issued is the adapter's OWN restoration and is
+      // swallowed. Every other `change` is a genuine native proposal — even
+      // when its payload equals the committed value — and is forwarded exactly
+      // once. After forwarding, reconcile the native selection back to the
+      // committed value in case the parent rejected or deferred it.
+      if (operationId !== undefined && inflightOperationsRef.current.has(operationId)) {
+        inflightOperationsRef.current.delete(operationId);
+        return;
+      }
       callbacks.onChange?.(
         callbacks.multiple ? values : nextSingleValue,
         selectedItems as SelectItem[],
@@ -1430,14 +1465,14 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
   }, []);
 
   // SM-201 lifecycle ownership: an unmounted instance must never apply a pending
-  // async restoration or forward a correlated change. Clearing the ledger and
-  // bumping the token makes any in-flight serverSide restoration a no-op.
+  // async restoration, reconcile, or swallow a change. Bumping the token and
+  // dropping the in-flight operations makes every continuation a no-op.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       pendingRestoreTokenRef.current += 1;
-      restoreLedgerRef.current.length = 0;
+      inflightOperationsRef.current.clear();
     };
   }, []);
 
@@ -1565,38 +1600,52 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     if (!element || !isElementUsable || isControlled || hasAppliedInitialValueRef.current) return;
     if (internalValue === undefined) return;
     const values = normalizeCommittedValues(internalValue);
-    const currentValues = (element.getSelectedValues?.() ?? []) as Array<string | number>;
-    if (!areValueSetsEqual(values, currentValues)) restoreSelection(element, values);
+    if (!areValueSetsEqual(values, currentNativeValues(element))) {
+      // Uncontrolled: Core owns selection. A plain (untracked) write keeps the
+      // uncontrolled change forwarded exactly once, preserving prior semantics.
+      element.setSelectedValues?.(values);
+    }
     hasAppliedInitialValueRef.current = true;
-  }, [isElementUsable, isControlled, internalValue, areValueSetsEqual, normalizeCommittedValues, restoreSelection]);
+  }, [isElementUsable, isControlled, internalValue, areValueSetsEqual, normalizeCommittedValues, currentNativeValues]);
 
   // Update selected value when it changes (controlled mode). This is the
-  // commit-time half of the SM-201 reconciliation authority: whenever the
-  // committed React `value` changes the native selection is driven toward it
-  // through the shared `restoreSelection` primitive so the resulting change is
-  // correlated and never re-forwarded as a consumer proposal. Native proposals
-  // that the parent rejects/defer without changing `value` are reconciled by the
-  // Core change handler (see `reconcileControlledSelection`).
+  // commit-time half of the SM-201 reconciliation authority: when the committed
+  // React `value` changes, this effect supersedes any in-flight write and drives
+  // the native selection toward the committed value through a uniquely
+  // identified write, so the resulting change is attributed to the adapter and
+  // never re-forwarded as a consumer proposal. Native proposals the parent
+  // rejects/defers without changing `value` are reconciled by the Core change
+  // handler (see `reconcileControlledSelection`).
   useEffect(() => {
     const element = elementRef.current;
-    if (
-      !element ||
-      !isControlled ||
-      !isElementUsable ||
-      !element.setSelectedValues
-    )
+    if (!element || !isControlled || !isElementUsable || !element.setSelectedValues) {
       return;
-
-    if (value !== undefined) {
-      const values = normalizeCommittedValues(value);
-      const currentValues = (element.getSelectedValues?.() ?? []) as Array<string | number>;
-      // Compare by membership so an equivalent set in a different array order
-      // does not trigger a needless setter call.
-      if (!areValueSetsEqual(values, currentValues)) {
-        restoreSelection(element, values);
-      }
     }
-  }, [value, isControlled, isElementUsable, areValueSetsEqual, normalizeCommittedValues, restoreSelection]);
+    if (value === undefined) return;
+
+    const values = normalizeCommittedValues(value);
+    // Compare by membership so an equivalent set in a different array order does
+    // not trigger a needless write.
+    if (areValueSetsEqual(values, currentNativeValues(element))) return;
+
+    // A newer committed value supersedes any still-pending controlled write.
+    invalidateInflightOperations();
+    const token = ++pendingRestoreTokenRef.current;
+    const operationId = issueOperationId("commit");
+    const result = element.setSelectedValues(values, { operationId });
+    // After the commit write settles, re-check convergence (server-side lookup
+    // may have replaced the selection asynchronously). `reconcileControlledSelection`
+    // re-issues at most a bounded number of identified writes and aborts if this
+    // token was superseded or the instance unmounted.
+    const settle = () => {
+      if (!mountedRef.current || token !== pendingRestoreTokenRef.current) return;
+      if (areValueSetsEqual(values, currentNativeValues(element))) return;
+      reconcileControlledSelectionRef.current(element);
+    };
+    if (result && typeof (result as Promise<void>)?.then === "function") {
+      (result as Promise<void>).then(settle, settle);
+    }
+  }, [value, isControlled, isElementUsable, areValueSetsEqual, normalizeCommittedValues, currentNativeValues, invalidateInflightOperations, issueOperationId]);
 
   // React nodes cannot be passed through Core's string-only icon configuration.
   // Instead, render the node into Core-owned icon spans using context-preserving
@@ -1808,11 +1857,23 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     clear: () => {
       const element = elementRef.current;
       if (isControlled) {
-        // Controlled: drive the native clear through the correlated primitive so
-        // the resulting change is not re-forwarded as an extra proposal, then
-        // surface exactly one explicit onChange for the imperative clear.
-        if (element?.setSelectedValues) restoreSelection(element, []);
-        onChange?.(multiple ? [] : "", []);
+        // Controlled (SM-201): an imperative clear is a *proposal*, not
+        // authority. Surface exactly one onChange with the empty proposal; if
+        // the parent accepts it (commits "" / []) the commit effect drives the
+        // native clear through an identified write and its change is swallowed.
+        // If the parent rejects it, the committed value is authoritative and is
+        // reconciled back — with no duplicate callback and no restoration
+        // callback. No native write happens here.
+        const callbacks = callbackStateRef.current;
+        callbacks.onChange?.(callbacks.multiple ? [] : "", []);
+        const token = ++pendingRestoreTokenRef.current;
+        const current = elementRef.current;
+        if (!current) return;
+        queueMicrotask(() => {
+          if (!mountedRef.current || elementRef.current !== current) return;
+          if (token !== pendingRestoreTokenRef.current) return;
+          reconcileControlledSelectionRef.current(current);
+        });
       } else {
         // Uncontrolled: the core change handler updates internalValue and emits
         // the single onChange for this clear.
@@ -1906,7 +1967,6 @@ export const Select = forwardRef<SelectHandle, SelectProps>((props, ref) => {
     isControlled,
     multiple,
     onChange,
-    restoreSelection,
   ]);
 
   const renderedAriaBusy =

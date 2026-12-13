@@ -5,6 +5,8 @@ export type {
   CloseEventDetail,
   SearchEventDetail,
   ChangeEventDetail,
+  ChangeEventProvenance,
+  SetSelectedValuesOptions,
   LoadMoreEventDetail,
   RemoveEventDetail,
   ClearEventDetail,

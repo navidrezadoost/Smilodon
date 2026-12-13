@@ -40,6 +40,9 @@ import type {
   TrackingSnapshot,
   TrackingEntry,
   EmptyStateContext,
+  ChangeEventProvenance,
+  ChangeEventDetail,
+  SetSelectedValuesOptions,
 } from '../types.js';
 import type { OptionRenderer as OptionRendererFn } from '../renderers/contracts.js';
 import type { CloseReason, SelectKey } from '../engine/contracts.js';
@@ -583,6 +586,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     renderOptions: () => this._renderOptions(),
     updateInputDisplay: () => this._updateInputDisplay(),
     emitChange: () => this._emitChange(),
+    stageChangeProvenance: (provenance) => this._stageChangeProvenance(provenance),
     scrollToSelected: () => this._scrollToSelected(),
     handleError: (error) => this._handleError(error),
   });
@@ -763,6 +767,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     },
   });
   private _asyncGeneration = 0;
+  // SM-201: provenance appended to the NEXT `_emitChange` detail. Every emission
+  // site is synchronous (or resumes synchronously inside a single operation's
+  // await continuation), so a write-then-emit pair cannot interleave with a
+  // different site. `_emitChange` consumes and resets it, so an untagged
+  // emission can never inherit a stale tag.
+  private _pendingChangeProvenance: ChangeEventProvenance = {};
   private _lifecycleTimers = new Set<number>();
   private _lifecycleRafs = new Set<number>();
   // W1-R9B: interactive event listener lifetime (delegated/control handlers on
@@ -3379,6 +3389,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       entries.push(record);
     }
     this._requestSelectionReplacement(entries, opts?.reason ?? 'keyboard', 'select visual range');
+    this._pendingChangeProvenance = { reason: opts?.reason ?? 'keyboard' };
     this._renderOptions();
     this._updateInputDisplay();
     const target = this._itemRegistry.keyToRecord.get(targetKey);
@@ -3565,6 +3576,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       if (record && !this._isOptionSelectionBlocked(record.item)) entries.push(record);
     });
     this._requestSelectionReplacement(entries, 'keyboard', 'select all');
+    this._pendingChangeProvenance = { reason: 'keyboard' };
     this._renderOptions();
     this._updateInputDisplay();
     this._emitChange();
@@ -3587,6 +3599,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       entries.push(record);
     }
     this._requestSelectionReplacement(entries, opts?.reason ?? 'keyboard', 'select range');
+    this._pendingChangeProvenance = { reason: opts?.reason ?? 'keyboard' };
     this._renderOptions();
     this._updateInputDisplay();
     const target = this._getRecordByIndex(end);
@@ -3735,7 +3748,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._updateInputDisplay();
     const selectDetail = this._getSelectEventDetail(record);
     this._emit('select', selectDetail);
-    this._emitChange();
+    this._emitChange({ reason });
 
     const label = selectDetail.label;
     if (this._config.selection.mode === 'single') {
@@ -3790,7 +3803,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     
     this._updateInputDisplay();
     this._renderOptions();
-    this._emitChange();
+    this._emitChange({ reason: 'pointer' });
 
     if (hadFocusedChipRemove && this.isConnected) {
       const removeButtons = this._getActiveChipRemoveButtons();
@@ -4780,15 +4793,38 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._syncEmptyStateContext(context);
   }
 
-  private _emitChange(): void {
+  /**
+   * Emit the `change` event for the current selection. `provenance` (SM-201)
+   * records who produced the change; it is merged over any provenance staged by
+   * the caller via `_stageChangeProvenance`. Fields are only attached when
+   * defined so untagged emissions keep the legacy payload shape.
+   */
+  private _emitChange(provenance: ChangeEventProvenance = {}): void {
+    const staged = this._pendingChangeProvenance;
+    this._pendingChangeProvenance = {};
+    const reason = provenance.reason ?? staged.reason;
+    const operationId = provenance.operationId ?? staged.operationId;
+
     const selectedEntries = this._getSelectedEntries();
     const selectedItems = selectedEntries.map(({ item }) => item);
     const getValue = this._config.serverSide.getValueFromItem || ((item) => (item as any)?.value ?? item);
     const selectedValues = selectedItems.map(getValue);
     const selectedIndices = selectedEntries.map(({ index }) => index).filter((index) => index >= 0);
 
-    this._emit('change', { selectedItems, selectedValues, selectedIndices });
+    const detail: ChangeEventDetail = { selectedItems, selectedValues, selectedIndices };
+    if (reason !== undefined) detail.reason = reason;
+    if (operationId !== undefined) detail.operationId = operationId;
+
+    this._emit('change', detail);
     this._config.callbacks.onChange?.(selectedItems, selectedValues);
+  }
+
+  /**
+   * Stage provenance for the very next `_emitChange` call (used by the
+   * selected-value resolver whose continuation calls `emitChange` directly).
+   */
+  private _stageChangeProvenance(provenance: ChangeEventProvenance): void {
+    this._pendingChangeProvenance = { ...provenance };
   }
 
   // Public API
@@ -4933,11 +4969,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   }
 
   /**
-   * Set selected items by value
+   * Set selected items by value.
+   *
+   * `options.operationId` (SM-201) tags the emitted `change` event so a host can
+   * attribute that event to this exact call — even when it completes
+   * asynchronously after server-side lookup. A superseded operation (a newer
+   * write or a disconnect) never emits, so a successfully emitted `change`
+   * always completes a known operation.
    */
-  async setSelectedValues(values: unknown[]): Promise<void> {
+  async setSelectedValues(values: unknown[], options?: SetSelectedValuesOptions): Promise<void> {
+    const operationId = options?.operationId;
     if (this._config.serverSide.enabled && this._config.serverSide.fetchSelectedItems) {
-      await this._loadSelectedItemsByValues(values);
+      await this._loadSelectedItemsByValues(values, operationId);
     } else {
       this._ensureRegistryCurrent();
 
@@ -4947,22 +4990,25 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       
       this._renderOptions();
       this._updateInputDisplay();
-      this._emitChange();
+      this._emitChange({ reason: 'external-value-sync', ...(operationId !== undefined ? { operationId } : {}) });
     }
   }
 
   /**
    * Load and select items by their values (for infinite scroll scenario)
    */
-  private async _loadSelectedItemsByValues(values: unknown[]): Promise<void> {
+  private async _loadSelectedItemsByValues(values: unknown[], operationId?: string): Promise<void> {
     if (!this._config.serverSide.fetchSelectedItems) return;
     // Full resolution: render + input display + emit, and scroll when configured.
+    // The resolver calls `emitChange` in its own await continuation, so the
+    // provenance is staged (not passed) to survive that suspension safely.
     await this._selectedResolver.resolve(values, {
       context: 'fetched selected items',
       render: true,
       updateInputDisplay: true,
       emitChange: true,
       scrollToSelected: this._config.scrollToSelected.enabled,
+      changeProvenance: { reason: 'external-value-sync', ...(operationId !== undefined ? { operationId } : {}) },
     });
   }
 
@@ -4974,7 +5020,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._dispatchSelection({ type: 'CLEAR_SELECTION_REQUEST', reason: 'programmatic' }, 'clear');
     this._renderOptions();
     this._updateInputDisplay();
-    this._emitChange();
+    this._emitChange({ reason: 'programmatic' });
     this._syncClearControlState();
   }
 
