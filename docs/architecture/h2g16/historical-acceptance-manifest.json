@@ -6,8 +6,8 @@
   "requiredCandidate": "3f6a0dd1cb214725feb3321c9d99a3e597842bc4",
   "authorizedIdentitySetDigest": {
     "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
-    "count": 1068,
-    "digest": "4e7bcd0b45d68a08ff045642f6d61a6580c5470aae1dcf77c667f8c3b7448f44"
+    "count": 1080,
+    "digest": "e8185c444d53747f65ae652c3d744c7b2ff2ea1a48fab240f771f89d6f9d84a4"
   },
   "decisions": {
     "D1": {
@@ -49,6 +49,24 @@
         "legacyApprovedChanges": 51,
         "expectedAcceptedCandidateChanges": 1114
       }
+    },
+    "TL-H2G16-SM201-R1-001": {
+      "status": "APPROVED",
+      "scope": "H2G.16 ratification of the exact 12 SM-201-R1 candidate-only identities (H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md) for the reconciled PR #214 candidate d8f1116 (PR #213 canonical lineage). Bounded append only: existing 1068 records, 3 semantic-transition successors, 1 contract transition, and the certified baseline (c1e95d637ddbdda426448e8944c7bfe766e6b7fa) are preserved unchanged.",
+      "introducingCommits": [
+        "85cdc30907f7288598645d4e15ad844c0b33d6ec"
+      ],
+      "canonicalLineage": "PR #213 (merged at 0544695); R1 implementation commit 85cdc30 introduced all 12 identities into main.",
+      "proposal": "docs/architecture/h2g16/H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md",
+      "proposedRecords": "docs/architecture/h2g16/H2G16-SM-201-R1-PROPOSED-RECORDS.json",
+      "expectedCounts": {
+        "historicalAdditions": 1072,
+        "semanticTransitionSuccessors": 3,
+        "contractTransitions": 1,
+        "totalRecords": 1080,
+        "legacyApprovedChanges": 51
+      },
+      "authorizedIdentitySetDigest": "e8185c444d53747f65ae652c3d744c7b2ff2ea1a48fab240f771f89d6f9d84a4"
     }
   },
   "contractTransitions": [
@@ -10771,6 +10789,126 @@
       "acceptanceCategory": "semantic-transition-successor",
       "rationale": "Net-new passing regression asserting whitespace-render parity for the corrected search contract (SM-1.25.1-CLIPBOARD-01).",
       "technicalLeadDecision": "SM-1.25.1-CLIPBOARD-01-R3"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: pointer proposals carry reason=pointer and no operationId",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: keyboard proposals carry reason=keyboard",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: keyboard range and select-all carry reason=keyboard",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: removing a selected chip carries reason=pointer",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: local setSelectedValues carries reason=external-value-sync and the supplied operationId",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: local setSelectedValues without an operationId omits the field entirely",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: clear() carries reason=programmatic",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: server-side hydration carries the operationId through the async continuation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: a superseded async operation never emits its operationId",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: a disconnect invalidates an in-flight operation so it never emits",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: a genuine proposal after an async operation keeps a reason but no operationId",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/enhanced-select-selection-compatibility.spec.ts :: W1-R3A selection compatibility projection :: H. event parity :: SM-201: user proposals carry a reason but no operationId",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
+      "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001: candidate-only identity (baselineStatus=missing) observed passing on the reconciled PR #214 candidate; introduced by 85cdc30907f7288598645d4e15ad844c0b33d6ec (PR #213 canonical SM-201-R1 implementation commit, merged to main). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
     }
   ],
   "legacyApprovedChanges": [
@@ -11236,7 +11374,7 @@
   ],
   "counts": {
     "legacyApprovedChanges": 51,
-    "historicalAdditions": 1060,
+    "historicalAdditions": 1072,
     "semanticTransitionSuccessors": 3,
     "contractTransitions": 1
   }
