@@ -9,10 +9,7 @@ Verdict target: **`SM-201-CONTROLLED-SELECTION-01 — CONTROLLED OWNERSHIP CORRE
 - R1 commit stack: `11351ac` (Core provenance + React op-identity) → `0421d60` (counterexamples) → `d133bdd` (three-engine qualification + pagination)
 - Versions: `@smilodon/react@1.16.0`, `@smilodon/core@1.25.2`
 
-> **PR lineage.** PR #212 (`fix/react-sm201-controlled-selection-ownership`) was
-> merged on 2026-12-12 carrying **only** the value-correlation fix. The
-> operation-identity R1 work in this document is delivered by this **new,
-> separate PR** (no self-merge). Issue #201 remains open pending review.
+> **PR lineage reconciliation (2026-12-13).** PR #212 merged the earlier value-correlation fix. PR #213 subsequently integrated the operation-identity R1 implementation into `main` at `054469511b4e3c4c52412ae5bc91407e9cd4928f`. PR #214 is the parallel R1 lineage and retains the expanded regression suite, packed-consumer harness, acknowledged-pagination fixture and mandatory three-engine CI. The two trees were compared at `0544695` and `4b3d61c`; production source contents were identical and only eight qualification/documentation/build-script files differed. PR #214 reconciles that lineage without replacing the integrated production implementation. Prior test results below describe their original tested revisions; the reconciled candidate requires fresh verification. H2G.16 ratification remains a separate reviewed change. Issue #201 remains open.
 
 ---
 
@@ -325,7 +322,7 @@ engines executed via a fail-closed JSON walk (no engine may report <1 test).
 - **React typecheck:** clean. **Changed-file ESLint:** clean.
 - **Builds:** Core + React + root workspace builds succeed.
 - **Fail-before:** new tests A/D/G fail without the fix (§9.1); 4/14 R1
-  counterexamples fail without the fix (§9.2); packed matrix 3/4 fail on
+  counterexamples fail without the fix (§9.2); packed matrix 5/8 fail on
   published baseline (§9.3).
 
 ## 12. Evidence summary
@@ -424,7 +421,7 @@ exactly the 12 expected additive differences with 0 command failures.
   the dev server; E2E runs use `NO_PROXY=localhost,127.0.0.1`. WebKit is
   blocked by missing system libs.
 - New CI job `sm-201-controlled-selection-e2e` runs on every PR to `main`
-  (Chromium + Firefox; WebKit documented as environmental).
+  (Chromium, Firefox and WebKit are mandatory in hosted CI; local WebKit is environmentally blocked).
 
 ### H.2G.16 certified-baseline gate
 The governed `Baseline test identity and outcome comparison` gate (pinned
