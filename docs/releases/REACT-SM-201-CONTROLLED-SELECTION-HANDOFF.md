@@ -4,10 +4,15 @@ Verdict target: **`SM-201-CONTROLLED-SELECTION-01 — CONTROLLED OWNERSHIP CORRE
 
 - Issue: #201 — *[React] Controlled Select retains rejected native selection when the controlled value prop remains unchanged*
 - Package: `@smilodon/react` (minimal, additive provenance added to `@smilodon/core`)
-- Branch: `fix/react-sm201-controlled-selection-ownership`
-- Base commit: `dea3bde432ba0b1cd3597b2db3e887aaef7b396f`
-- Candidate commit: `85cdc30907f7288598645d4e15ad844c0b33d6ec`
+- Branch: `fix/react-sm201-r1-controlled-ownership` (opened from `origin/main` @ `b412b3b`)
+- Base commit: `b412b3b4cac43a59bdc73e906545ade1be3d02c0` (merge of PR #212, value-correlation fix only)
+- R1 commit stack: `11351ac` (Core provenance + React op-identity) → `0421d60` (counterexamples) → `d133bdd` (three-engine qualification + pagination)
 - Versions: `@smilodon/react@1.16.0`, `@smilodon/core@1.25.2`
+
+> **PR lineage.** PR #212 (`fix/react-sm201-controlled-selection-ownership`) was
+> merged on 2026-12-12 carrying **only** the value-correlation fix. The
+> operation-identity R1 work in this document is delivered by this **new,
+> separate PR** (no self-merge). Issue #201 remains open pending review.
 
 ---
 
@@ -238,7 +243,29 @@ fail** (the counterexamples that value-correlation masking would hide). The
 prior claim that value-correlation "cannot hide a real proposal" is therefore
 **retracted** — §14.
 
-### 9.2 Existing controlled-selection suite (jsdom)
+### 9.2 R1 correlation-ledger counterexample & lifecycle suite (jsdom)
+`packages/react/tests/sm201-r1-correlation-counterexamples.spec.tsx` — **14 tests**.
+This is the *adversarial* suite specifically designed to fail if attribution ever
+regresses to value/set correlation or drops an operation-identity guarantee:
+
+- Sequence 2–7 (deferred multi accept/reject; repeated multi rejection; external
+  multi clear; imperative clear rejected; StrictMode; acknowledged pagination;
+  source replacement during hydration).
+- Each drives a **gate/barrier** (`makeGate()`) so an operation is genuinely
+  in-flight when a competing write arrives — no timing sleeps.
+
+**Fail-before proof (R1 base `b412b3b`, value-correlation `Select.tsx`):** 4 of
+14 **fail**; 10 pass. The failures are the genuine discriminators:
+
+- restoration event → `expected 0 to be greater than 0`
+- cancelled restoration → `expected ['alpha'] to deeply equal []`
+- restoration rejection then equal-target → `expected ['beta'] to deeply equal ['alpha']`
+- controlled imperative clear rejection → `expected [] to deeply equal ['alpha','beta']`
+
+This independently reproduces the §14 retraction: value correlation cannot
+preserve ownership under these interleavings.
+
+### 9.2b Existing controlled-selection suite (jsdom)
 `packages/react/tests/sm201-controlled-selection.spec.tsx` — **35 tests**, all
 pass (single/multiple accept/reject/defer, event semantics, async + lifecycle,
 interaction/a11y, compatibility).
@@ -261,51 +288,59 @@ Real controlled `Select` driven through each engine, reading independent
 sources of truth (`getSelectedValues()`, rendered selection, consumer
 `onChange` log, element identity, focus, direction, hydration).
 
-- **Chromium: 18/18 pass.**
-- **Firefox: 18/18 pass.**
+- **Chromium: 19/19 pass (local).**
+- **Firefox: 19/19 pass (local).**
 - **WebKit: not runnable on this host** — missing system libs (`libicu74`,
-  `libxml2`, `libflite1`). *Environmental*, not a code/test failure.
+  `libxml2`, `libflite1`; sudo blocked). Deferred to hosted CI, which installs
+  the WebKit deps via `npx playwright install --with-deps webkit`.
 
-Scenarios (17): silent rejection restores; immediate acceptance; deferred
+Scenarios (19): silent rejection restores; immediate acceptance; deferred
 acceptance; deferred rejection; external replacement (no onChange); multi
 rejected addition; multi accepted addition; focus preserved; keyboard ownership
 on rejection; **multi rejected chip removal**; **multi deferred acceptance**;
 **controlled imperative clear rejection (restores, one empty proposal)**;
 **controlled imperative clear acceptance**; **native identity (no remount)**;
 **external sync (no duplicate callbacks)**; **LTR restoration**; **RTL
-restoration**; **hydration (server-side resolve, no onChange)**.
+restoration**; **hydration (server-side resolve, no onChange)**; **acknowledged
+pagination (PAGE_1→PAGE_2 load-more, controlled selection preserved across
+async acknowledged pages)**.
 
 The fixture bundles from `dist/`, so both Core and React must be rebuilt before
-building the fixture (CI does this explicitly).
+building the fixture (CI does this explicitly). The CI job enforces all three
+engines executed via a fail-closed JSON walk (no engine may report <1 test).
 
 ## 11. Regression protection
 
-- **React unit suite:** 110/110 pass.
+- **React unit suite:** 124/124 pass (8 files), including the 35 controlled-selection,
+  13 operation-identity, and 14 R1 counterexample tests.
 - **Core suite:** 116 files / 1656 pass, 1 expected-fail, 1 skipped.
 - **Data-loading:** 48 pass. **Contracts:** 73 pass, 6 skipped.
 - **React typecheck:** clean. **Changed-file ESLint:** clean.
 - **Builds:** Core + React + root workspace builds succeed.
-- **Fail-before:** new tests A/D/G fail without the fix (§9.1); packed matrix
-  3/4 fail on published baseline (§9.3).
+- **Fail-before:** new tests A/D/G fail without the fix (§9.1); 4/14 R1
+  counterexamples fail without the fix (§9.2); packed matrix 3/4 fail on
+  published baseline (§9.3).
 
 ## 12. Evidence summary
 
 | Check | Result |
 | --- | --- |
 | SM-201 operation-identity suite | 13/13 pass |
+| SM-201 R1 counterexample suite | 14/14 pass (4/14 fail-before at base) |
 | SM-201 controlled-selection suite | 35/35 pass |
-| Full React suite | 110/110 pass |
-| Fail-before (Select.tsx at base) | A/D/G fail |
+| Full React suite | 124/124 pass |
+| Fail-before (Select.tsx at base) | A/D/G + 4/14 counterexamples fail |
 | Packed matrix (published baseline) | 1 pass / 3 fail |
 | Packed matrix (candidate) | 4/4 pass |
 | React typecheck | clean |
 | Changed-file ESLint | clean |
-| Core suite | 116 files / 1656 pass |
+| Core suite | 116 files / 1656 pass (1 expected-fail, 1 skipped — pre-existing) |
 | Data-loading / Contracts | 48 / 73 pass |
-| E2E Chromium | 18/18 pass |
-| E2E Firefox | 18/18 pass |
-| E2E WebKit | blocked (host missing system libs) |
+| E2E Chromium | 19/19 pass |
+| E2E Firefox | 19/19 pass |
+| E2E WebKit | deferred to hosted CI (host missing system libs) |
 | react-adapter full suite (Chromium) | 19/19 pass (incl. `:837`) |
+| H2G.16 gate (local) | differenceCount=12 (all additive), commandFailures=0 |
 
 ## 13. Files changed
 
@@ -319,20 +354,22 @@ building the fixture (CI does this explicitly).
 **React (operation-identity ownership):**
 - `packages/react/src/Select.tsx` — `ControlledOperation`, `inflightOperationsRef`, `issueOperationId`, `invalidateInflightOperations`, `reconcileControlledSelection`, attribution-by-`operationId`, controlled `clear()` as proposal only.
 - `packages/react/tests/sm201-operation-identity.spec.tsx` — new, 13 tests.
+- `packages/react/tests/sm201-r1-correlation-counterexamples.spec.tsx` — new, 14 tests (adversarial interleavings; 4/14 fail-before).
 
 **E2E / contracts / CI:**
-- `tests/e2e/sm-201/react-fixture.tsx` — added `hydrated`, `setDir`, `removeChip`, probe `dir`/`hostIsEnhanced`.
-- `tests/e2e/sm-201/sm-201-controlled-ownership.spec.ts` — +8 scenarios (17 total).
+- `tests/e2e/sm-201/react-fixture.tsx` — added `hydrated`, `setDir`, `removeChip`, probe `dir`/`hostIsEnhanced`; acknowledged-pagination harness (`paginated`/`paginate`/`loadedItemCount`, PAGE_1/PAGE_2).
+- `tests/e2e/sm-201/sm-201-controlled-ownership.spec.ts` — 19 scenarios (17 + acknowledged pagination + prior).
 - `tests/contracts/react.contract.spec.ts` — `clearsViaImperativeAPI` uses a stateful controlled parent (controlled clear is a proposal).
-- `.github/workflows/ci.yml` — new `sm-201-controlled-selection-e2e` job on PRs to `main` (Chromium + Firefox, builds Core/React dist first).
+- `.github/workflows/ci.yml` — `sm-201-controlled-selection-e2e` job on PRs to `main`: installs `--with-deps chromium firefox webkit`, runs all three engines, dual `list`/`json` reporters, fail-closed "assert all three engines executed" step.
 - `docs/releases/REACT-SM-201-CONTROLLED-SELECTION-HANDOFF.md` — this document.
 
 No version bumps, no publish, no issue closure, no self-merge.
 
 ## 14. Limitations
 
-- WebKit native qualification could not run on this host (§10); re-run where
-  `libicu74`/`libxml2`/`libflite1` are present.
+- WebKit native qualification could not run on this host (§10); it is enforced on
+  hosted CI where `libicu74`/`libxml2`/`libflite1` are installed via
+  `npx playwright install --with-deps webkit`.
 - **Correction to the prior handoff:** the earlier "Path A" value-set
   correlation claim that it "cannot hide a real proposal" was **wrong** and is
   retracted. Value-set equality cannot distinguish a genuine equal-payload
@@ -357,10 +394,12 @@ No version bumps, no publish, no issue closure, no self-merge.
 **`SM-201-CONTROLLED-SELECTION-01 — CONTROLLED OWNERSHIP CORRECTED AND QUALIFIED`**
 
 Controlled selection ownership is corrected by attributing Core selection events
-by operation identity; every React and Core suite passes, fail-before is proven
-both in-suite (A/D/G) and on the published baseline (packed matrix), and the fix
-is qualified natively on Chromium (18/18) and Firefox (18/18). WebKit pending a
-host with system libraries.
+by operation identity; every React (124/124), Core (1656), data-loading (48) and
+contract (73) suite passes; fail-before is proven in-suite (A/D/G), by 4/14 R1
+counterexamples, and on the published baseline (packed matrix); and the fix is
+qualified natively on Chromium (19/19) and Firefox (19/19). WebKit runs on hosted
+CI (system libraries unavailable on this host). The governed H2G.16 gate reports
+exactly the 12 expected additive differences with 0 command failures.
 
 ## 17. Hosted-CI status and E2E failure classification
 
@@ -380,18 +419,22 @@ host with system libraries.
 
 ### H.2G.16 certified-baseline gate
 The governed `Baseline test identity and outcome comparison` gate (pinned
-baseline `c1e95d6`) reports exactly **12 differences**, all
-`baseline: missing → candidate: passed` — the 12 net-new SM-201-R1 Core
-provenance/parity assertions (11 `change-event-provenance.spec.ts` + 1
-`enhanced-select-selection-compatibility` H. event parity). **0 removed, 0
-regressed, 0 changed-outcome, 0 command failures.** This is a pure additive
-coverage delta; the fail-closed manifest requires a Technical Lead decision to
-accept new identities. A bounded proposal is filed at
+baseline `c1e95d6`) was run locally against this branch — report at
+`test-results/h2g16-local/assertions/comparison.json`. It reports exactly **12
+differences**, all `baseline: missing → candidate: passed` — the 12 net-new
+SM-201-R1 Core provenance/parity assertions (11 `change-event-provenance.spec.ts`
++ 1 `enhanced-select-selection-compatibility` H. event parity). **0 removed, 0
+regressed, 0 changed-outcome, 0 command failures** (`commandFailureCount: 0`).
+The 1119 accepted pre-existing manifest-covered changes match the expected count
+(1119). This is a pure additive coverage delta; the fail-closed manifest requires
+a Technical Lead decision to accept new identities. A bounded proposal is filed at
 `docs/architecture/h2g16/H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md` (with
 `H2G16-SM-201-R1-PROPOSED-RECORDS.json`; proposed digest `e8185c44…`, count
 1080). The manifest itself is **not** modified by SM-201 — ratification is a
-reviewed follow-up. (Note: on the prior PR state `9f0efd9` this gate was green
-because the 12 tests did not yet exist.)
+reviewed follow-up. The 14 R1 counterexample React tests are **outside** the three
+gated suites (core-unit, data-loading, contracts), so they do not affect the gate.
+(Note: on the prior PR state `9f0efd9` this gate was green because the 12 tests
+did not yet exist.)
 
 ### React Native emulator comparison
 `Controlled React Native emulator comparison (not certification)` fails with
