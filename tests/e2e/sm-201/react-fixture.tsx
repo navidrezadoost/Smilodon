@@ -69,9 +69,39 @@ declare global {
       paginated: (initial?: string[]) => void;
       paginate: () => void;
       loadedItemCount: () => number;
+      /**
+       * Deterministic deferred-commit barrier. `deferBarrier()` mounts a controlled
+       * Select whose parent NEVER commits on its own: every proposal is held pending
+       * until `releaseDeferred()` is called explicitly by the test. This replaces the
+       * previous 40 ms wall-clock window with an explicit, test-controlled gate while
+       * preserving a *genuine* asynchronous boundary (acceptance still crosses a real
+       * timer/microtask; it is not made synchronous).
+       */
+      deferBarrier: (multiple: boolean, initial: string | string[], kind?: 'accept' | 'reject') => void;
+      /**
+       * Release the deferred proposal through a real async boundary and resolve once
+       * the parent has actually committed (accept) or restored (reject). Returns the
+       * kind that was released ('accept' | 'reject' | 'none').
+       */
+      releaseDeferred: () => Promise<'accept' | 'reject' | 'none'>;
+      /** True when a proposal is pending on the barrier (captured, not yet released). */
+      pendingDeferred: () => boolean;
+      /** True when the deferred release has fully settled (commit applied / reject restored). */
+      deferredSettled: () => boolean;
     };
   }
 }
+
+/**
+ * Deferred commit barrier state. A proposal captured by the barriered parent is
+ * stored here and applied only when the test explicitly releases it. The release
+ * is scheduled through `queueMicrotask` + `setTimeout(0)` so the boundary stays
+ * genuinely asynchronous (never synchronous), while being fully test-controlled.
+ */
+type DeferredProposal = { value: string | string[]; kind: 'accept' | 'reject' };
+let deferredPending: DeferredProposal | null = null;
+let deferredSettledFlag = true;
+let deferredApply: ((p: DeferredProposal) => void) | null = null;
 
 const onChangeLog: Array<string | string[]> = [];
 const handleRef: { current: SelectHandle | null } = { current: null };
@@ -164,10 +194,64 @@ function makePaginatedParent(initialValues: string[]) {
   };
 }
 
+// Deterministic deferred-commit barrier parent. It mounts a controlled Select and,
+// on every proposal, records the proposal but DELIBERATELY does not commit. The
+// commit is applied only when the test calls `releaseDeferred()`, which schedules
+// the application through a real asynchronous boundary (setTimeout(0)) so timing
+// is test-controlled but acceptance still crosses a genuine async hop.
+function makeBarrieredParent(
+  multiple: boolean,
+  initialValues: string[],
+  kind: 'accept' | 'reject',
+) {
+  return function BarrieredParent() {
+    const initial = multiple ? initialValues : initialValues[0] ?? '';
+    const [value, setValue] = React.useState<string | string[]>(initial as string);
+    setCommittedExternal = (values) => {
+      if (values === null) setValue(multiple ? [] : '');
+      else setValue(values as string | string[]);
+    };
+    React.useEffect(() => {
+      hostElement = document.querySelector('enhanced-select');
+    });
+    // Wire the release hook to THIS parent instance's state setters.
+    deferredApply = (p) => {
+      if (p.kind === 'accept') {
+        setValue(p.value);
+      } else {
+        // 'reject': keep the committed value (no state change), but re-assert it so
+        // reconciliation runs against the unchanged controlled value.
+        setValue((prev) => (Array.isArray(prev) ? [...prev] : prev));
+      }
+    };
+    const onChange = (v: string | string[]) => {
+      const copy = Array.isArray(v) ? [...v] : (v as string);
+      onChangeLog.push(copy);
+      // Defer: capture the proposal, block commit until releaseDeferred().
+      deferredPending = { value: copy, kind };
+      deferredSettledFlag = false;
+    };
+    return (
+      <Select
+        ref={handleRef as any}
+        items={ITEMS}
+        multiple={multiple}
+        value={value as any}
+        direction="ltr"
+        searchable
+        onChange={onChange as any}
+      />
+    );
+  };
+}
+
 let root: Root | null = null;
 function mount(node: React.ReactElement) {
   onChangeLog.length = 0;
   hostElement = null;
+  deferredPending = null;
+  deferredSettledFlag = true;
+  deferredApply = null;
   const host = document.getElementById('root')!;
   if (root) root.unmount();
   root = createRoot(host);
@@ -212,6 +296,33 @@ let currentDir: 'ltr' | 'rtl' = 'ltr';
 let currentHydrator: HydrateFn | undefined;
 let currentMode: Mode = 'accept';
 let currentInitial: string[] = [];
+
+/**
+ * Correction A — safe host-readiness predicate installed on `window` so browser
+ * `waitForFunction` bodies never dereference a possibly-null host.
+ *
+ *   window.__sm201Ready(readNative, want)
+ *
+ * Returns false (never throws) when:
+ *   1. the `enhanced-select` host does not yet exist,
+ *   2. the required public API (`getSelectedValues`) is not yet available,
+ *   3. the host is not yet ready to satisfy the required state,
+ * and true only when the native selection equals `want` (JSON array). `want=null`
+ * only requires a mounted host with the API present (existence + API readiness).
+ *
+ * Exceptions thrown by the public API itself are NOT swallowed: they propagate so
+ * unexpected API faults surface as visible failures rather than silent pending.
+ */
+function __sm201Ready(readNative: boolean, want: string[] | null): boolean {
+  const el = document.querySelector('enhanced-select') as any;
+  if (!el) return false; // (1) host absent
+  if (typeof el.getSelectedValues !== 'function') return false; // (2) API unavailable
+  if (!readNative) return true; // existence + API ready only
+  const got = el.getSelectedValues();
+  if (want === null) return true; // host ready, no state requirement
+  return JSON.stringify(got) === JSON.stringify(want); // (3) readiness contract
+}
+(window as any).__sm201Ready = __sm201Ready;
 
 window.__sm201 = {
   single: (mode, initial = 'alpha', deferMs = 40) => {
@@ -277,6 +388,37 @@ window.__sm201 = {
     const el = document.querySelector('enhanced-select') as any;
     return (el?.loadedItems?.length ?? 0) as number;
   },
+  deferBarrier: (multiple, initial, kind = 'accept') => {
+    currentMultiple = multiple;
+    currentDir = 'ltr';
+    currentHydrator = undefined;
+    currentMode = kind;
+    currentInitial = multiple ? (initial as string[]) : [initial as string];
+    mount(React.createElement(makeBarrieredParent(multiple, currentInitial, kind)));
+  },
+  pendingDeferred: () => deferredPending !== null,
+  deferredSettled: () => deferredSettledFlag,
+  releaseDeferred: () =>
+    new Promise<'accept' | 'reject' | 'none'>((resolveReady) => {
+      const pending = deferredPending;
+      const apply = deferredApply;
+      if (!pending || !apply) {
+        resolveReady('none');
+        return;
+      }
+      deferredPending = null;
+      // Real async boundary: release on a subsequent macrotask, never synchronously.
+      setTimeout(() => {
+        apply(pending);
+        // Two rAFs let React commit + Core reconcile before we declare settled.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            deferredSettledFlag = true;
+            resolveReady(pending.kind);
+          });
+        });
+      }, 0);
+    }),
   probe: () => {
     const el = document.querySelector('enhanced-select') as any;
     const shadow = el?.shadowRoot as ShadowRoot | null;
