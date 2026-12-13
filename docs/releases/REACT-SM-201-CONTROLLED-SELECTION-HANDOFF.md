@@ -1,6 +1,13 @@
 # React — SM-201 Controlled Selection Ownership Handoff
 
-Verdict target: **`SM-201-CONTROLLED-SELECTION-01 — CONTROLLED OWNERSHIP CORRECTED AND QUALIFIED`**
+> **FINAL SETTLEMENT — TL-SM201-FINAL-SETTLEMENT-001 (SM-201-CLOSEOUT-01).**
+> Production implementation: **ACCEPTED AND FROZEN**. Scoped main certification:
+> **ACCEPTED**. Release authorization: **HOLD**. See §18 for the authoritative
+> settlement record.
+
+Product verdict: **`SM-201 — CONTROLLED OWNERSHIP CORRECTED, INTEGRATED AND HOSTED-QUALIFIED`**
+Infrastructure verdict (PR-event qualification): **`SM-201 — PR-EVENT QUALIFICATION INFRASTRUCTURE SETTLED`**
+(the two verdicts are distinct and must not be conflated).
 
 - Issue: #201 — *[React] Controlled Select retains rejected native selection when the controlled value prop remains unchanged*
 - Package: `@smilodon/react` (minimal, additive provenance added to `@smilodon/core`)
@@ -448,3 +455,80 @@ did not yet exist.)
 `react-native-runtime-certification` workflow has failed on **every run since
 2026-12-08** across many unrelated commits — **pre-existing and environmental**,
 not SM-201.
+
+---
+
+## 18. Final Settlement Record (TL-SM201-FINAL-SETTLEMENT-001)
+
+### 18.1 Authoritative integration identities
+
+| Item | Value |
+| --- | --- |
+| Pull request | **#220** (integrated) |
+| Candidate commit | `56d936f15a1aec77617c016b179ae46a7af2f334` |
+| Integrated revision (main) | `b2952c4962c8f621f51592a5a36f2dbbe7444fb9` |
+| Qualified tree | `3ea69ec0a484c841807c84a8181302b46b720680` (identical to candidate tree) |
+| Hosted certification run | **`49123198832`** (main push) |
+| Hosted certification job | `151108963891` |
+| Hosted certification artifact | `16680645452` |
+| H2G.16 hosted run | **`49123198761`** |
+
+### 18.2 Accepted results — independently verified hosted evidence
+
+The following were **independently re-verified** from downloaded hosted artifacts
+(not merely reported):
+
+- Native browser qualification (main push `49123198832`): **57/57** (chromium 19, firefox 19, webkit 19), unexpected 0, flaky 0, skipped 0, exit 0, Playwright 1.59.1 — validator `PASSED (certification)`, `checkoutPolicy=main-commit`.
+- H2G.16 hosted (`49123198761`): **differences 0**, **commandFailures 0**, baseline `c1e95d6`, candidate `b2952c4`, accepted 1131/1131.
+- Historical acceptance manifest: **1,080 records, unchanged** (digest `e8185c44…`; baseline reference `c1e95d6` unchanged).
+
+### 18.3 Accepted results — locally reported supporting evidence
+
+These were produced on the isolated candidate worktree and are preserved as
+supporting (non-authoritative) evidence under `ci-diagnostics/`:
+
+- Validator regression suite: **68/68 pass** (48 original preserved + 20 new for §3.1/§3.2).
+- Packed consumer: **8/8 pass** (Core `1.25.2` + React `1.16.0`; SHA-256 core `8d547ced…`, react `2fc9a92f…`).
+- Three consecutive regression executions: **PASS** (identical across runs on `56d936f`/tree `3ea69ec`: build, typecheck, core 1656 pass/1 expected-fail/1 skip, data-loading 48, react 124, contracts 73/6 skip, validator 68).
+- Local native smoke: 57/57 + 12 negative controls (report digest `89b0d88…` preserved), diagnostic validator PASS.
+
+### 18.4 Pre-merge certification failure and root cause
+
+The original PR #220 hosted qualification executed all 57 browser scenarios
+successfully but **failed certification**: `actions/checkout@v4` defaults to a
+shallow (depth 1) fetch, so the synthetic `pull_request` merge commit had no
+visible parents (`git show -s --format=%P HEAD` was empty). Provenance recorded
+`checkoutPolicy=main-commit` with 0 parents, mismatching the event-derived
+`synthetic-pr-merge` expectation; the validator correctly failed closed.
+
+### 18.5 Infrastructure correction status
+
+- Correction: `fetch-depth: 0` on the SM-201 job checkout (commit `06a512b`,
+  recovered via provenance-preserving cherry-pick onto latest `main` as `1023d4a`).
+- Delivered as infrastructure-only PR **#221** (`ci(sm-201): preserve synthetic
+  merge parent provenance`). PR-event synthetic-merge run **`49128455538`**:
+  SM-201 job `success`, validator `PASSED (certification)`,
+  `checkoutPolicy=synthetic-pr-merge`, parents `[b2952c4, 1023d4a]` (2, correct
+  order), 57/57, exit 0, Playwright 1.59.1. **PR-event qualification
+  independently demonstrated** (not substituted by the main-push certification).
+- Integration of #221 into `main` remains subject to authorized maintainer
+  review (no self-merge).
+
+### 18.6 Residual CI attribution (exact)
+
+Baseline `49112307089` (`89c189d`) vs integrated main `49123198832` (`b2952c4`),
+`build-and-test` → "E2E tests":
+
+- Shared: **8** · Baseline-only: **0** · Main-only: **1**
+- Main-only (classified **unresolved**): `webkit :: selected-label-tooltip.spec.ts:253:3 :: hides a hovered chip tooltip after horizontal scrolling moves its trigger fully out of view`.
+- The Firefox `react-adapter.spec.ts:837` failure is **shared** with the
+  immediate baseline; its relationship to the original SM-201 production
+  correction remains **unproven**.
+- These are preserved in the consolidated release-certification backlog. No
+  unrelated production repair is authorized under this close-out directive.
+
+### 18.7 Release restrictions
+
+Release authorization is **HOLD**. Issue #201 remains **open** until the corrected
+npm artifacts have been published and independently verified. No npm publication,
+no version change, no issue closure occurred under this settlement.
