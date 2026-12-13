@@ -66,12 +66,16 @@ export const MANDATORY_SCENARIOS = Object.freeze([
 export const MANDATORY_PROJECTS = Object.freeze(['chromium', 'firefox', 'webkit']);
 
 /**
- * Canonical spec path, relative to the Playwright `testDir` root, derived from the
- * existing configured spec (playwright.config.ts: testDir='.', testMatch matches
- * `tests/e2e/sm-201/sm-201-controlled-ownership.spec.ts`). Recorded explicitly
- * here — NOT constructed from the report under validation.
+ * Canonical spec path, relative to the Playwright `testDir` root.
+ *
+ * playwright.config.ts sets `testDir: '.'` (i.e. tests/e2e/sm-201/) and the
+ * mandatory spec is `sm-201-controlled-ownership.spec.ts`. Playwright 1.59.1
+ * serializes `spec.file` RELATIVE TO `config.rootDir` (verified against a real
+ * report: rootDir=/…/tests/e2e/sm-201, file="sm-201-controlled-ownership.spec.ts").
+ * The expected inventory is therefore pinned to that testDir-relative path.
+ * Recorded explicitly here — NOT constructed from the report under validation.
  */
-export const MANDATORY_SPEC_PATH = 'tests/e2e/sm-201/sm-201-controlled-ownership.spec.ts';
+export const MANDATORY_SPEC_PATH = 'sm-201-controlled-ownership.spec.ts';
 
 /** Total execution records the mandatory matrix must contain (57). */
 export const MANDATORY_EXECUTION_COUNT =

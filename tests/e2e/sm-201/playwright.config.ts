@@ -77,7 +77,11 @@ function captureProvenance() {
     prBaseSha,
     workflowRunId: process.env.GITHUB_RUN_ID ?? null,
     workflowRunAttempt: runAttempt,
-    playwrightVersion: readPlaywrightVersion(resolve(repoRoot, 'package.json')) ?? 'unknown',
+    playwrightVersion:
+      readPlaywrightVersion(
+        resolve(repoRoot, 'node_modules/@playwright/test/package.json'),
+        resolve(repoRoot, 'package.json'),
+      ) ?? 'unknown',
     nodeVersion: process.version,
     environment: {
       platform: process.platform,

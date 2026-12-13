@@ -29,6 +29,7 @@
  * can be unit-tested with `node --test`.
  */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 /** Full 40-char Git object id. */
 const FULL_SHA_RE = /^[0-9a-f]{40}$/;
@@ -123,22 +124,35 @@ export function buildProvenance(input) {
 }
 
 /**
- * Read the installed @playwright/test version from the package metadata.
- * Best-effort; returns null if it cannot be resolved (the validator rejects null).
+ * Read the ACTUAL installed @playwright/test version.
+ *
+ * Prefers the installed package's own `version` (e.g.
+ * node_modules/@playwright/test/package.json -> "1.59.1") over the root
+ * `package.json` dependency RANGE (e.g. "^1.46.0"), so the recorded provenance
+ * reflects the version that actually executed rather than a declared range.
+ *
+ * @param {string} installedPackageJson  path to node_modules/@playwright/test/package.json
+ * @param {string} [rootPackageJson]      optional root package.json fallback (range)
+ * @returns {string|null}
  */
-export function readPlaywrightVersion(packageJsonPath) {
+export function readPlaywrightVersion(installedPackageJson, rootPackageJson) {
   try {
-    const { readFileSync } = require_fs();
-    const pkg = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
-    return (
-      pkg?.devDependencies?.['@playwright/test'] ??
-      pkg?.dependencies?.['@playwright/test'] ??
-      pkg?.version ??
-      null
-    );
+    const installed = JSON.parse(readFileSync(installedPackageJson, 'utf8'));
+    if (typeof installed?.version === 'string' && installed.version.trim() !== '') {
+      return installed.version;
+    }
   } catch {
-    return null;
+    /* fall through to the range fallback */
   }
+  if (rootPackageJson) {
+    try {
+      const pkg = JSON.parse(readFileSync(rootPackageJson, 'utf8'));
+      return pkg?.devDependencies?.['@playwright/test'] ?? pkg?.dependencies?.['@playwright/test'] ?? null;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
 }
 
 /** Is this a full 40-char git object id? */
