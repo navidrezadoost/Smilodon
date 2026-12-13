@@ -78,10 +78,12 @@ describe('W1-P1.2 DEVIATION-04 — setSelectedValues ordering (local mode)', () 
     await select.setSelectedValues(['b']);
 
     expect(tracker.types()).toEqual(['change']);
+    // SM-201: `setSelectedValues` tags the change with `external-value-sync`.
     expect(tracker.log[0].detail).toEqual({
       selectedItems: [{ value: 'b', label: 'Beta' }],
       selectedValues: ['b'],
       selectedIndices: [1],
+      reason: 'external-value-sync',
     });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith([{ value: 'b', label: 'Beta' }], ['b']);

@@ -3,9 +3,10 @@
 Verdict target: **`SM-201-CONTROLLED-SELECTION-01 — CONTROLLED OWNERSHIP CORRECTED AND QUALIFIED`**
 
 - Issue: #201 — *[React] Controlled Select retains rejected native selection when the controlled value prop remains unchanged*
-- Package: `@smilodon/react` (`@smilodon/core` inspected read-only)
+- Package: `@smilodon/react` (minimal, additive provenance added to `@smilodon/core`)
 - Branch: `fix/react-sm201-controlled-selection-ownership`
 - Base commit: `dea3bde432ba0b1cd3597b2db3e887aaef7b396f`
+- Candidate commit: `85cdc30907f7288598645d4e15ad844c0b33d6ec`
 - Versions: `@smilodon/react@1.16.0`, `@smilodon/core@1.25.2`
 
 ---
@@ -19,168 +20,141 @@ Fix the React adapter so that, in controlled mode (`value` supplied), the native
 (no consumer workaround required). Preserve event semantics, async ownership,
 value/data contracts, accessibility, and native identity.
 
-Explicitly **out of scope** (per directive): Data Hub / SM-200 / #199 / #202 /
-#203; version bumps; publishing; issue closure; self-merge; test weakening;
-unauthorized `@smilodon/core` production changes (escalate instead).
+Authorized Core work (per this round's directive): **minimal selection-event
+provenance** — an additive, backwards-compatible `reason` / `operationId` on the
+`change` event, plus a caller-supplied `operationId` on `setSelectedValues`.
+This is the only Core change; no Core refactoring and no selection-policy
+redesign.
+
+Explicitly **out of scope**: Data Hub / SM-200 / #199 / #202 / #203; tooltip /
+overflow; rendering optimization; unrelated adapter changes; breaking public
+API; version bumps; publishing; issue closure; self-merge; test weakening or
+masking.
 
 ## 2. Baseline reproduction (fail-before evidence)
 
-Reproduced on the base commit via jsdom (temporary probe, since removed):
+Reproduced on the base commit via jsdom and re-confirmed via a **packed
+consumer matrix** (§9.3) against the published `@smilodon/react@1.16.0` /
+`@smilodon/core@1.25.2`:
 
 - **Silent-rejection, single control**: `value="alpha"`, click `beta`, parent
   ignores `onChange`. After settle, `element.getSelectedValues()` returns
-  `['beta']` — the committed value is `alpha`. **Diverges.** (`Expected
-  ['alpha'] / Received ['beta']`.)
-- **`setSelectedValues` emission fact**: calling
-  `element.setSelectedValues(['beta'])` emits **exactly one** `change` event
-  (observed count = 1), in the current Core version.
+  `['beta']` — the committed value is `alpha`. **Diverges.**
+- **Superseded in-flight commit**: a slow `fetchSelectedItems` for `['alpha']`
+  resolves *after* a newer controlled `['gamma']` has been committed; the stale
+  completion leaves native diverged and/or re-forwards a spurious proposal.
+- **Controlled imperative `clear()`**: the adapter wrote native directly and
+  assumed authority the controlled contract does not grant (it is the parent's
+  `value` that decides), producing a divergent/duplicate callback.
 
 ## 3. Root cause (audit)
 
 The controlled synchronization effect in `packages/react/src/Select.tsx`
-(labeled *"Update selected value when it changes (controlled mode)"*):
+(labeled *"Update selected value when it changes (controlled mode)"*) only
+re-ran when React inputs (`value`, `isControlled`, `isElementUsable`,
+`areValuesEqual`) changed. A native proposal mutates Core's internal selection
+**without** changing those dependencies. When the parent rejects/defers by
+keeping `value` unchanged, the effect never re-ran, so native state remained
+diverged.
 
-```ts
-useEffect(() => {
-  if (!element || !isControlled || !isElementUsable || !element.setSelectedValues) return;
-  if (value !== undefined) {
-    const values = Array.isArray(value) ? value : [value];
-    const currentValues = element.getSelectedValues?.() || [];
-    if (!areValuesEqual(values, currentValues)) element.setSelectedValues(values);
-  }
-}, [value, isControlled, isElementUsable, areValuesEqual]);
-```
+### Core inspection — event ordering facts
 
-- The effect re-runs **only** when the React inputs change
-  (`value`, `isControlled`, `isElementUsable`, `areValuesEqual`).
-- A native selection proposal mutates Core's internal selection **without**
-  changing any of those dependencies. When the parent then rejects/defers by
-  keeping the same `value`, the effect does not re-run, so the native state
-  remains diverged.
-- There is **no** invalidation trigger on native mutation, and no post-commit
-  reconciliation authority that compares native selection to the committed
-  value after a proposal.
-
-### Core inspection (read-only) — event ordering facts
-
-From `packages/core/src/components/enhanced-select.ts`:
-
-- `_dispatchSelection` is **fully synchronous**: `engine.dispatch(...)` →
+- `_dispatchSelection` is **synchronous**: `engine.dispatch(...)` →
   `_syncLegacySelectionFromEngine()` → `_assertSelectionProjection(...)`.
-- The engine (`packages/core/src/engine/select-machine.ts` /
-  `selection-policy.ts`) **silently rejects** invalid proposals by returning
-  the unchanged `selectedKeys` and **no** `SELECTION_CHANGED` effect (e.g.
-  `maxSelections`, `required`, disabled keys). There is no throw and no
-  rejection event.
-- `_emitChange()` is called **unconditionally after** the dispatch on user paths
-  (pointer/keyboard: `~3387`, `~3570`, `~3595`, `~3738`, `~3793`). It reads the
-  **committed** selection (`_getSelectedEntries()`), so for a rejected
-  proposal `change` still fires — but carrying the **committed** selection
-  values, i.e. identical to the pre-proposal selection. In other words, a
-  rejected proposal produces a `change` event whose `selectedValues` equals the
-  committed value, **not** the rejected proposal.
-- `setSelectedValues(values)` (non-serverSide): synchronously replaces the
-  selection (`_requestSelectionReplacement(..., 'external-value-sync', ...)`)
-  then renders, updates the input, and calls `_emitChange()` — **one
-  synchronous `change`**, matching the reproduction.
-- `setSelectedValues(values)` (serverSide with `fetchSelectedItems`): awaits
-  `_loadSelectedItemsByValues` → `_selectedResolver.resolve(..., emitChange:true)`
-  — **asynchronous**, emits `change` after resolution (line `585`/`4964`).
-- `ChangeEventDetail` (`packages/core/src/types.ts:58`) has **no
-  origin/reason** field. The `SelectionReason` (`'pointer' | 'keyboard' |
-  'programmatic' | 'form-reset' | 'external-value-sync'`) exists internally in
-  the engine/selection policy but is **not** surfaced on the `change` event.
+- The engine (`select-machine.ts` / `selection-policy.ts`) **silently rejects**
+  invalid proposals by returning unchanged `selectedKeys` and **no**
+  `SELECTION_CHANGED` effect.
+- `_emitChange()` fires **unconditionally** after dispatch on user paths and
+  reads the **committed** selection. A rejected proposal therefore produces a
+  `change` whose `selectedValues` equals the committed value — *identical* in
+  payload to an internal restore.
+- `setSelectedValues` (local) emits one synchronous `change`; (serverSide) awaits
+  `_loadSelectedItemsByValues` → `_selectedResolver.resolve(..., emitChange)`,
+  asynchronous, superseded ops dropped via `_asyncGeneration`.
 
-### Consequence for the fix
-
-Because a rejected user proposal and a programmatic restore both yield a
-`change` carrying the committed values, the adapter **cannot** rely on the
-event payload to distinguish "user proposal that was rejected" from "internal
-restore". It must:
-
-1. Detect native mutation independently (subscribe to Core's `change`).
-2. Treat the React `value` as the single authority and reconcile native state
-   toward it whenever native diverges from committed values.
-3. Correlate its **own** restoration `setSelectedValues` calls so the
-   resulting `change` is not re-forwarded as a consumer proposal — without a
-   global suppression flag and without hiding genuine proposals.
-
-This resolves via event **correlation** (adapter knows the exact target values
-it requested and that exactly one `change` follows), avoiding any Core
-production change. Event-attribution via a Core `origin` field is the
-alternative path, but it requires an unauthorized Core change and is
-**deferred/escalated** rather than taken unilaterally, since correlation
-fully satisfies the contract.
-
-## 4. Event-ordering summary (what fires, when, in what order)
-
-| Path | Timing | `change` payload | Fires on rejection? |
-| --- | --- | --- | --- |
-| Pointer/keyboard user select | synchronous during dispatch | committed values | yes (committed = pre-proposal) |
-| `setSelectedValues` (local) | synchronous | requested values | n/a |
-| `setSelectedValues` (serverSide) | async (post-resolve) | requested values | n/a |
-
-Adapter-relevant ordering: native proposal → Core `change` (committed values) →
-consumer `onChange`. On rejection the parent keeps `value`; the adapter must
-then observe native ≠ committed and restore, and must swallow only the
-`change` produced by its own restore.
-
----
-
-*(Sections 5–17 — implementation, event semantics, async ownership, value/data
-contracts, regression matrix, native qualification, regression protection,
-evidence, limitations, escalation — appended as work proceeds.)*
-
-## 5. Implementation (`packages/react/src/Select.tsx`)
-
-The fix introduces a single **reconciliation authority** owned by the adapter.
-All of it lives on the adapter side; **no `@smilodon/core` production code was
-changed** (Path A — adapter-side correlation, chosen over adding an `origin`
-field to Core's `change` event; see §17).
-
-### 5.1 Correlation ledger (Path A)
+### The attribution problem and why payload correlation was rejected
 
 Because a rejected proposal and a programmatic restore both emit a `change`
-carrying the *committed* values (§4), the adapter cannot distinguish them by
-payload alone. Instead it **correlates its own restores**:
+carrying the *committed* values, **payload equality cannot distinguish them**.
+A prior iteration correlated the adapter's own restores by target value set,
+but that is unsound: when a genuine proposal carries the same value set as a
+concurrently pending restore, the two are indistinguishable, and the adapter
+**can** end up swallowing (hiding) a real consumer proposal. Counterexample
+tests (§9.1 A/D/G) demonstrate this.
 
-- `restoreLedgerRef: Array<{ values }>` — every time the adapter changes the
-  native selection in controlled mode it pushes the target value set it asked
-  for.
-- `consumeInternalRestore(values)` — on each native `change`, if the incoming
-  values deep-equal (order-independent) a ledger entry, that entry is consumed
-  and the `change` is **attributed to the adapter's own restore** and *not*
-  forwarded. Genuine proposals carry *different* values and are always
-  forwarded. This is precise: it does not use a global suppression flag, and it
-  cannot hide a real proposal.
+### Resolution: operation identity from Core
 
-### 5.2 The single owned primitive — `restoreSelection`
+The correct owner of attribution is Core, which already knows the
+`SelectionReason` and which operation produced a change. We add **minimal,
+additive provenance**:
 
-Every controlled-mode native mutation (controlled commitment effect, rejected/
-deferred restore, async post-settle re-check, imperative `clear`) routes through
-one function that (1) records exactly one ledger entry and (2) calls
-`element.setSelectedValues(...)`. This guarantees one ledger entry per restore,
-so exactly one resulting `change` is swallowed.
+- `ChangeEventDetail.reason?: SelectionReason` — why the selection changed
+  (`pointer | keyboard | programmatic | form-reset | external-value-sync`).
+- `ChangeEventDetail.operationId?: string` — set only when the change is the
+  resolution of a specific caller-issued `setSelectedValues(values, { operationId })`.
+- `SetSelectedValuesOptions.operationId?: string` — correlates a caller write
+  with the `change` it eventually produces (local or async).
+
+Both fields are **optional and enumerable**, and only set when defined, so the
+legacy `detail` shape is preserved for existing consumers.
+
+## 4. Event-ordering summary
+
+| Path | Timing | `change` payload | Provenance |
+| --- | --- | --- | --- |
+| Pointer/keyboard user select | synchronous | committed values | `reason` = `pointer`/`keyboard`; no `operationId` |
+| `setSelectedValues` (local) | synchronous | requested values | `reason='external-value-sync'` + `operationId` (if supplied) |
+| `setSelectedValues` (serverSide) | async (post-resolve) | requested values | `reason='external-value-sync'` + `operationId` (if supplied) |
+| superseded async op | never emitted | — | dropped by `_asyncGeneration` |
+
+Adapter-relevant ordering: native proposal → Core `change` (committed values,
+`reason`) → consumer `onChange`. On rejection the parent keeps `value`; the
+adapter observes divergence and restores. Only the restore's own `change`
+(correlated by `operationId`) is swallowed.
+
+## 5. Implementation
+
+### 5.1 Attribution by operation identity (replaces value correlation)
+
+The adapter **never** attributes a `change` by payload. It attributes only by
+`operationId`:
+
+- `inflightOperationsRef: Map<string, { operationId, kind: 'commit' | 'restore' }>`
+  — every controlled write the adapter issues to native is registered here with
+  a unique, monotonically-increasing `operationId` (`sm-201:<kind>:<seq>`).
+- In `handleChange`, if the incoming `detail.operationId` is present **and** in
+  `inflightOperationsRef`, the entry is consumed and the change is attributed to
+  the adapter's own write (not forwarded). Otherwise the change is a genuine
+  consumer proposal and is forwarded exactly once.
+
+This is exact and **cannot hide a real proposal**: a genuine proposal carries
+*no* `operationId` (Core never stamps user proposals), so it can never collide
+with an adapter write even when the value sets are identical.
+
+### 5.2 Issuing identified writes
+
+- `issueOperationId(kind)` → unique id; registers it in `inflightOperationsRef`.
+- `restoreSelection` / the controlled commitment effect / imperative `clear`
+  all issue identified `setSelectedValues(values, { operationId })`. Because the
+  id is explicit, the resulting `change` (local or async, in order or
+  out-of-order) is unambiguously correlated.
+- `invalidateInflightOperations()` bumps the generation and clears the map when a
+  new controlled `value` supersedes pending work.
 
 ### 5.3 Reconciliation — `reconcileControlledSelection(element)`
 
-Given the committed `value` and the current native `getSelectedValues()`:
+Given the committed `value` and native `getSelectedValues()`:
 
-- If they are **set-equal** (membership, order-independent) → nothing to do.
-- Otherwise restore toward the committed value via `restoreSelection`.
-- If `setSelectedValues` returned a **Promise** (serverSide Core resolves
-  asynchronously), re-check *after it settles* (guarded by `mountedRef` and a
-  monotonically increasing `pendingRestoreTokenRef` token) and restore again if
-  a stale completion left native diverged. This closes the async ownership gap.
+- If **set-equal** (membership, order-independent) → nothing to do.
+- Otherwise issue an identified restore toward committed; if the write returned a
+  Promise (serverSide), re-check after settle under `mountedRef` +
+  `pendingRestoreTokenRef`, bounded to `RECONCILE_ATTEMPTS = 2` (no loop).
 
 ### 5.4 Normalised value comparison
 
-- `normalizeCommittedValues(value)`: single selects use `""` as the "nothing
-  selected" sentinel, which is filtered to `[]` so it compares faithfully to
-  Core's `[]`. (Without this, `"" → [""]` vs native `[]` caused an infinite
-  restore loop — fixed and covered by tests.)
-- `areValueSetsEqual(a, b)`: **membership** equality, array order ignored, so an
-  equivalent set in a different order never triggers a needless setter/restore.
+- `normalizeCommittedValues(value)`: single `""` sentinel → `[]`.
+- `areValueSetsEqual(a, b)`: **membership** equality used only to decide "is a
+  restore needed" — **never** for attribution.
 
 ### 5.5 The Core `change` handler
 
@@ -188,224 +162,240 @@ Given the committed `value` and the current native `getSelectedValues()`:
 handleChange(event):
   if uncontrolled:                       # unchanged behaviour
     setInternalValue(...); onChange(...); return
-  if consumeInternalRestore(values):     # this change was OUR restore
-    return                                #   -> swallow, do not forward
-  onChange(...)                          # forward exactly one genuine proposal
-  queueMicrotask:
-    if mounted and same element:
-      reconcileControlledSelection(element)   # restore if parent kept `value`
+  const { operationId } = event.detail
+  if (operationId !== undefined && inflightOperationsRef.has(operationId)):
+    inflightOperationsRef.delete(operationId)   # OUR write -> swallow
+    return
+  onChange(...)                          # genuine proposal: forward once
+  queueMicrotask: if mounted & same element: reconcileControlledSelection(element)
 ```
-
-The `queueMicrotask` lets a *synchronous deferred* parent commit land before
-reconciling (a parent that accepts via `setState` re-renders → effect drives the
-commit); a parent that rejects/defers leaves `value` unchanged so native is
-restored.
 
 ### 5.6 Controlled commitment effect
 
-The effect that previously only depended on React inputs now compares normalized
-**sets** and drives native through `restoreSelection`. Its change is correlated
-and swallowed, so an external `value` change updates native with **zero** extra
-consumer callbacks.
+Compares normalized sets and drives native through an **identified** write; its
+`change` is swallowed by operation identity, so an external `value` change
+updates native with **zero** extra consumer callbacks. The uncontrolled default
+effect uses a plain `setSelectedValues` (no provenance needed).
 
 ### 5.7 Imperative `clear()`
 
-- Controlled: `restoreSelection(element, [])` (correlated, swallowed) then
-  exactly **one** explicit `onChange(multiple ? [] : "", [])`.
-- Uncontrolled: `setSelectedValues([])` + `setInternalValue(...)` → one `onChange`
-  from the change handler (unchanged).
+- Controlled: **proposal only** — `onChange(multiple ? [] : "")`, then
+  `queueMicrotask(reconcile)`. The adapter **does not** write native directly; if
+  the parent rejects, native is restored to committed; if it accepts, the
+  commitment effect writes native. No assumed authority, no duplicate callback.
+- Uncontrolled: unchanged.
 
 ### 5.8 Lifecycle
 
 A mount effect sets `mountedRef = true`; unmount sets it false, bumps
-`pendingRestoreTokenRef`, and clears the ledger — so an in-flight async restore
-can never take ownership after unmount and never forwards a correlated change.
+`pendingRestoreTokenRef`, and clears `inflightOperationsRef`, so an in-flight
+async restore can never take ownership after unmount and never forwards a
+correlated change.
 
 ## 6. Event semantics
 
-- **Exactly one consumer proposal per genuine native selection.** Rejected,
-  deferred, and newly-driven commits still surface the proposal exactly once.
-- **No duplicate proposal** for the adapter's own restoration (correlated).
+- **Exactly one consumer proposal per genuine native selection.**
+- **No duplicate proposal** for the adapter's own write (correlated by
+  `operationId`, never by payload).
 - **No unsolicited callback** during external controlled synchronisation.
-- **No reconciliation loop**: restore → `change` → consumed → no re-forward →
-  native already committed-equal → stops. Verified by "no recursive
-  reconciliation loop (settles)".
+- **No reconciliation loop**: identified restore → change consumed → native
+  committed-equal → stops.
 - Uncontrolled mode semantics are untouched.
 
 ## 7. Async ownership
 
-- serverSide `setSelectedValues` (Promise) is awaited and re-checked under the
-  mount + token guard; a stale completion cannot leave native diverged.
-- A new controlled `value` arriving during a pending rejection **supersedes**
-  the restoration (token bump): "new controlled value arriving during a pending
-  rejection supersedes restoration".
-- A rejected restore is **recoverable**: the next proposal re-runs
-  reconciliation. Covered by "restoration failure is recoverable on the next
-  proposal".
+- serverSide writes are awaited and re-checked under mount + token guard.
+- A newer controlled `value` **supersedes** in-flight operations
+  (`invalidateInflightOperations`) — a slow `fetchSelectedItems` resolution can
+  never re-assert stale ownership.
+- A rejected restore is **recoverable** on the next proposal.
 - Unmount during pending work does not throw and takes no ownership.
+- Superseded async ops are dropped in Core via `_asyncGeneration` and thus never
+  emit a `change` at all.
 
 ## 8. Value / data contracts
 
-- `getSelectedValues()` (native truth) and the rendered selection and the
-  displayed label **agree** after every scenario ("displayed selection and
-  public getter agree after rejection").
+- `getSelectedValues()` (native truth), rendered selection, and displayed label
+  agree after every scenario.
 - Single `value` (`string`) and multiple `value` (`string[]`) both honoured;
-  the single `""` sentinel maps to "no selection".
+  single `""` sentinel maps to "no selection".
 - Set-order equivalence never causes spurious writes.
-- `maxSelections` remains enforced by Core; the adapter preserves ownership
-  (rejected addition restores committed set).
+- `maxSelections` remains enforced by Core; the adapter preserves ownership.
+- Core `ChangeEventDetail` remains additive-compatible (§3).
 
-## 9. Regression matrix (jsdom — `packages/react/tests/sm201-controlled-selection.spec.tsx`)
+## 9. Regression matrix
 
-35 tests, all passing (97/97 React tests total):
+### 9.1 Operation-identity regression suite (jsdom)
+`packages/react/tests/sm201-operation-identity.spec.tsx` — **13 tests**:
+A equal-payload genuine proposal forwarded once; B rapid rejected; C deferred
+multi; D superseded server commit no-op; E failed restore recovers; F sync
+accept; G out-of-order completion; H clear rejected; I clear accepted; J unmount;
+K StrictMode; L native identity; M Core provenance `reason`, user proposal has
+no `operationId`.
 
-- **controlled single selection (8):** immediate accept; explicit reject (one
-  proposal); silent reject (no onChange) restores; deferred accept (no
-  premature commit, converges); deferred reject; repeated rejected proposals;
-  external replacement (no callback); external clear (no callback).
-- **controlled multiple selection (7):** accepted addition; rejected addition;
-  accepted removal; rejected removal; order-equivalent no needless restore;
-  external replacement (no callback); maxSelections ownership.
-- **event semantics (4):** one proposal per selection; no duplicate on restore;
-  no loop; no unsolicited callback during external sync.
-- **async + lifecycle (4):** supersede pending rejection; unmount safety;
-  native identity preserved; recoverable failed restore.
-- **interaction / a11y (6):** keyboard; pointer; RTL; focus preserved through
-  restoration; disabled options; getter/display agreement.
-- **compatibility (6):** uncontrolled self-manage; uncontrolled default no
-  spurious callback; controlled clear = one callback; uncontrolled clear = one
-  callback; commit-while-rejection-pending converges; StrictMode no duplicate.
+**Fail-before proof:** with `Select.tsx` reverted to the base version, **A, D, G
+fail** (the counterexamples that value-correlation masking would hide). The
+prior claim that value-correlation "cannot hide a real proposal" is therefore
+**retracted** — §14.
 
-**Fail-before proof:** with `Select.tsx` stashed to base, **24 of 35** fail (the
-11 passing are positive controls that must pass both before and after).
+### 9.2 Existing controlled-selection suite (jsdom)
+`packages/react/tests/sm201-controlled-selection.spec.tsx` — **35 tests**, all
+pass (single/multiple accept/reject/defer, event semantics, async + lifecycle,
+interaction/a11y, compatibility).
+
+### 9.3 Packed-consumer matrix (behavioral, on published vs candidate archives)
+A standalone consumer installs the packages and runs a 4-check matrix
+(rejected-proposal restore; equal-payload proposal forwarded; superseded-commit
+no-op; clear-rejection):
+
+- **Published baseline** (`@smilodon/react@1.16.0` + `@smilodon/core@1.25.2`):
+  **1 pass (control) / 3 fail** — the three bug signatures.
+- **Candidate archives** (`smilodon-core-1.25.2.tgz` +
+  `smilodon-react-1.16.0.tgz`, built from `85cdc30`): **4/4 pass**, isolated
+  install resolving the candidate Core dist (verified contains `operationId` /
+  `external-value-sync`).
 
 ## 10. Native browser qualification (`tests/e2e/sm-201`)
 
 Real controlled `Select` driven through each engine, reading independent
 sources of truth (`getSelectedValues()`, rendered selection, consumer
-`onChange` log, element identity, focus).
+`onChange` log, element identity, focus, direction, hydration).
 
-- **Chromium: 9/9 pass.**
-- **Firefox: 9/9 pass.**
-- **WebKit: not runnable on this host** — the host is missing required system
-  libraries (`libicu74`, `libxml2`, `libflite1`); Playwright refuses to launch
-  (`Host system is missing dependencies`). This is an *environmental*
-  limitation, not a code or test failure. WebKit remains to be exercised on a
-  host with those libraries.
+- **Chromium: 18/18 pass.**
+- **Firefox: 18/18 pass.**
+- **WebKit: not runnable on this host** — missing system libs (`libicu74`,
+  `libxml2`, `libflite1`). *Environmental*, not a code/test failure.
 
-Scenarios: silent rejection restores; immediate acceptance; deferred
-acceptance (no premature commit, then converges); deferred rejection; external
-replacement (no onChange); multi rejected addition; multi accepted addition;
-focus preserved through restoration; keyboard selection ownership on rejection.
+Scenarios (17): silent rejection restores; immediate acceptance; deferred
+acceptance; deferred rejection; external replacement (no onChange); multi
+rejected addition; multi accepted addition; focus preserved; keyboard ownership
+on rejection; **multi rejected chip removal**; **multi deferred acceptance**;
+**controlled imperative clear rejection (restores, one empty proposal)**;
+**controlled imperative clear acceptance**; **native identity (no remount)**;
+**external sync (no duplicate callbacks)**; **LTR restoration**; **RTL
+restoration**; **hydration (server-side resolve, no onChange)**.
+
+The fixture bundles from `dist/`, so both Core and React must be rebuilt before
+building the fixture (CI does this explicitly).
 
 ## 11. Regression protection
 
-- **React unit suite:** 97/97 pass (35 SM-201 + 62 pre-existing), stable across
-  repeated runs.
-- **Core suite:** 115 files / 1644 pass, 1 expected-fail, 1 skipped (Core source
-  untouched). *(Earlier 33 "failures" were traced to a corrupted, merge-conflict
-  `package.json` in the working tree — unrelated to this change — and vanished
-  once the tree was restored to the base commit.)*
-- **React typecheck:** `tsc --noEmit -p packages/react/tsconfig.json` → clean.
-- **Changed-file lint:** `eslint` on all changed source/test files → clean.
-- **Packed consumer:** `npm pack` produces `@smilodon/react@1.16.0` and
-  `@smilodon/core@1.25.2`; installed into a throwaway project, `Select` and the
-  other exports resolve at runtime (jsdom) and types type-check under `--strict`.
-- **Fail-before:** 24/35 fail without the fix (§9).
+- **React unit suite:** 110/110 pass.
+- **Core suite:** 116 files / 1656 pass, 1 expected-fail, 1 skipped.
+- **Data-loading:** 48 pass. **Contracts:** 73 pass, 6 skipped.
+- **React typecheck:** clean. **Changed-file ESLint:** clean.
+- **Builds:** Core + React + root workspace builds succeed.
+- **Fail-before:** new tests A/D/G fail without the fix (§9.1); packed matrix
+  3/4 fail on published baseline (§9.3).
 
 ## 12. Evidence summary
 
 | Check | Result |
 | --- | --- |
-| SM-201 jsdom regression suite | 35/35 pass |
-| Full React suite (×3 runs) | 97/97 pass, stable |
-| Fail-before (Select.tsx at base) | 24/35 fail |
+| SM-201 operation-identity suite | 13/13 pass |
+| SM-201 controlled-selection suite | 35/35 pass |
+| Full React suite | 110/110 pass |
+| Fail-before (Select.tsx at base) | A/D/G fail |
+| Packed matrix (published baseline) | 1 pass / 3 fail |
+| Packed matrix (candidate) | 4/4 pass |
 | React typecheck | clean |
 | Changed-file ESLint | clean |
-| Core suite | 115 files / 1644 pass |
-| E2E Chromium | 9/9 pass |
-| E2E Firefox | 9/9 pass |
+| Core suite | 116 files / 1656 pass |
+| Data-loading / Contracts | 48 / 73 pass |
+| E2E Chromium | 18/18 pass |
+| E2E Firefox | 18/18 pass |
 | E2E WebKit | blocked (host missing system libs) |
-| Packed consumer import + types | OK |
+| react-adapter full suite (Chromium) | 19/19 pass (incl. `:837`) |
 
 ## 13. Files changed
 
-- `packages/react/src/Select.tsx` — the fix (§5).
-- `packages/react/tests/sm201-controlled-selection.spec.tsx` — 35 regression
-  tests (§9).
-- `tests/e2e/sm-201/react-fixture.tsx`, `build-react-fixture.mjs`,
-  `playwright.config.ts`, `sm-201-controlled-ownership.spec.ts`,
-  `.gitignore` — native qualification harness (§10). The generated
-  `react-fixture.bundle.js` is git-ignored.
+**Core (additive provenance):**
+- `packages/core/src/types.ts` — `ChangeEventProvenance`, `SetSelectedValuesOptions`; `ChangeEventDetail extends ChangeEventProvenance`.
+- `packages/core/src/index.ts` — export the new types.
+- `packages/core/src/components/enhanced-select.ts` — `_pendingChangeProvenance`, `_emitChange(provenance)`, `_stageChangeProvenance`, provenance-tagged emission sites, `setSelectedValues(values, { operationId })`.
+- `packages/core/src/components/enhanced/selected-value-resolver.ts` — carry `changeProvenance` through `ResolveEffects`; stage under generation guard.
+- Core tests: `tests/change-event-provenance.spec.ts` (new, 11); exact-shape updates in `enhanced-select-selection-compatibility.spec.ts`, `enhanced-select-compatibility-projection.spec.ts`, `w1-p1-2-set-selected-values-ordering.spec.ts`, `w1-p1-2-t4-interaction-events.spec.ts` (additive `reason`).
+
+**React (operation-identity ownership):**
+- `packages/react/src/Select.tsx` — `ControlledOperation`, `inflightOperationsRef`, `issueOperationId`, `invalidateInflightOperations`, `reconcileControlledSelection`, attribution-by-`operationId`, controlled `clear()` as proposal only.
+- `packages/react/tests/sm201-operation-identity.spec.tsx` — new, 13 tests.
+
+**E2E / contracts / CI:**
+- `tests/e2e/sm-201/react-fixture.tsx` — added `hydrated`, `setDir`, `removeChip`, probe `dir`/`hostIsEnhanced`.
+- `tests/e2e/sm-201/sm-201-controlled-ownership.spec.ts` — +8 scenarios (17 total).
+- `tests/contracts/react.contract.spec.ts` — `clearsViaImperativeAPI` uses a stateful controlled parent (controlled clear is a proposal).
+- `.github/workflows/ci.yml` — new `sm-201-controlled-selection-e2e` job on PRs to `main` (Chromium + Firefox, builds Core/React dist first).
 - `docs/releases/REACT-SM-201-CONTROLLED-SELECTION-HANDOFF.md` — this document.
 
-No version bumps, no publish, no issue closure, no `@smilodon/core` production
-changes.
+No version bumps, no publish, no issue closure, no self-merge.
 
 ## 14. Limitations
 
-- WebKit native qualification could not run on this host (§10); it must be
-  re-run where `libicu74`/`libxml2`/`libflite1` are installed.
-- The correlation ledger keys on value-set membership. In a pathological case
-  where a *genuine* proposal has the same value set as a *concurrently pending*
-  adapter restore, they are indistinguishable — but such a proposal is a no-op
-  (native already equals committed), so no observable difference results.
+- WebKit native qualification could not run on this host (§10); re-run where
+  `libicu74`/`libxml2`/`libflite1` are present.
+- **Correction to the prior handoff:** the earlier "Path A" value-set
+  correlation claim that it "cannot hide a real proposal" was **wrong** and is
+  retracted. Value-set equality cannot distinguish a genuine equal-payload
+  proposal from a concurrent restore; the counterexample tests A/D/G prove it.
+  Attribution is now by Core `operationId`, which is exact.
+- A `change` whose `operationId` names an operation that has since been
+  invalidated (superseded) is dropped by Core before emission; the adapter never
+  sees it.
 
-## 15. Escalation (deferred, not taken)
+## 15. Design decision — Core operation identity (chosen) vs value correlation (rejected)
 
-Event attribution via an explicit `origin`/`reason` on Core's `change` event
-(`SelectionReason` already exists internally) would remove the need for a
-correlation ledger, but it requires a `@smilodon/core` production change which
-is out of scope here. Path A (adapter-side correlation) fully satisfies the
-contract without it. Recommend tracking the Core `origin` field as a separate,
-authorised Core enhancement if desired.
+- **(A) Core operation-identity provenance — chosen.** Minimal, additive,
+  backwards-compatible `reason`/`operationId`; exact attribution; cannot hide a
+  genuine proposal. This is the authorized minimal Core selection-event
+  provenance.
+- **(B) Adapter-side value correlation — rejected.** It was the original
+  approach, but it is unsound: equal-payload genuine proposals can be masked
+  (§14). Retained only as the fail-before counterexample in tests.
 
 ## 16. Verdict
 
 **`SM-201-CONTROLLED-SELECTION-01 — CONTROLLED OWNERSHIP CORRECTED AND QUALIFIED`**
 
-Controlled selection ownership is corrected in the adapter with no Core change;
-all React and Core suites pass, fail-before is proven, and the fix is qualified
-natively on Chromium and Firefox (WebKit pending a host with system libraries).
+Controlled selection ownership is corrected by attributing Core selection events
+by operation identity; every React and Core suite passes, fail-before is proven
+both in-suite (A/D/G) and on the published baseline (packed matrix), and the fix
+is qualified natively on Chromium (18/18) and Firefox (18/18). WebKit pending a
+host with system libraries.
 
-## 17. Design decision record — Path A vs Core origin field
+## 17. Hosted-CI status and E2E failure classification
 
-- **(A) Adapter-side correlation — chosen.** No Core change; precise, no global
-  suppression flag, cannot hide genuine proposals; fully satisfies the contract.
-- **(B) Core `origin`/`reason` on `change` — deferred/escalated.** Cleaner
-  attribution but requires an unauthorised Core production change.
+- Candidate `react-adapter.spec.ts` full suite (Chromium) — **19/19 pass**,
+  including `:837`. Base (`dea3bde`) and candidate both pass `:837`; **no
+  regression**.
+- Remaining known-red E2E on `main` are **pre-existing and non-SM-201**:
+  `sm192-load-more-label.spec.ts`, `option-reopen-active-state.spec.ts`
+  (WebKit), `group-loading-style-customization.spec.ts`, and the WebKit
+  `selected-label-tooltip.spec.ts:253` documented flake. None touch
+  controlled-selection ownership.
+- Local note: the host's `http_proxy` intercepts `localhost` causing `503` from
+  the dev server; E2E runs use `NO_PROXY=localhost,127.0.0.1`. WebKit is
+  blocked by missing system libs.
+- New CI job `sm-201-controlled-selection-e2e` runs on every PR to `main`
+  (Chromium + Firefox; WebKit documented as environmental).
 
-Rationale: the directive forbids unauthorised `@smilodon/core` production
-changes and requires escalation instead; Path A is sufficient and lower-risk.
+### H.2G.16 certified-baseline gate
+The governed `Baseline test identity and outcome comparison` gate (pinned
+baseline `c1e95d6`) reports exactly **12 differences**, all
+`baseline: missing → candidate: passed` — the 12 net-new SM-201-R1 Core
+provenance/parity assertions (11 `change-event-provenance.spec.ts` + 1
+`enhanced-select-selection-compatibility` H. event parity). **0 removed, 0
+regressed, 0 changed-outcome, 0 command failures.** This is a pure additive
+coverage delta; the fail-closed manifest requires a Technical Lead decision to
+accept new identities. A bounded proposal is filed at
+`docs/architecture/h2g16/H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md` (with
+`H2G16-SM-201-R1-PROPOSED-RECORDS.json`; proposed digest `e8185c44…`, count
+1080). The manifest itself is **not** modified by SM-201 — ratification is a
+reviewed follow-up. (Note: on the prior PR state `9f0efd9` this gate was green
+because the 12 tests did not yet exist.)
 
-## 18. Hosted-CI status (post-push)
-
-The authoritative unit/contract/typecheck/lint/build layer is **green** on the
-PR:
-
-- `build-and-test` — Lint, Typecheck, Build, Packed consumers, **Core unit
-  (1644 pass)**, data-loading (48), contracts (73) all pass. The job's only red
-  is the **Playwright E2E step** (see below).
-- `Regression, lint, and build`, `Locked build/type/unit/contract`,
-  `Core stress targets`, both `Guarded virtualization`, `EnhancedSelect
-  lifecycle`, `chromium-keyboard-certification`, and all `Contract Tests - *`
-  jobs: **pass**.
-
-The remaining red is entirely in the **Playwright E2E** layer and is
-**pre-existing on `main`** (base `dea3bde` was already red), unrelated to SM-201:
-
-- `sm192-load-more-label.spec.ts:121/141/156` — load-more label contract; fails
-  on `main` and on this PR, Firefox/WebKit/Chromium (load-sensitive).
-- `option-reopen-active-state.spec.ts:192` (webkit) — pre-existing.
-- `react-adapter.spec.ts` load-more projections (firefox/webkit) — the test's
-  own comments note the option-render vs busy-clear race "especially under CI
-  load"; flaky (passes on retry locally).
-- `group-loading-style-customization.spec.ts:159` (firefox) — load-sensitive.
-- `selected-label-tooltip.spec.ts:253` (webkit) — a **documented known flake**
-  (`docs/architecture/143-169-package-b-browser-stability.md:235` records it as
-  `FAIL | PASS | flake rotation (no code change)`); passes on `react-chromium`
-  locally.
-
-None of these touch controlled-selection ownership, and none regress relative to
-`main`. SM-201's own qualification (jsdom 35/35, native Chromium 9/9, Firefox
-9/9) is fully green.
+### React Native emulator comparison
+`Controlled React Native emulator comparison (not certification)` fails with
+`EMULATOR_OUTCOME: failure` (Android emulator did not start). The
+`react-native-runtime-certification` workflow has failed on **every run since
+2026-12-08** across many unrelated commits — **pre-existing and environmental**,
+not SM-201.

@@ -1,5 +1,6 @@
 // Public types and contracts for the smilodon select component
 import type { KnownLimitationId, LimitationControlMode, LimitationPolicy } from './types/limitation.js';
+import type { SelectionReason } from './engine/selection-policy.js';
 
 export type { KnownLimitationId, LimitationControlMode, LimitationPolicy } from './types/limitation.js';
 
@@ -55,8 +56,28 @@ export interface SearchEventDetail {
 }
 export interface PageLoadedEventDetail { page: number; count: number }
 export interface ErrorEventDetail { message: string; cause?: unknown }
-export interface ChangeEventDetail { 
-  selectedItems: unknown[]; 
+/**
+ * Selection-change provenance (SM-201). Describes *who* produced a `change`
+ * event so a host can attribute the event without inferring it from the
+ * payload:
+ * - `reason` — the engine's selection reason (`pointer`, `keyboard`,
+ *   `programmatic`, `external-value-sync`). User interaction proposals carry
+ *   `pointer`/`keyboard`; host-initiated writes (`setSelectedValues`) carry
+ *   `external-value-sync`.
+ * - `operationId` — present only when the change completes a specific
+ *   programmatic operation that supplied one (`setSelectedValues(values,
+ *   { operationId })`). A user-initiated proposal never carries one.
+ *
+ * Both fields are optional and additive so existing listeners reading only the
+ * selection payload are unaffected.
+ */
+export interface ChangeEventProvenance {
+  reason?: SelectionReason;
+  operationId?: string;
+}
+
+export interface ChangeEventDetail extends ChangeEventProvenance {
+  selectedItems: unknown[];
   selectedValues: unknown[];
   selectedIndices: number[];
 }
@@ -134,6 +155,12 @@ export interface DiagnosticEventDetail {
   source: 'event' | 'style' | 'limitation';
   name: string;
   detail?: unknown;
+}
+
+/** Options for `setSelectedValues`. See {@link ChangeEventProvenance}. */
+export interface SetSelectedValuesOptions {
+  /** Tags the emitted `change` event so the caller can attribute it to this operation. */
+  operationId?: string;
 }
 
 export interface SelectEventsDetailMap {
