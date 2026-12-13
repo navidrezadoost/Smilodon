@@ -421,3 +421,8 @@ blob-report/
 !/docs/releases/**/*.tgz
 
 # END SMILODON DEPLOYMENT HYGIENE
+
+# SM-202 performance harness — isolated consumer installs + transient smoke runs
+/.sm202-consumer/
+/qualification/sm202-select-performance/results/*.json
+!/qualification/sm202-select-performance/results/.gitkeep
