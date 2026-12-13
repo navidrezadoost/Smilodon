@@ -66,6 +66,14 @@ jobs:
   #
   # No continue-on-error and no project filter that could silently drop an
   # engine: all three projects must run and pass.
+  #
+  # Evidence contract (Q2 Correction C): the qualification writes an explicit
+  # JSON report (via outputFile, SM201_EVIDENCE_JSON) and passes its real exit
+  # code to scripts/sm-201/validate-qualification-evidence.mjs, which fails closed
+  # unless the report shows a fully clean mandatory matrix (57/57 first-attempt
+  # passes across chromium/firefox/webkit, no failed/flaky/skipped, exit 0,
+  # provenance == candidate commit). A missing/empty/malformed report is a hard
+  # failure — never a silent pass.
   # ---------------------------------------------------------------------------
   sm-201-controlled-selection-e2e:
     runs-on: ubuntu-24.04
@@ -87,36 +95,41 @@ jobs:
         run: node tests/e2e/sm-201/build-react-fixture.mjs
       - name: Install Chromium + Firefox + WebKit browsers (with system deps)
         run: npx playwright install --with-deps chromium firefox webkit
+      # Evidence contract (Q2 Correction C):
+      #  - The JSON reporter writes to an EXPLICIT path via `outputFile` in
+      #    playwright.config.ts (SM201_EVIDENCE_JSON). We do NOT rely on
+      #    PLAYWRIGHT_JSON_OUTPUT_* environment variables, which the reporter may
+      #    ignore (run 49095498112 recorded "Cannot find module
+      #    ./ci-diagnostics/sm-201.json" for exactly this reason).
+      #  - The Playwright exit code is captured to a file and passed EXPLICITLY to
+      #    the validator, so it never depends on a shell pipeline status (no
+      #    masking, no `| tee` losing the status).
+      #  - Provenance: the candidate commit is recorded in the report metadata and
+      #    re-checked by the validator.
       - name: Run SM-201 native ownership qualification (Chromium, Firefox, WebKit)
+        env:
+          SM201_EVIDENCE_JSON: ci-diagnostics/sm-201.json
+          SM201_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          set -o pipefail
+          set +e
           mkdir -p ci-diagnostics
-          PLAYWRIGHT_JSON_OUTPUT_FILE=ci-diagnostics/sm-201.json \
-            npx playwright test --config=tests/e2e/sm-201/playwright.config.ts \
-            --project=chromium --project=firefox --project=webkit \
-            --reporter=list --reporter=json 2>&1 \
+          npx playwright test --config=tests/e2e/sm-201/playwright.config.ts \
+            --project=chromium --project=firefox --project=webkit 2>&1 \
             | tee ci-diagnostics/sm-201.log
-      - name: Assert all three engines executed
+          pw_exit="${PIPESTATUS[0]}"
+          echo "$pw_exit" > ci-diagnostics/sm-201.exit
+          echo "Playwright exit: $pw_exit"
+          exit 0
+      - name: Validate SM-201 qualification evidence (fail-closed)
+        env:
+          SM201_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          node -e '
-            const r = require("./ci-diagnostics/sm-201.json");
-            const counts = {};
-            const walk = (s) => {
-              (s.specs ?? []).forEach((sp) => (sp.tests ?? []).forEach((t) => {
-                counts[t.projectName] = (counts[t.projectName] ?? 0) + 1;
-              }));
-              (s.suites ?? []).forEach(walk);
-            };
-            (r.suites ?? []).forEach(walk);
-            let failed = false;
-            for (const engine of ["chromium", "firefox", "webkit"]) {
-              const n = counts[engine] ?? 0;
-              console.log(`${engine} executed ${n} tests`);
-              if (n < 1) { console.error(`::error::SM-201 qualification did not execute ${engine}`); failed = true; }
-            }
-            process.exit(failed ? 1 : 0);
-          '
+          pw_exit="$(cat ci-diagnostics/sm-201.exit)"
+          node scripts/sm-201/validate-qualification-evidence.mjs \
+            --report ci-diagnostics/sm-201.json \
+            --playwright-exit "$pw_exit" \
+            --expected-commit "$SM201_CANDIDATE_COMMIT"
       - name: Upload SM-201 diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -125,6 +138,7 @@ jobs:
           path: |
             ci-diagnostics/sm-201.log
             ci-diagnostics/sm-201.json
+            ci-diagnostics/sm-201.exit
             test-results/
           if-no-files-found: warn
 
