@@ -85,6 +85,61 @@ export const MANDATORY_EXECUTION_COUNT =
 export const BROWSER_VERSION_ANNOTATION = 'sm201-browser-version';
 
 /**
+ * The EXACT installed Playwright version required for certification (§3.1).
+ *
+ * Certification must record the version of `@playwright/test` that actually
+ * executed the suite — not the root package dependency RANGE (e.g. "^1.46.0").
+ * The recorded `provenance.playwrightVersion` must be a concrete semver equal to
+ * this constant. `unknown`, null, empty strings, dependency ranges, and any other
+ * version are rejected in certification mode.
+ */
+export const REQUIRED_PLAYWRIGHT_VERSION = '1.59.1';
+
+/** A concrete release semver (no ranges, operators, or prerelease tags). */
+const CONCRETE_SEMVER_RE = /^\d+\.\d+\.\d+$/;
+
+/**
+ * Validate the recorded installed Playwright version against the certification
+ * requirement. Returns reason strings ([] == acceptable). A missing/null/empty or
+ * non-concrete value fails; a concrete-but-different value fails with a clear
+ * message. Diagnostic mode does not call this (dirty/loose runs stay non-certifying
+ * via the other mode gates).
+ *
+ * @param {unknown} version  provenance.playwrightVersion
+ * @param {string} [required] required exact version (default REQUIRED_PLAYWRIGHT_VERSION)
+ * @returns {string[]}
+ */
+export function validateInstalledPlaywrightVersion(
+  version,
+  required = REQUIRED_PLAYWRIGHT_VERSION,
+) {
+  if (version === null || version === undefined) {
+    return ['certification requires an installed Playwright version (got null/undefined)'];
+  }
+  if (typeof version !== 'string') {
+    return [`certification requires a string Playwright version (got ${typeof version})`];
+  }
+  const trimmed = version.trim();
+  if (trimmed === '') {
+    return ['certification requires a non-empty installed Playwright version'];
+  }
+  if (trimmed === 'unknown') {
+    return ['certification requires the actual installed Playwright version (got "unknown")'];
+  }
+  if (!CONCRETE_SEMVER_RE.test(trimmed)) {
+    return [
+      `certification requires a concrete installed Playwright version, not a range/placeholder: ${JSON.stringify(version)}`,
+    ];
+  }
+  if (trimmed !== required) {
+    return [
+      `installed Playwright version ${JSON.stringify(trimmed)} does not match required ${JSON.stringify(required)}`,
+    ];
+  }
+  return [];
+}
+
+/**
  * Build the canonical qualified-identity key from project + spec path + title.
  * The spec path is compared on the FULL canonical relative path (not basename).
  */
@@ -383,6 +438,38 @@ export function validateMode(provenance, ctx) {
     }
     if (ctx.expectedWorkflow.runId === null) {
       reasons.push('certification requires expected workflow run id (no GitHub Actions context)');
+    }
+
+    // §3.1 Installed Playwright version: must be exactly REQUIRED_PLAYWRIGHT_VERSION.
+    reasons.push(...validateInstalledPlaywrightVersion(provenance.playwrightVersion));
+
+    // §3.1 If the CLI independently observed the installed version, the report must
+    // agree with that independent observation (defends against a report that lies
+    // about the runtime version).
+    const observedVersion = ctx.observedInstalledPlaywrightVersion;
+    if (typeof observedVersion === 'string' && observedVersion !== provenance.playwrightVersion) {
+      reasons.push(
+        `report playwrightVersion ${JSON.stringify(
+          provenance.playwrightVersion,
+        )} disagrees with independently observed installed version ${JSON.stringify(observedVersion)}`,
+      );
+    }
+
+    // §3.2 Checkout integrity: certification must run against a clean tracked
+    // checkout (no tracked working-tree or staged modifications). The CLI observes
+    // this independently via `git diff`; a dirty checkout is non-certifying.
+    const integrity = ctx.observedCheckoutIntegrity;
+    if (integrity && typeof integrity === 'object') {
+      if (integrity.trackedClean === false) {
+        reasons.push(
+          `certification requires a clean tracked checkout (uncommitted tracked changes: ${JSON.stringify(
+            integrity.dirtyPaths ?? [],
+          )})`,
+        );
+      }
+      if (integrity.stagedClean === false) {
+        reasons.push('certification requires no staged modifications');
+      }
     }
   }
 

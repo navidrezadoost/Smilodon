@@ -159,3 +159,51 @@ export function readPlaywrightVersion(installedPackageJson, rootPackageJson) {
 export function isFullSha(value) {
   return typeof value === 'string' && FULL_SHA_RE.test(value);
 }
+
+/**
+ * Observe checkout INTEGRITY (§3.2): whether the tracked source is clean relative
+ * to the recorded checkout, i.e. no tracked working-tree modifications and no
+ * staged modifications. Untracked files are reported separately (they do not by
+ * themselves alter tracked provenance, but an unexpected source override could).
+ *
+ * Certification requires `trackedClean === true` and `stagedClean === true`.
+ *
+ * @param {object} [opts]
+ * @param {string} [opts.cwd]
+ * @param {(cmd:string,args:string[],opts:object)=>string} [opts.git]
+ * @returns {{trackedClean:boolean, stagedClean:boolean, untracked:number, dirtyPaths:string[]}}
+ */
+export function observeCheckoutIntegrity(opts = {}) {
+  const cwd = opts.cwd ?? process.cwd();
+  const run =
+    opts.git ??
+    ((cmd, args, o) =>
+      execFileSync(cmd, args, {
+        cwd: o.cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }));
+
+  // Tracked working-tree changes (unstaged) — porcelain v1 line 2 is a space.
+  const unstaged = run('git', ['diff', '--name-only'], { cwd })
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  // Staged changes (index vs HEAD).
+  const staged = run('git', ['diff', '--cached', '--name-only'], { cwd })
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  // Untracked (excluding ignored).
+  const untracked = run('git', ['ls-files', '--others', '--exclude-standard'], { cwd })
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  return {
+    trackedClean: unstaged.length === 0,
+    stagedClean: staged.length === 0,
+    untracked: untracked.length,
+    dirtyPaths: [...unstaged, ...staged],
+  };
+}

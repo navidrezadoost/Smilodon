@@ -25,9 +25,26 @@
  * observations; no report field is used as its own expected value.
  */
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { loadEvidence, observeCheckout, validateReport } from './qualification-evidence.mjs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadEvidence, observeCheckout, validateReport, REQUIRED_PLAYWRIGHT_VERSION } from './qualification-evidence.mjs';
+import { readPlaywrightVersion, observeCheckoutIntegrity } from './execution-provenance.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, '../..');
+
+/**
+ * Independently read the ACTUAL installed @playwright/test version used by the
+ * qualification configuration (§3.1). Resolution order mirrors the config:
+ * the installed package metadata from node_modules, then the root package range.
+ * Returns null when neither is readable.
+ */
+function observeInstalledPlaywrightVersion() {
+  return readPlaywrightVersion(
+    resolve(repoRoot, 'node_modules/@playwright/test/package.json'),
+    resolve(repoRoot, 'package.json'),
+  );
+}
 
 const MODES = new Set(['certification', 'diagnostic']);
 
@@ -155,6 +172,8 @@ async function main() {
     mode: args.mode,
     processExitCode: args.exitCode,
     observedCheckout,
+    observedInstalledPlaywrightVersion: observeInstalledPlaywrightVersion(),
+    observedCheckoutIntegrity: observeCheckoutIntegrity(),
     expectedWorkflow: {
       checkoutPolicy: expected.checkoutPolicy,
       checkoutCommitSha: expected.checkoutCommitSha ?? observedCheckout.commitSha,
@@ -181,6 +200,15 @@ async function main() {
   console.log(
     `  checkout=${details.checkoutCommitSha} tree=${details.checkoutTreeSha} policy=${details.checkoutPolicy}`,
   );
+  console.log(
+    `  playwrightVersion=${JSON.stringify(ctx.observedInstalledPlaywrightVersion)} (required ${JSON.stringify(REQUIRED_PLAYWRIGHT_VERSION)} in certification)`,
+  );
+  const integ = ctx.observedCheckoutIntegrity;
+  if (integ) {
+    console.log(
+      `  checkoutIntegrity trackedClean=${integ.trackedClean} stagedClean=${integ.stagedClean} untracked=${integ.untracked}`,
+    );
+  }
   process.exit(0);
 }
 
@@ -194,4 +222,4 @@ if (invokedDirectly) {
   });
 }
 
-export { main };
+export { main, observeInstalledPlaywrightVersion };

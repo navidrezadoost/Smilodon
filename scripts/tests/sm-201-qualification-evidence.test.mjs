@@ -26,8 +26,11 @@ import {
   flattenExecutions,
   validateReport,
   loadEvidence,
+  validateInstalledPlaywrightVersion,
+  REQUIRED_PLAYWRIGHT_VERSION,
 } from '../sm-201/qualification-evidence.mjs';
 import { deriveExpectedWorkflow } from '../sm-201/validate-qualification-evidence.mjs';
+import { observeCheckoutIntegrity } from '../sm-201/execution-provenance.mjs';
 
 const CHECKOUT = 'a'.repeat(40); // observed Git HEAD
 const TREE = 'b'.repeat(40); // observed Git tree
@@ -624,6 +627,193 @@ test('ADD — FAIL: report-level execution error present', () => {
   const report = makeReport(cleanExecutions());
   report.errors = [{ message: 'worker crashed' }];
   expectInvalid(report, makeContext(), (r) => r.includes('report-level execution error'));
+});
+
+/* ======================================================================== */
+/* §3.1 Installed Playwright version — certification requires exactly 1.59.1 */
+/* ======================================================================== */
+
+/** A clean certified (synthetic PR-merge, hosted) context. */
+function certifiedContext(overrides = {}) {
+  return makeContext({
+    mode: 'certification',
+    observedCheckout: { commitSha: CHECKOUT, treeSha: TREE, parentShas: [PR_BASE, PR_HEAD] },
+    expectedWorkflow: {
+      checkoutPolicy: 'synthetic-pr-merge',
+      checkoutCommitSha: CHECKOUT,
+      prHeadSha: PR_HEAD,
+      prBaseSha: PR_BASE,
+      runId: RUN_ID,
+      runAttempt: RUN_ATTEMPT,
+    },
+    ...overrides,
+  });
+}
+
+/** A clean certified report whose provenance carries a given playwrightVersion. */
+function certifiedReportWithVersion(version) {
+  return makeReport(cleanExecutions(), {
+    provenance: defaultProvenance({
+      checkoutPolicy: 'synthetic-pr-merge',
+      checkoutParentShas: [PR_BASE, PR_HEAD],
+      prHeadSha: PR_HEAD,
+      prBaseSha: PR_BASE,
+      workflowRunId: RUN_ID,
+      workflowRunAttempt: RUN_ATTEMPT,
+      environment: { platform: 'linux', architecture: 'x64', hosted: true },
+      playwrightVersion: version,
+    }),
+  });
+}
+
+test('§3.1 — REQUIRED_PLAYWRIGHT_VERSION is exactly 1.59.1', () => {
+  assert.equal(REQUIRED_PLAYWRIGHT_VERSION, '1.59.1');
+});
+
+test('§3.1 — validateInstalledPlaywrightVersion accepts exactly 1.59.1', () => {
+  assert.deepEqual(validateInstalledPlaywrightVersion('1.59.1'), []);
+});
+
+test('§3.1 — validateInstalledPlaywrightVersion rejects null/undefined', () => {
+  assert.ok(validateInstalledPlaywrightVersion(null).length > 0);
+  assert.ok(validateInstalledPlaywrightVersion(undefined).length > 0);
+});
+
+test('§3.1 — validateInstalledPlaywrightVersion rejects empty/whitespace', () => {
+  assert.ok(validateInstalledPlaywrightVersion('').length > 0);
+  assert.ok(validateInstalledPlaywrightVersion('   ').length > 0);
+});
+
+test('§3.1 — validateInstalledPlaywrightVersion rejects "unknown"', () => {
+  assert.ok(validateInstalledPlaywrightVersion('unknown').length > 0);
+});
+
+test('§3.1 — validateInstalledPlaywrightVersion rejects dependency ranges', () => {
+  for (const range of ['^1.46.0', '~1.59.1', '>=1.40.0', '1.x', 'latest', '*']) {
+    assert.ok(validateInstalledPlaywrightVersion(range).length > 0, `range ${range} must be rejected`);
+  }
+});
+
+test('§3.1 — validateInstalledPlaywrightVersion rejects a different concrete version', () => {
+  assert.ok(validateInstalledPlaywrightVersion('1.49.0').length > 0);
+  assert.ok(validateInstalledPlaywrightVersion('1.60.0').length > 0);
+});
+
+test('§3.1 — certification FAIL: provenance version "unknown"', () => {
+  expectInvalid(certifiedReportWithVersion('unknown'), certifiedContext(), (r) =>
+    r.includes('got "unknown"'),
+  );
+});
+
+test('§3.1 — certification FAIL: provenance version null', () => {
+  expectInvalid(certifiedReportWithVersion(null), certifiedContext(), (r) =>
+    r.includes('playwrightVersion'),
+  );
+});
+
+test('§3.1 — certification FAIL: provenance version empty string', () => {
+  expectInvalid(certifiedReportWithVersion(''), certifiedContext(), (r) =>
+    r.includes('playwrightVersion'),
+  );
+});
+
+test('§3.1 — certification FAIL: provenance version is a dependency range', () => {
+  expectInvalid(certifiedReportWithVersion('^1.46.0'), certifiedContext(), (r) =>
+    r.includes('not a range/placeholder'),
+  );
+});
+
+test('§3.1 — certification FAIL: provenance version is a different concrete version', () => {
+  expectInvalid(certifiedReportWithVersion('1.49.0'), certifiedContext(), (r) =>
+    r.includes('does not match required'),
+  );
+});
+
+test('§3.1 — certification FAIL: report version disagrees with independently observed version', () => {
+  // Report claims 1.59.1, but the CLI independently observed a different installed version.
+  expectInvalid(
+    certifiedReportWithVersion('1.59.1'),
+    certifiedContext({ observedInstalledPlaywrightVersion: '1.49.0' }),
+    (r) => r.includes('disagrees with independently observed installed version'),
+  );
+});
+
+test('§3.1 — certification PASS: report version agrees with independently observed 1.59.1', () => {
+  const report = certifiedReportWithVersion('1.59.1');
+  expectValid(report, certifiedContext({ observedInstalledPlaywrightVersion: '1.59.1' }));
+});
+
+/* ======================================================================== */
+/* §3.2 Checkout integrity — certification requires a clean tracked checkout */
+/* ======================================================================== */
+
+test('§3.2 — observeCheckoutIntegrity reports clean tracked/staged and counts untracked', () => {
+  const git = (cmd, args) => {
+    if (args[0] === 'diff' && args.includes('--cached')) return '';
+    if (args[0] === 'diff') return '';
+    if (args[0] === 'ls-files') return 'scratch/a.txt\nscratch/b.txt\n';
+    return '';
+  };
+  const integ = observeCheckoutIntegrity({ git });
+  assert.equal(integ.trackedClean, true);
+  assert.equal(integ.stagedClean, true);
+  assert.equal(integ.untracked, 2);
+  assert.deepEqual(integ.dirtyPaths, []);
+});
+
+test('§3.2 — observeCheckoutIntegrity flags uncommitted tracked modifications', () => {
+  const git = (cmd, args) => {
+    if (args[0] === 'diff' && args.includes('--cached')) return '';
+    if (args[0] === 'diff') return 'packages/core/src/x.ts\n';
+    if (args[0] === 'ls-files') return '';
+    return '';
+  };
+  const integ = observeCheckoutIntegrity({ git });
+  assert.equal(integ.trackedClean, false);
+  assert.deepEqual(integ.dirtyPaths, ['packages/core/src/x.ts']);
+});
+
+test('§3.2 — observeCheckoutIntegrity flags staged modifications', () => {
+  const git = (cmd, args) => {
+    if (args[0] === 'diff' && args.includes('--cached')) return 'scripts/sm-201/x.mjs\n';
+    if (args[0] === 'diff') return '';
+    if (args[0] === 'ls-files') return '';
+    return '';
+  };
+  const integ = observeCheckoutIntegrity({ git });
+  assert.equal(integ.stagedClean, false);
+});
+
+test('§3.2 — certification FAIL: uncommitted tracked changes present (dirty checkout)', () => {
+  expectInvalid(
+    certifiedReportWithVersion('1.59.1'),
+    certifiedContext({
+      observedInstalledPlaywrightVersion: '1.59.1',
+      observedCheckoutIntegrity: { trackedClean: false, stagedClean: true, untracked: 0, dirtyPaths: ['a.ts'] },
+    }),
+    (r) => r.includes('clean tracked checkout'),
+  );
+});
+
+test('§3.2 — certification FAIL: staged modifications present', () => {
+  expectInvalid(
+    certifiedReportWithVersion('1.59.1'),
+    certifiedContext({
+      observedInstalledPlaywrightVersion: '1.59.1',
+      observedCheckoutIntegrity: { trackedClean: true, stagedClean: false, untracked: 0, dirtyPaths: [] },
+    }),
+    (r) => r.includes('no staged modifications'),
+  );
+});
+
+test('§3.2 — certification PASS: clean tracked and staged checkout', () => {
+  expectValid(
+    certifiedReportWithVersion('1.59.1'),
+    certifiedContext({
+      observedInstalledPlaywrightVersion: '1.59.1',
+      observedCheckoutIntegrity: { trackedClean: true, stagedClean: true, untracked: 3, dirtyPaths: [] },
+    }),
+  );
 });
 
 /* ======================================================================== */
