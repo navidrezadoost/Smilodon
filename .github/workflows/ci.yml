@@ -91,7 +91,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-diagnostics
-          PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/sm-201.json \
+          PLAYWRIGHT_JSON_OUTPUT_FILE=ci-diagnostics/sm-201.json \
             npx playwright test --config=tests/e2e/sm-201/playwright.config.ts \
             --project=chromium --project=firefox --project=webkit \
             --reporter=list --reporter=json 2>&1 \
