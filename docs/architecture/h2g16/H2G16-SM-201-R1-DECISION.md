@@ -1,42 +1,40 @@
 # H.2G.16 — SM-201-R1: Ratified 12-Identity Acceptance (TL-H2G16-SM201-R1-001)
 
 **Decision: TL-H2G16-SM201-R1-001 — APPROVED (Technical Lead).**
-**Result: H.2G.16 comparison PASS against the PR #214 candidate.**
+**Result: H2G.16 comparison PASS against the reconciled PR #214 candidate `d8f1116`.**
 
 This record documents the Technical Lead's ratification of the exact 12 net-new SM-201-R1
-Core assertions proposed in `H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md`, the provenance
-corrections applied, and the actual comparison run that now passes.
+Core assertions proposed in `H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md`, on the reconciled
+lineage where **PR #213 is canonical and merged into `main`**.
 
 ---
 
-## 1. Scope and provenance correction
+## 1. Canonical lineage
 
-The proposal and its proposed records originally cited the **obsolete PR #213 lineage**
-(candidate `5bb5fea…`, introducing commit `85cdc30…`). Those commits are **not** ancestors of
-the PR #214 candidate `4b3d61c2ca73012aec29a49cb7637786dc61a30b`. The SM-201-R1
-implementation was re-committed into PR #214 as:
-
-| Commit | Subject |
-| --- | --- |
-| `11351aceb38910289e3ad6764f3bf92be486d54f` | `fix(react): attribute controlled selection by Core operation identity (SM-201 R1)` |
-
-Verified via Git history to be the commit that introduced **all 12** proposed assertion
-identities (no identity introduced by any other commit):
+PR #213 (`fix/react-sm201-controlled-selection-ownership`) is **merged** into `main`
+(`054469511b4e3c4c52412ae5bc91407e9cd4928f`). Its SM-201-R1 implementation commit,
+`85cdc30907f7288598645d4e15ad844c0b33d6ec`, introduced **all 12** proposed assertion
+identities — verified via Git history:
 
 | File | Introduced by | Assertions |
 | --- | --- | ---: |
-| `packages/core/tests/change-event-provenance.spec.ts` | `11351ac` (`git log --diff-filter=A`) | 11 |
-| `packages/core/tests/enhanced-select-selection-compatibility.spec.ts` (H. event parity) | `11351ac` (`git log -S`) | 1 |
+| `packages/core/tests/change-event-provenance.spec.ts` | `85cdc30` (`git log --diff-filter=A`) | 11 |
+| `packages/core/tests/enhanced-select-selection-compatibility.spec.ts` (H. event parity) | `85cdc30` (`git log -S`) | 1 |
 | **Total** | | **12** |
 
-`11351ac` is an ancestor of the candidate `4b3d61c`. The proposal, its proposed-records JSON,
-and this decision were corrected accordingly; **no assertion identity and no authorized
-outcome transition was altered.**
+`85cdc30` is an ancestor of `main` and of the reconciled candidate
+`d8f1116d832382e339cef375c145fca27be0ec41`, and is **not** an ancestor of the certified
+baseline `c1e95d6`.
+
+PR #214 was reconciled against `main` via merge commit
+`d8f1116d832382e339cef375c145fca27be0ec41` (parents `4b3d61c` + `0544695`). In that
+candidate the `change-event-provenance.spec.ts` and `enhanced-select-selection-compatibility.spec.ts`
+are **identical** to `main` (no diff), so the canonical introducing commit remains `85cdc30`.
 
 ## 2. Ratification boundary (before)
 
-`node scripts/run-h2g16-assertion-comparison.mjs` against the unmodified manifest on candidate
-`4b3d61c` reported:
+`node scripts/run-h2g16-assertion-comparison.mjs` against the unmodified manifest on the
+reconciled candidate `d8f1116` reported:
 
 | Field | Value |
 | --- | ---: |
@@ -60,11 +58,9 @@ Appended **only** the 12 ratified `historical-addition` records to
   contract transition (2 entries), 51 legacy approved changes, and the certified baseline
   `c1e95d6`.
 - The validation and comparison mechanisms — no wildcard acceptance, no gate weakening.
-- The formal decision identifier `TL-H2G16-SM201-R1-001` is recorded in the schema-compatible
+- The decision identifier `TL-H2G16-SM201-R1-001` is recorded in the schema-compatible
   `technicalLeadDecision` field of each record and in the manifest `decisions` map **without
   changing the schema**.
-
-Resulting counts:
 
 | Quantity | Before | After |
 | --- | ---: | ---: |
@@ -99,16 +95,13 @@ node scripts/run-h2g16-assertion-comparison.mjs test-results/h2g16/assertions
 | acceptanceDigest | e8185c44… | **e8185c44…** |
 | previously accepted records changed | 0 | **0** |
 
-Pre-ratification (same candidate, unmodified manifest): `status FAIL`, `differenceCount 12`,
-`commandFailureCount 0`. Post-ratification: `status PASS`, `differenceCount 0`.
+## 5. Fail-closed gate (unchanged)
 
-## 5. Fail-closed negative control
-
-An isolated temporary fixture (a copy of the manifest with **one** extra fabricated
-`historical-addition` identity not present in the candidate inventory) is rejected by
-`validateManifest`/`applyAcceptancePlan` — the digest no longer matches and the record is
-`unused/stale`. This proves an unauthorized additional identity cannot be silently accepted;
-the gate is not weakened. The temporary mutation is **not** committed.
+The negative-control suite `scripts/tests/h2g16-acceptance-manifest.test.mjs` (11 tests) and
+an isolated temporary fixture prove that an unauthorized extra identity cannot be silently
+accepted: it breaks the digest/count, and even with a recomputed digest it is rejected as
+`unused/stale acceptance record` because it does not match any real inventory entry. The
+temporary mutation is **not** committed.
 
 ## 6. Scope confirmation
 
