@@ -88,6 +88,17 @@ async function openAndClick(page: Page, index: number) {
 const settle = (page: Page) => page.waitForTimeout(120);
 
 test.describe('SM-201 controlled selection ownership (native)', () => {
+  // Correction D — record the ACTUAL runtime browser version for every execution.
+  // Playwright 1.59.1 serializes this at spec.tests[].annotations[]; the evidence
+  // validator requires exactly one non-empty sm201-browser-version per mandatory
+  // successful execution and consistency within each browser project.
+  test.beforeEach(async ({ browser }, testInfo) => {
+    testInfo.annotations.push({
+      type: 'sm201-browser-version',
+      description: browser.version(),
+    });
+  });
+
   test('single — silent rejection restores the committed value', async ({ page }) => {
     await boot(page);
     await mountSingle(page, 'reject', 'alpha');

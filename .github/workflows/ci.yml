@@ -109,7 +109,6 @@ jobs:
       - name: Run SM-201 native ownership qualification (Chromium, Firefox, WebKit)
         env:
           SM201_EVIDENCE_JSON: ci-diagnostics/sm-201.json
-          SM201_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set +e
           mkdir -p ci-diagnostics
@@ -120,16 +119,18 @@ jobs:
           echo "$pw_exit" > ci-diagnostics/sm-201.exit
           echo "Playwright exit: $pw_exit"
           exit 0
-      - name: Validate SM-201 qualification evidence (fail-closed)
-        env:
-          SM201_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Validate SM-201 qualification evidence (fail-closed, certification)
+        # The CLI independently observes the checkout (git rev-parse HEAD / ^{tree}
+        # / %P) and derives the expected workflow context from GITHUB_EVENT_PATH.
+        # Provenance in the report is cross-checked against those independent
+        # observations; a local-diagnostic report can never certify here.
         run: |
           set -euo pipefail
           pw_exit="$(cat ci-diagnostics/sm-201.exit)"
           node scripts/sm-201/validate-qualification-evidence.mjs \
             --report ci-diagnostics/sm-201.json \
-            --playwright-exit "$pw_exit" \
-            --expected-commit "$SM201_CANDIDATE_COMMIT"
+            --exit-code "$pw_exit" \
+            --mode certification
       - name: Upload SM-201 diagnostics
         if: always()
         uses: actions/upload-artifact@v4
