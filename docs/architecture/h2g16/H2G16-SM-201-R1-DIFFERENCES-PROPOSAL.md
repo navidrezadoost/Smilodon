@@ -1,20 +1,28 @@
 # H.2G.16 — SM-201-R1: Governance Proposal for the 12 Candidate-Only Differences
 
-**Status: PROPOSAL — AWAITING TECHNICAL LEAD RATIFICATION. NOT YET ACCEPTED.**
+**Status: RATIFIED — TL-H2G16-SM201-R1-001 (APPROVED).**
+
+> **Ratification (TL-H2G16-SM201-R1-001).** Technical Lead approved. The 12 records in
+> §2/§3 are appended to `docs/architecture/h2g16/historical-acceptance-manifest.json` in the
+> separate governance-only change `chore/h2g16-sm201-r1-ratification` (PR targeting the
+> reconciled PR #214 branch `fix/react-sm201-r1-controlled-ownership` at `d8f1116`).
+> Canonical lineage: PR #213 is merged into `main` (`0544695`); its R1 implementation
+> commit `85cdc30` introduced all 12 identities. The assertion identities and their
+> authorized `missing → passed` transitions are unchanged from the reviewed proposal.
 
 This document is a *bounded governance proposal* under the H.2G.16 certified-baseline
-comparison (`scripts/run-h2g16-assertion-comparison.mjs`). It does **not** modify the
-acceptance manifest, does **not** weaken the gate, and does **not** auto-approve anything.
-The gate stays fail-closed until the Technical Lead ratifies this proposal and a separate,
-reviewed change adds the records + digest to
+comparison (`scripts/run-h2g16-assertion-comparison.mjs`). It does **not** weaken the gate
+and does **not** auto-approve anything. Acceptance is applied only by the separate, reviewed
+governance-only change that adds the records + digest to
 `docs/architecture/h2g16/historical-acceptance-manifest.json`.
 
 ---
 
 ## 1. What the gate currently reports
 
-On candidate commit `5bb5fea2587a39adc8ecdcca8d26b042a5ba2589` (PR #213) the certified-baseline
-comparison reports **12 differences**, all of the form:
+On the reconciled candidate `d8f1116d832382e339cef375c145fca27be0ec41` (PR #214, based on
+`main` `0544695` with PR #213 merged) the certified-baseline comparison reports **12
+differences** (identical to the earlier PR #213 view), all of the form:
 
 ```
 { identity: <candidate test>, baseline: "missing", candidate: "passed" }
@@ -60,10 +68,10 @@ All 12 are in the `core-unit` suite (`packages/core/vitest.config.ts`).
 11. `core-unit :: packages/core/tests/change-event-provenance.spec.ts :: SM-201 change event provenance :: a genuine proposal after an async operation keeps a reason but no operationId`
 12. `core-unit :: packages/core/tests/enhanced-select-selection-compatibility.spec.ts :: W1-R3A selection compatibility projection :: H. event parity :: SM-201: user proposals carry a reason but no operationId`
 
-## 3. Proposed acceptance (the exact mechanical change)
+## 3. Applied acceptance (the exact mechanical change)
 
-If ratified, the change is to append **12 `historical-addition` records** to `records[]` in
-the manifest (one per identity in §2), each with:
+The ratified change appends **12 `historical-addition` records** to `records[]` in the
+manifest (one per identity in §2), each with:
 
 ```json
 {
@@ -73,19 +81,23 @@ the manifest (one per identity in §2), each with:
   "introducingCommit": "85cdc30907f7288598645d4e15ad844c0b33d6ec",
   "introducingSubject": "fix(react): attribute controlled selection by Core operation identity (SM-201 R1)",
   "acceptanceCategory": "historical-addition",
-  "rationale": "SM-201 controlled-selection ownership net-new passing assertion ...",
-  "technicalLeadDecision": "SM-201-R1"
+  "rationale": "SM-201-R1 net-new passing Core change-event provenance/parity assertion. Ratified under TL-H2G16-SM201-R1-001 ...",
+  "technicalLeadDecision": "TL-H2G16-SM201-R1-001"
 }
 ```
+
+The formal decision identifier `TL-H2G16-SM201-R1-001` is recorded in the schema-compatible
+`technicalLeadDecision` field of each record (and in the manifest `decisions` map) — the
+manifest schema is **not** changed to accommodate it.
 
 and to update `authorizedIdentitySetDigest` and `counts.historicalAdditions`. The digest is
 recomputed by `digestIdentities(records.map(r => r.identity))` (algorithm:
 `sha256(sorted identities, LF-joined, trailing LF, UTF-8)`).
 
-**Existing manifest:** 1068 records, digest
+**Manifest before ratification:** 1068 records, digest
 `4e7bcd0b45d68a08ff045642f6d61a6580c5470aae1dcf77c667f8c3b7448f44` (verified valid).
 
-**Proposed after acceptance:**
+**After ratification (applied, digest recomputed by the existing implementation):**
 
 | Field | Value |
 | --- | --- |
@@ -99,11 +111,12 @@ recomputed by `digestIdentities(records.map(r => r.identity))` (algorithm:
 > in §2 (sorted). It is a pure function of the proposed record set; re-derive it with
 > `scripts/h2g16-acceptance-manifest.mjs` (`digestIdentities`) after any edit.
 >
-> The ready-to-review record objects are in
+> The reviewed record objects are in
 > **[`H2G16-SM-201-R1-PROPOSED-RECORDS.json`](./H2G16-SM-201-R1-PROPOSED-RECORDS.json)**.
-> Merging its `records_toAppend` into the current manifest and recomputing the digest
-> **passes `validateManifest`** (1080 records, digest `e8185c44…`). The file is a proposal
-> artifact only and is intentionally **not** applied to the manifest.
+> Merging its `records_toAppend` into the manifest and recomputing the digest **passes
+> `validateManifest`** (1080 records, digest `e8185c44…`). The ratified records are now
+> applied to the manifest in the separate governance-only change; the JSON file remains the
+> proposal artifact.
 
 ## 4. What this proposal explicitly does NOT do
 
@@ -112,8 +125,11 @@ recomputed by `digestIdentities(records.map(r => r.identity))` (algorithm:
 - It does **not** accept any `failed`, `skipped`, or `removed` assertion.
 - It does **not** use wildcards/patterns — every identity is literal and exact.
 - It does **not** change the certified baseline (`c1e95d6`) or the comparison logic.
-- It does **not** touch the manifest — acceptance requires a **separate reviewed PR** after
-  the Technical Lead signs off on this document.
+- Acceptance is applied **only** by the separate, governance-only change
+  (`chore/h2g16-sm201-r1-ratification`) after the Technical Lead ratified this proposal as
+  `TL-H2G16-SM201-R1-001`; the ratified change touches only the manifest and this
+  proposal/records set (no production source, tests, dependencies, workflows, or
+  comparison scripts).
 
 ## 5. Why this is purely additive (no regression)
 
@@ -122,15 +138,18 @@ The candidate comparison reports `differenceCount: 12`, `removed/regressed: 0`,
 provenance/parity assertions. There is no behavioral change to any pre-existing assertion
 identity in this set.
 
-## 6. Ratification procedure
+## 6. Ratification record
 
-1. **Technical Lead** reviews this proposal, confirms the 12 are the intended SM-201-R1
-   net-new assertions, and signs off.
-2. A **separate, reviewed change** appends the 12 records (§3) to
-   `docs/architecture/h2g16/historical-acceptance-manifest.json`, updates
-   `authorizedIdentitySetDigest` (count 1080, digest `e8185c44…`) and
-   `counts.historicalAdditions` (1072).
-3. Re-run `scripts/run-h2g16-assertion-comparison.mjs`; the gate then reports 0 differences.
-
-Until step 2 lands, **the gate is expected to remain red on the 12 candidates**, and that
-red is *expected and explained*, not a regression.
+1. **Technical Lead** reviewed this proposal and ratified the 12 SM-201-R1 net-new
+   assertions as **`TL-H2G16-SM201-R1-001` (APPROVED)** — identities and `missing → passed`
+   transitions unchanged from the reviewed proposal.
+2. The **separate, governance-only change** (`chore/h2g16-sm201-r1-ratification`, PR
+   targeting the reconciled `fix/react-sm201-r1-controlled-ownership` branch at `d8f1116`)
+   appended the 12 records (§3) to `docs/architecture/h2g16/historical-acceptance-manifest.json`,
+   updated `authorizedIdentitySetDigest` (count 1080, digest `e8185c44…`) and
+   `counts.historicalAdditions` (1072), and recorded the decision in the manifest
+   `decisions` map under `TL-H2G16-SM201-R1-001`. All 1068 prior records, the 3
+   semantic-transition successors, the contract transition, and the certified baseline are
+   unchanged.
+3. `scripts/run-h2g16-assertion-comparison.mjs` re-run against the candidate reports
+   **0 unaccepted differences and 0 command failures** (the gate is green, not bypassed).
