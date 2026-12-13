@@ -271,16 +271,23 @@ pass (single/multiple accept/reject/defer, event semantics, async + lifecycle,
 interaction/a11y, compatibility).
 
 ### 9.3 Packed-consumer matrix (behavioral, on published vs candidate archives)
-A standalone consumer installs the packages and runs a 4-check matrix
-(rejected-proposal restore; equal-payload proposal forwarded; superseded-commit
-no-op; clear-rejection):
+Reproducible driver: `scripts/sm201-packed/run.mjs` (`npm run test:sm201:packed:candidate`
+/ `npm run test:sm201:packed:published`). It builds an isolated consumer, installs
+either the **packed** candidate Core+React or the **registry** archives (never
+aliased to the workspace), and runs
+`scripts/sm201-packed/sm201-packed-consumer.spec.tsx` — the eight Issue #201
+scenarios (silent-rejection restore; equal-payload proposal forwarded once;
+superseded commit; controlled clear rejected; controlled clear accepted; multiple
+rejected addition; multiple accepted addition; multiple rejected chip removal)
+through the public API under vitest + jsdom:
 
 - **Published baseline** (`@smilodon/react@1.16.0` + `@smilodon/core@1.25.2`):
-  **1 pass (control) / 3 fail** — the three bug signatures.
+  **3 pass / 5 fail** — the divergence signatures (silent rejection, controlled
+  clear reject, controlled clear accept, multi rejected addition, chip removal).
 - **Candidate archives** (`smilodon-core-1.25.2.tgz` +
-  `smilodon-react-1.16.0.tgz`, built from `85cdc30`): **4/4 pass**, isolated
-  install resolving the candidate Core dist (verified contains `operationId` /
-  `external-value-sync`).
+  `smilodon-react-1.16.0.tgz`, packed from this branch): **8/8 pass**, isolated
+  install resolving the candidate Core dist (driver asserts the packed
+  `dist/index.js` contains the `external-value-sync` provenance marker).
 
 ## 10. Native browser qualification (`tests/e2e/sm-201`)
 
@@ -330,8 +337,8 @@ engines executed via a fail-closed JSON walk (no engine may report <1 test).
 | SM-201 controlled-selection suite | 35/35 pass |
 | Full React suite | 124/124 pass |
 | Fail-before (Select.tsx at base) | A/D/G + 4/14 counterexamples fail |
-| Packed matrix (published baseline) | 1 pass / 3 fail |
-| Packed matrix (candidate) | 4/4 pass |
+| Packed matrix (published baseline) | 3 pass / 5 fail |
+| Packed matrix (candidate) | 8/8 pass |
 | React typecheck | clean |
 | Changed-file ESLint | clean |
 | Core suite | 116 files / 1656 pass (1 expected-fail, 1 skipped — pre-existing) |
@@ -361,6 +368,8 @@ engines executed via a fail-closed JSON walk (no engine may report <1 test).
 - `tests/e2e/sm-201/sm-201-controlled-ownership.spec.ts` — 19 scenarios (17 + acknowledged pagination + prior).
 - `tests/contracts/react.contract.spec.ts` — `clearsViaImperativeAPI` uses a stateful controlled parent (controlled clear is a proposal).
 - `.github/workflows/ci.yml` — `sm-201-controlled-selection-e2e` job on PRs to `main`: installs `--with-deps chromium firefox webkit`, runs all three engines, dual `list`/`json` reporters, fail-closed "assert all three engines executed" step.
+- `scripts/sm201-packed/run.mjs` + `scripts/sm201-packed/sm201-packed-consumer.spec.tsx` — Step 9 packed-candidate behavioral driver (8 Issue #201 scenarios) with `test:sm201:packed:candidate` / `test:sm201:packed:published` scripts.
+- `package.json` — the two `test:sm201:packed:*` scripts.
 - `docs/releases/REACT-SM-201-CONTROLLED-SELECTION-HANDOFF.md` — this document.
 
 No version bumps, no publish, no issue closure, no self-merge.
