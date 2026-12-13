@@ -33,6 +33,8 @@
     "test:contracts:vanilla": "vitest run tests/contracts/vanilla.contract.spec.ts --config tests/contracts/vitest.config.ts",
     "test:contracts:data-hub": "vitest run --config tests/contracts/data-hub/vitest.config.ts",
     "test:types:react-native": "node scripts/test-react-native-native-types.mjs",
+    "test:sm201:packed:candidate": "node scripts/sm201-packed/run.mjs --mode candidate",
+    "test:sm201:packed:published": "node scripts/sm201-packed/run.mjs --mode published",
     "test:e2e:preflight": "node scripts/verify-playwright.mjs",
     "test:e2e": "npm run test:e2e:preflight && playwright test",
     "test:e2e:react": "npm run test:e2e:preflight && playwright test --config=tests/e2e/playwright.config.ts --project=react-chromium --project=react-firefox --project=react-webkit --project=react-adapter-chromium --project=react-adapter-firefox --project=react-adapter-webkit",

@@ -60,14 +60,12 @@ jobs:
   # Runs on every pull request targeting `main` (not workflow_dispatch-only), so
   # a regression in controlled selection ownership is caught before merge. Builds
   # the workspace Core + React dists first (the fixture bundles from `dist/`),
-  # then drives the real `@smilodon/react` `Select` in Chromium and Firefox.
+  # then drives the real `@smilodon/react` `Select` under Chromium, Firefox and
+  # WebKit (all three engines are mandatory on the hosted runner; `--with-deps`
+  # installs WebKit's system libraries, e.g. libicu74/libxml2/libflite1).
   #
-  # WebKit is exercised where system libs are available, but is NOT part of the
-  # gating matrix: on runners without libicu74/libxml2/libflite1 (and on many
-  # developer hosts) WebKit cannot launch. That is an environment limitation, not
-  # a code failure, so this job intentionally pins chromium + firefox.
-  #
-  # No continue-on-error: any SM-201 assertion failure fails this job.
+  # No continue-on-error and no project filter that could silently drop an
+  # engine: all three projects must run and pass.
   # ---------------------------------------------------------------------------
   sm-201-controlled-selection-e2e:
     runs-on: ubuntu-24.04
@@ -87,16 +85,38 @@ jobs:
         run: npm run build --workspace @smilodon/react
       - name: Build SM-201 React fixture (from dist)
         run: node tests/e2e/sm-201/build-react-fixture.mjs
-      - name: Install Chromium + Firefox browsers
-        run: npx playwright install --with-deps chromium firefox
-      - name: Run SM-201 native ownership qualification
+      - name: Install Chromium + Firefox + WebKit browsers (with system deps)
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Run SM-201 native ownership qualification (Chromium, Firefox, WebKit)
         run: |
           set -o pipefail
           mkdir -p ci-diagnostics
-          PLAYWRIGHT_JSON_OUTPUT_NAME=ci-diagnostics/sm-201.json \
+          PLAYWRIGHT_JSON_OUTPUT_FILE=ci-diagnostics/sm-201.json \
             npx playwright test --config=tests/e2e/sm-201/playwright.config.ts \
-            --project=chromium --project=firefox 2>&1 \
+            --project=chromium --project=firefox --project=webkit \
+            --reporter=list --reporter=json 2>&1 \
             | tee ci-diagnostics/sm-201.log
+      - name: Assert all three engines executed
+        run: |
+          set -euo pipefail
+          node -e '
+            const r = require("./ci-diagnostics/sm-201.json");
+            const counts = {};
+            const walk = (s) => {
+              (s.specs ?? []).forEach((sp) => (sp.tests ?? []).forEach((t) => {
+                counts[t.projectName] = (counts[t.projectName] ?? 0) + 1;
+              }));
+              (s.suites ?? []).forEach(walk);
+            };
+            (r.suites ?? []).forEach(walk);
+            let failed = false;
+            for (const engine of ["chromium", "firefox", "webkit"]) {
+              const n = counts[engine] ?? 0;
+              console.log(`${engine} executed ${n} tests`);
+              if (n < 1) { console.error(`::error::SM-201 qualification did not execute ${engine}`); failed = true; }
+            }
+            process.exit(failed ? 1 : 0);
+          '
       - name: Upload SM-201 diagnostics
         if: always()
         uses: actions/upload-artifact@v4

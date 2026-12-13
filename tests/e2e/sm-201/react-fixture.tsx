@@ -34,6 +34,15 @@ const ITEMS: Rec[] = [
   { value: 'delta', label: 'Delta' },
 ];
 
+const PAGE_1: Rec[] = [
+  { value: 'p1-1', label: 'P1 One' },
+  { value: 'p1-2', label: 'P1 Two' },
+];
+const PAGE_2: Rec[] = [
+  { value: 'p2-1', label: 'P2 One' },
+  { value: 'p2-2', label: 'P2 Two' },
+];
+
 declare global {
   interface Window {
     __sm201: {
@@ -56,6 +65,10 @@ declare global {
       clear: () => void;
       open: () => void;
       clickOption: (index: number) => void;
+      /** Acknowledged pagination harness: mount page 1, then `paginate()` appends page 2. */
+      paginated: (initial?: string[]) => void;
+      paginate: () => void;
+      loadedItemCount: () => number;
     };
   }
 }
@@ -111,6 +124,40 @@ function makeParent(
         config={config as any}
         direction={dir}
         searchable
+        onChange={onChange as any}
+      />
+    );
+  };
+}
+
+// Acknowledged pagination harness: a controlled multiple Select whose source
+// grows from PAGE_1 to PAGE_1+PAGE_2 via `appendPage()`. Used to prove accepted
+// pages and selection survive a remote page append (acknowledged protocol).
+let appendPage: () => void = () => {};
+function makePaginatedParent(initialValues: string[]) {
+  return function PaginatedParent() {
+    const [value, setValue] = React.useState<string[]>(initialValues);
+    const [source, setSource] = React.useState<Rec[]>(PAGE_1);
+    appendPage = () => setSource(PAGE_1.concat(PAGE_2));
+    setCommittedExternal = (values) => {
+      setValue(values === null ? [] : (values as string[]));
+    };
+    React.useEffect(() => {
+      hostElement = document.querySelector('enhanced-select');
+    });
+    const onChange = (v: string | string[]) => {
+      onChangeLog.push(Array.isArray(v) ? [...v] : (v as string));
+      setValue(Array.isArray(v) ? [...v] : [v as string]);
+    };
+    return (
+      <Select
+        ref={handleRef as any}
+        items={source}
+        multiple
+        value={value as any}
+        direction="ltr"
+        searchable
+        config={{ dataLoading: { protocol: 'acknowledged', searchMode: 'local' } } as any}
         onChange={onChange as any}
       />
     );
@@ -216,6 +263,19 @@ window.__sm201 = {
     const option = options()[index];
     if (!option) throw new Error(`no option ${index}`);
     option.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+  },
+  paginated: (initial = ['p1-1']) => {
+    currentMultiple = true;
+    currentDir = 'ltr';
+    currentHydrator = undefined;
+    currentMode = 'accept';
+    currentInitial = initial;
+    mount(React.createElement(makePaginatedParent(initial)));
+  },
+  paginate: () => appendPage(),
+  loadedItemCount: () => {
+    const el = document.querySelector('enhanced-select') as any;
+    return (el?.loadedItems?.length ?? 0) as number;
   },
   probe: () => {
     const el = document.querySelector('enhanced-select') as any;
