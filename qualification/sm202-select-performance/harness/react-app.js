@@ -1,20 +1,31 @@
 /**
- * SM-202 performance harness — React adapter benchmark driver.
+ * SM-202 performance harness — React adapter benchmark driver (A-R1).
  *
  * Drives the `@smilodon/react` `Select` component (which wraps the Core
- * `<enhanced-select>` element). Uses `React.createElement` (no JSX transform)
- * so the harness bundles with the SAME Vite config as the native harness and
- * needs no extra plugin; the consumer only installs react + react-dom peers.
+ * `<enhanced-select>` element). Uses `React.createElement` (no JSX transform) so
+ * the harness bundles with the SAME Vite config as the native harness.
  *
- * Two mounting models are exercised:
- *   - uncontrolled: defaultValue only; the component owns selection state.
- *   - controlled:   value + onChange; the harness owns selection state and
- *                   feeds it back (worst-case re-render path).
+ * A-R1 corrections (§2, §3, §4, §8):
+ *   - Boundaries come from `observeOpen` / `observeInteraction` (explicit
+ *     outcomes, separate DOM counts, membership verification, no
+ *     success-on-timeout). Component creation + option ingestion are separate
+ *     boundaries, and mount readiness waits on Core reporting the items (not a
+ *     fixed rAF).
+ *   - Validity gate distinguishes NATIVE state (host getSelectedValues) from
+ *     COMMITTED parent state (the adapter's React value contract) so a
+ *     controlled re-render cannot masquerade as acceptance.
+ *   - §8 three controlled mounting models are kept DISTINCT so source
+ *     replacement / redundant item ingest is never attributed to controlled
+ *     selection:
+ *       (A) controlled-stable-ref : a single stable `items` reference; only
+ *           `value` changes across selection (value-only updates).
+ *       (B) controlled-equiv-arrays : each render passes a NEW array with the
+ *           same contents (equivalent-array identity churn).
+ *       (C) controlled-source-replacement : the items SOURCE is replaced (new
+ *           values) — measured separately, NOT reported as controlled selection.
  *
  * The exposed `window.__sm202` mirrors the native harness API so the same
- * Playwright workloads drive both targets. React workload boundaries are
- * measured around the DOM-affecting call (open/select/remove); React commit
- * work for the mount is measured around root.render().
+ * Playwright workloads drive both targets.
  */
 import { createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -26,8 +37,11 @@ import {
   layoutShiftScore,
   capabilities,
   realizedRowCount,
-  waitForFirstRow,
-  waitForQuiescence,
+  classifyRows,
+  observeOpen,
+  observeInteraction,
+  summarizeEventTiming,
+  pollUntil,
 } from './instrumentation.mjs';
 
 const host = document.getElementById('host');
@@ -36,21 +50,29 @@ let root = null;
 let selectRef = null;
 let changeLog = [];
 let controlledValue = undefined;
+/** Latest committed parent value (what the harness believes it has accepted). */
+let committedValue = undefined;
 let rerender = () => {};
+/** Stable items reference for the controlled-stable-ref model. */
+let stableItems = null;
+/** Current mount config so re-renders use the SAME config (equivalence). */
+let currentMount = null;
 
-function measure(name, fn) {
+function measureSync(name, fn) {
   const s = `${name}:start`;
   const e = `${name}:end`;
   performance.mark(s);
-  const out = fn();
-  performance.mark(e);
+  let out;
+  let threw = null;
+  try { out = fn(); } catch (err) { threw = err; } finally { performance.mark(e); }
   performance.measure(name, s, e);
   const entries = performance.getEntriesByName(name, 'measure');
-  const dur = entries[entries.length - 1]?.duration ?? 0;
+  const durationMs = entries[entries.length - 1]?.duration ?? null;
   performance.clearMarks(s);
   performance.clearMarks(e);
   performance.clearMeasures(name);
-  return { result: out, durationMs: dur };
+  if (threw) throw threw;
+  return { result: out, durationMs };
 }
 
 function optionsContainer(el) {
@@ -58,101 +80,159 @@ function optionsContainer(el) {
 }
 
 function hostSelectElement() {
-  // The React adapter renders a native <enhanced-select> host; query it.
   return host.querySelector('enhanced-select');
 }
 
-function makeProps({ size, multiple, virtualized, controlled }) {
-  // Rebuild (and persist) the cached dataset when missing OR a different size is
-  // requested, so remove/select workloads can reference window.__dataset.length.
-  // (Mirrors the native app.js mount() persistence fix.)
+/** The normalized dataset items (value/label/disabled) for a size. */
+function buildItems(size) {
   if (!Array.isArray(window.__dataset) || window.__dataset.length !== size) {
     window.__dataset = buildDataset(size);
   }
-  const items = window.__dataset.map((d) => ({
-    value: d.value,
-    label: d.label,
-    disabled: d.disabled,
-  }));
-  const props = {
-    items,
-    multiple,
-    virtualized,
+  return window.__dataset.map((d) => ({ value: d.value, label: d.label, disabled: d.disabled }));
+}
+
+/**
+ * Build props for the current mounting model. `model`:
+ *   'uncontrolled' | 'controlled-stable-ref' | 'controlled-equiv-arrays' |
+ *   'controlled-source-replacement'.
+ */
+function makeProps(model, size, [controlledChoice]) {
+  const base = {
+    multiple: Boolean(currentMount?.multiple),
+    virtualized: Boolean(currentMount?.virtualized),
+    direction: currentMount?.direction,
     ref: (r) => { selectRef = r; },
     onChange: (value) => {
       changeLog.push(value);
+      const controlled = model !== 'uncontrolled';
       if (controlled) {
-        controlledValue = value;
+        // Decide acceptance synchronously per the controlled contract: the parent
+        // chooses whether to commit the proposed value.
+        const accept = typeof controlledChoice === 'function' ? controlledChoice(value) : true;
+        if (accept) {
+          controlledValue = value;
+          committedValue = value;
+          if (model === 'controlled-source-replacement') {
+            // (C) replace the source: build a NEW dataset and feed it as items.
+            window.__dataset = buildDataset(window.__dataset.length);
+            stableItems = null;
+          }
+        }
         rerender();
       }
     },
   };
-  if (controlled) props.value = controlledValue;
-  return props;
+  // items identity depends on the model.
+  if (model === 'controlled-stable-ref') {
+    if (!stableItems) stableItems = buildItems(size);
+    base.items = stableItems; // (A) same reference across value-only updates
+  } else if (model === 'controlled-equiv-arrays') {
+    base.items = buildItems(size); // (B) new array each render, same contents
+  } else if (model === 'controlled-source-replacement') {
+    base.items = buildItems(size); // (C) may be a genuinely new source
+  } else {
+    base.items = buildItems(size); // uncontrolled: array built once at mount
+  }
+  if (model !== 'uncontrolled') base.value = controlledValue;
+  return base;
+}
+
+function mountModelDescriptor(model) {
+  if (model === 'uncontrolled') return { controlled: false, itemsIdentity: 'fresh-at-mount' };
+  if (model === 'controlled-stable-ref') return { controlled: true, itemsIdentity: 'stable-reference' };
+  if (model === 'controlled-equiv-arrays') return { controlled: true, itemsIdentity: 'new-array-same-contents' };
+  if (model === 'controlled-source-replacement') return { controlled: true, itemsIdentity: 'source-replacement' };
+  return { controlled: false, itemsIdentity: model };
+}
+
+function snapshot() {
+  return {
+    selectedValues: selectRef?.getSelectedValues?.() ?? [],
+    committedValue,
+    changeCount: changeLog.length,
+    changePayloads: changeLog.slice(),
+  };
+}
+
+function optionRows(el) {
+  const container = optionsContainer(el);
+  return [...(container?.querySelectorAll('*') ?? [])].filter((n) =>
+    n.tagName.toLowerCase().includes('option') || n.getAttribute('role') === 'option');
+}
+
+function rowIdentity(row) {
+  const raw = row?.dataset?.smIndex ?? row?.getAttribute?.('data-sm-index') ?? row?.getAttribute?.('value');
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
 }
 
 const api = {
   capabilities,
 
-  buildDataset(size) {
-    const { result, durationMs } = measure('dataset-build', () => buildDataset(size));
+  prepare({ size = 1000 } = {}) {
+    const { result, durationMs } = measureSync('dataset-build', () => buildDataset(size));
     window.__dataset = result;
+    window.__sm202plan = {
+      size,
+      values: result.map((d) => d.value),
+      disabled: result.filter((d) => d.disabled).map((d) => d.value),
+      indices: result.map((_, i) => i),
+      virtualizeAllowed: false,
+    };
     return { datasetBuildMs: durationMs, size: result.length };
   },
 
   /**
-   * Mount the React Select and ingest `size` items. For controlled mode the
-   * value is owned here and fed back through onChange. Reports render() time.
+   * Mount the React Select and ingest `size` items. `controlledChoice` is a
+   * predicate the runner supplies (as source text) to model controlled
+   * acceptance/rejection; by default accept-all. Reports componentCreation,
+   * optionIngestion and ready-to-open as SEPARATE boundaries.
    */
-  async mount({ size = 1000, multiple = false, virtualized = false, controlled = false } = {}) {
+  async mount({ size = 1000, multiple = false, virtualized = false, model = 'uncontrolled', controlledChoice } = {}) {
+    if (!window.__sm202plan || window.__sm202plan.size !== size) api.prepare({ size });
     if (root) { root.unmount(); root = null; }
     host.innerHTML = '';
     changeLog = [];
-    controlledValue = controlled ? (multiple ? [] : '') : undefined;
+    controlledValue = model === 'uncontrolled' ? undefined : (multiple ? [] : '');
+    committedValue = controlledValue;
+    stableItems = null;
+    currentMount = { model, multiple, virtualized, direction: undefined };
+    // Build the acceptance predicate from source (so Playwright can pass it).
+    let choice;
+    try { choice = controlledChoice ? new Function('value', `return (${controlledChoice})(value);`) : undefined; } catch { choice = undefined; }
 
-    const props = makeProps({ size, multiple, virtualized, controlled });
     const container = document.createElement('div');
     host.appendChild(container);
     root = createRoot(container);
-    rerender = () => root.render(h('div', null, h(Select, makeProps({ size, multiple, virtualized, controlled }))));
-
     takeLongTasks();
     takeEvents();
-    // React pushes `items` into Core inside a useEffect (post-commit), so the
-    // comparable "mount / ingest" boundary is render() start -> Core has the
-    // items. Measure the full render+effect+ingest span, and report the pure
-    // render() duration separately for transparency.
-    performance.mark('mount:start');
-    const { durationMs: renderMs } = measure('react-render', () => {
-      root.render(h('div', null, h(Select, props)));
+
+    // componentCreation + optionIngestion around render(): the React adapter
+    // pushes items into Core in a post-commit useEffect, so render() covers both.
+    // We separate the pure render() call from the effect-flush/ingest wait below.
+    const { durationMs: renderMs } = measureSync('react-render', () => {
+      root.render(h('div', null, h(Select, makeProps(model, size, [choice]))));
     });
-    // Flush effects and wait until Core reports the items are ingested.
-    const startPoll = performance.now();
-    let ingested = false;
-    while (performance.now() - startPoll < 10000) {
+    // option ingestion readiness: wait until Core reports the items are ingested.
+    const t0 = performance.now();
+    const ready = await pollUntil(() => {
       const el = hostSelectElement();
       const loaded = typeof el?.loadedItems?.length === 'number' ? el.loadedItems.length : -1;
-      const rows = el ? realizedRowCount(el.shadowRoot?.querySelector('.options-container, [part="options"]')) : 0;
-      if (loaded === size || rows > 0) { ingested = true; break; }
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    performance.mark('mount:end');
-    const mountM = performance.measure('react-mount', 'mount:start', 'mount:end');
-    performance.clearMarks('mount:start');
-    performance.clearMarks('mount:end');
-    performance.clearMeasures('react-mount');
+      return loaded === size || realizedRowCount(optionsContainer(el)) > 0;
+    }, 10000);
+    const ingestMs = ready.outcome === 'completed' ? performance.now() - t0 : null;
     const el = hostSelectElement();
-    const el2 = el?.shadowRoot?.querySelector('.options-container, [part="options"]');
     return {
-      renderMs,                 // pure root.render() call duration
-      mountMs: mountM.duration, // render + effect flush + Core ingest
-      ingested,
+      renderMs,
+      componentCreateMs: renderMs,          // pure root.render() call
+      optionIngestionMs: ingestMs,          // effect flush + Core ingest readiness
+      mountMs: ready.outcome === 'completed' ? renderMs + (ingestMs ?? 0) : null,
+      ingested: ready.outcome === 'completed',
       ready: Boolean(el),
       datasetSize: size,
-      mountedOptionsBeforeOpen: el2 ? realizedRowCount(el2) : -1,
-      controlled,
-      multiple,
-      virtualized,
+      mountedOptionsBeforeOpen: realizedRowCount(optionsContainer(el)),
+      model,
+      ...mountModelDescriptor(model),
     };
   },
 
@@ -161,132 +241,138 @@ const api = {
     changeLog = [];
     takeLongTasks();
     takeEvents();
-    performance.mark('open:start');
-    selectRef?.open?.();
-    await waitForFirstRow(optionsContainer(el));
-    performance.mark('open:firstRow');
-    const first = performance.measure('open:firstPresentation', 'open:start', 'open:firstRow');
-    const q = await waitForQuiescence(optionsContainer(el));
-    performance.mark('open:settled');
-    const settled = performance.measure('open:settled', 'open:start', 'open:settled');
-    performance.clearMarks('open:start');
-    performance.clearMarks('open:firstRow');
-    performance.clearMarks('open:settled');
-    performance.clearMeasures('open:firstPresentation');
-    performance.clearMeasures('open:settled');
-    const rows = realizedRowCount(optionsContainer(el));
-    return {
-      firstPresentationMs: first.duration,
-      settledMs: settled.duration,
-      quiescentAfterFirstMs: q.elapsed,
-      rowsAtFirstPresentation: rows,
-      rowsAfterSettle: rows,
-      longTasks: takeLongTasks(),
-      events: takeEvents(),
-      layoutShift: layoutShiftScore(),
-      cold,
-    };
+    const obs = await observeOpen({
+      requestOpen: () => selectRef?.open?.(),
+      container: optionsContainer(el),
+      expectedOptionCount: window.__sm202plan.size,
+      expectedIndices: window.__sm202plan.indices,
+      timeoutMs: 30000,
+    });
+    return { ...obs, longTasks: takeLongTasks(), events: takeEvents(), layoutShift: layoutShiftScore(), cold };
   },
 
   async close() {
     selectRef?.close?.();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return { rowsAfterClose: realizedRowCount(optionsContainer(hostSelectElement())) };
   },
 
-  async selectByPointer({ index = 3 } = {}) {
+  async startTrustedOpen({ cold = true } = {}) {
+    changeLog = [];
+    takeLongTasks();
+    takeEvents();
+    return { started: true, cold };
+  },
+
+  async observeAfterOpenInput({ cold = true } = {}) {
     const el = hostSelectElement();
-    const container = optionsContainer(el);
-    const rows = [...(container?.querySelectorAll('*') ?? [])].filter((n) =>
-      n.tagName.toLowerCase().includes('option') || n.getAttribute('role') === 'option');
+    const obs = await observeOpen({
+      requestOpen: () => {},
+      container: optionsContainer(el),
+      expectedOptionCount: window.__sm202plan.size,
+      expectedIndices: window.__sm202plan.indices,
+      timeoutMs: 30000,
+    });
+    return { ...obs, longTasks: takeLongTasks(), events: takeEvents(), layoutShift: layoutShiftScore(), cold };
+  },
+
+  armInteraction() {
+    changeLog = [];
+    takeLongTasks();
+    takeEvents();
+    return { armed: true };
+  },
+
+  listOptionRows() {
+    const el = hostSelectElement();
+    return optionRows(el).map((row, i) => ({
+      domIndex: i,
+      identity: rowIdentity(row),
+      disabled: typeof row.hasAttribute === 'function' && (row.hasAttribute('disabled') || row.getAttribute('aria-disabled') === 'true'),
+    }));
+  },
+
+  convergeSelected(value, timeoutMs = 5000) {
+    const el = hostSelectElement();
+    return pollUntil(() => (selectRef?.getSelectedValues?.() ?? el?.getSelectedValues?.() ?? [])
+      .some((v) => String(v) === String(value)), timeoutMs);
+  },
+
+  convergeRemoved(value, timeoutMs = 5000) {
+    const el = hostSelectElement();
+    return pollUntil(() => !(selectRef?.getSelectedValues?.() ?? el?.getSelectedValues?.() ?? [])
+      .some((v) => String(v) === String(value)), timeoutMs);
+  },
+
+  convergeChanged(timeoutMs = 5000) {
+    return pollUntil(() => changeLog.length > 0, timeoutMs);
+  },
+
+  async snapshotWait() {
+    const el = hostSelectElement();
+    const q = await pollUntil(() => realizedRowCount(optionsContainer(el)) > 0, 5000);
+    return { snapshot: snapshot(), rowsAtEnd: realizedRowCount(optionsContainer(el)), domReady: q.outcome };
+  },
+
+  /** Programmatic pointer select (DIAGNOSTIC; synthetic dispatch). */
+  async selectProgrammatic({ index = 3 } = {}) {
+    const el = hostSelectElement();
+    const rows = optionRows(el);
     const target = rows[index];
     if (!target) throw new Error(`option index ${index} not realized (realized=${rows.length})`);
-    const expected = target.dataset?.smIndex ?? target.getAttribute?.('value') ?? index;
-    changeLog = [];
-    takeLongTasks();
-    takeEvents();
-    performance.mark('select:start');
-    target.click();
-    const start = performance.now();
-    let converged = false;
-    while (performance.now() - start < 5000) {
-      const sel = selectRef?.getSelectedValues?.() ?? [];
-      const hit = sel.some((v) => String(v) === String(expected));
-      if (hit && changeLog.length > 0) { converged = true; break; }
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    performance.mark('select:end');
-    const m = performance.measure('select', 'select:start', 'select:end');
-    const q = await waitForQuiescence(container, { quietMs: 80 });
-    performance.clearMarks('select:start');
-    performance.clearMarks('select:end');
-    performance.clearMeasures('select');
+    const expected = rowIdentity(target) ?? index;
+    const obs = await observeInteraction({
+      dispatch: () => target.click(),
+      converged: () => (selectRef?.getSelectedValues?.() ?? []).some((v) => String(v) === String(expected)) && changeLog.length > 0,
+      container: optionsContainer(el),
+    });
     return {
-      selectMs: m.duration,
-      settleAfterSelectMs: q.elapsed,
-      converged,
+      ...obs,
+      selectMs: obs.selectionConvergenceMs,
+      converged: obs.converged,
       selectedValues: selectRef?.getSelectedValues?.() ?? [],
       changeCount: changeLog.length,
       longTasks: takeLongTasks(),
-      events: takeEvents(),
+      eventTiming: summarizeEventTiming(takeEvents(), { name: 'click', programmatic: true }),
     };
   },
 
-  async selectByKeyboard({ presses = 3 } = {}) {
+  async keyboardProgrammatic({ presses = 3 } = {}) {
     const el = hostSelectElement();
     changeLog = [];
     takeLongTasks();
-    takeEvents();
     el?.focusInput?.();
-    performance.mark('kbd:start');
     const input = el?.shadowRoot?.querySelector('[part="input"], input');
-    for (let i = 0; i < presses; i += 1) {
-      input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    const start = performance.now();
-    while (performance.now() - start < 5000) {
-      if (changeLog.length > 0) break;
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    performance.mark('kbd:end');
-    const m = performance.measure('keyboard', 'kbd:start', 'kbd:end');
-    performance.clearMarks('kbd:start');
-    performance.clearMarks('kbd:end');
-    performance.clearMeasures('keyboard');
-    return {
-      keyboardMs: m.duration,
-      selectedValues: selectRef?.getSelectedValues?.() ?? [],
-      changeCount: changeLog.length,
-      longTasks: takeLongTasks(),
-    };
+    const obs = await observeInteraction({
+      dispatch: () => {
+        for (let i = 0; i < presses; i += 1) {
+          input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        }
+        input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      },
+      converged: () => changeLog.length > 0,
+      container: optionsContainer(el),
+    });
+    return { ...obs, keyboardMs: obs.selectionConvergenceMs, selectedValues: selectRef?.getSelectedValues?.() ?? [], changeCount: changeLog.length, longTasks: takeLongTasks() };
   },
 
-  async removeChip() {
+  async removeProgrammatic() {
     const el = hostSelectElement();
     const before = selectRef?.getSelectedValues?.() ?? [];
     changeLog = [];
     takeLongTasks();
-    performance.mark('remove:start');
     const removeBtn = el?.shadowRoot?.querySelector('[part="chip-remove"], .remove-button, button[aria-label^="Remove" i]');
     if (!removeBtn) throw new Error('remove button not found');
-    removeBtn.click();
-    const start = performance.now();
-    while (performance.now() - start < 5000) {
-      if ((selectRef?.getSelectedValues?.() ?? []).length < before.length) break;
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    await waitForQuiescence(optionsContainer(el), { quietMs: 80 });
-    performance.mark('remove:end');
-    const m = performance.measure('remove', 'remove:start', 'remove:end');
-    performance.clearMarks('remove:start');
-    performance.clearMarks('remove:end');
-    performance.clearMeasures('remove');
+    const obs = await observeInteraction({
+      dispatch: () => removeBtn.click(),
+      converged: () => (selectRef?.getSelectedValues?.() ?? []).length < before.length,
+      container: optionsContainer(el),
+    });
     return {
-      removeMs: m.duration,
+      ...obs,
+      removeMs: obs.selectionConvergenceMs,
       selectedBefore: before,
       selectedAfter: selectRef?.getSelectedValues?.() ?? [],
+      removedValue: before[0],
       changeCount: changeLog.length,
       longTasks: takeLongTasks(),
     };
@@ -297,33 +383,107 @@ const api = {
     return {
       rows: realizedRowCount(container),
       totalNodes: container ? container.querySelectorAll('*').length : 0,
+      classified: classifyRows(container),
     };
   },
 
   async preselectMultiple(size) {
-    // Route through the public handle by selecting via setSelectedValues if
-    // Core exposes it; otherwise drive Core's element directly.
     const el = hostSelectElement();
     if (typeof el?.setSelectedValues === 'function') {
       await el.setSelectedValues(selectedForSize(size));
     }
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const selected = selectRef?.getSelectedValues?.() ?? [];
     return { selected, chipRemoves: el?.shadowRoot?.querySelectorAll('[part="chip-remove"]').length ?? 0 };
   },
 
-  verifyContracts() {
+  /* ------------------------------------------------------------------------ */
+  /* Validity gate (§4) — native state AND committed parent state separately   */
+  /* ------------------------------------------------------------------------ */
+
+  /** SELECT validity for React, splitting NATIVE vs COMMITTED parent state. */
+  assertSelected(identity) {
     const el = hostSelectElement();
-    const sel = selectRef?.getSelectedValues?.() ?? [];
+    const native = selectRef?.getSelectedValues?.() ?? el?.getSelectedValues?.() ?? [];
+    const reasons = [];
+    // NATIVE state must include the expected identity.
+    if (!native.some((v) => String(v) === String(identity))) reasons.push(`native selection lacks ${identity} (got ${JSON.stringify(native)})`);
+    // COMMITTED parent state (controlled): the parent must have accepted it.
+    const isControlled = committedValue !== undefined;
+    if (isControlled) {
+      const committedArr = Array.isArray(committedValue) ? committedValue : [committedValue];
+      const committedHas = committedArr.some((v) => String(v) === String(identity));
+      // The parent only commits what it accepts; for accept-all it equals native.
+      if (!committedHas && changeLog.length > 0) {
+        // rejection model may legitimately not commit — flag only if the model
+        // is accept-all (no rejection predicate). The runner knows the model.
+        reasons.push(`committed parent value lacks ${identity} (got ${JSON.stringify(committedValue)})`);
+      }
+    }
+    if (changeLog.length !== 1) reasons.push(`expected exactly 1 change callback, got ${changeLog.length}`);
+    return { valid: reasons.length === 0, reasons, nativeSelection: native, committedValue, changeCount: changeLog.length };
+  },
+
+  assertRemoved(removedValue, selectedBefore) {
+    const native = selectRef?.getSelectedValues?.() ?? [];
+    const reasons = [];
+    const remainingExpected = (selectedBefore ?? []).filter((v) => String(v) !== String(removedValue));
+    if (native.some((v) => String(v) === String(removedValue))) reasons.push(`removed value ${removedValue} still selected`);
+    for (const v of remainingExpected) {
+      if (!native.some((x) => String(x) === String(v))) reasons.push(`remaining value ${v} lost after remove`);
+    }
+    if (changeLog.length !== 1) reasons.push(`expected exactly 1 change callback on remove, got ${changeLog.length}`);
+    return { valid: reasons.length === 0, reasons, selectedAfter: native, changeCount: changeLog.length };
+  },
+
+  assertKeyboard(expectedValue) {
+    const native = selectRef?.getSelectedValues?.() ?? [];
+    const reasons = [];
+    if (expectedValue == null) reasons.push('no expected keyboard option identity was supplied');
+    else if (!native.some((v) => String(v) === String(expectedValue))) reasons.push(`keyboard did not select expected value ${expectedValue} (got ${JSON.stringify(native)})`);
+    if (changeLog.length !== 1) reasons.push(`expected exactly 1 change callback on keyboard select, got ${changeLog.length}`);
+    return { valid: reasons.length === 0, reasons, selectedValues: native, changeCount: changeLog.length };
+  },
+
+  assertDisabledIgnored(value, selectedBefore) {
+    const native = selectRef?.getSelectedValues?.() ?? [];
+    const reasons = [];
+    if (native.some((v) => String(v) === String(value))) reasons.push(`disabled option ${value} became selected`);
+    if (changeLog.length !== 0) reasons.push(`disabled option produced ${changeLog.length} change callback(s), expected 0`);
+    if (JSON.stringify(native) !== JSON.stringify(selectedBefore)) reasons.push('selection changed after interacting with a disabled option');
+    return { valid: reasons.length === 0, reasons, selectedAfter: native, changeCount: changeLog.length };
+  },
+
+  /**
+   * Controlled ACCEPT/REJECT probe (§4): when the parent rejects, native state
+   * must be restored to the committed value and NO new commit occurs. This is a
+   * SEPARATE assertion the runner invokes only for the rejection model.
+   */
+  assertControlledRestored(expectedCommitted) {
+    const native = selectRef?.getSelectedValues?.() ?? [];
+    const reasons = [];
+    const expected = Array.isArray(expectedCommitted) ? expectedCommitted : [expectedCommitted];
+    if (JSON.stringify([...native].map(String)) !== JSON.stringify([...expected].map(String))) {
+      reasons.push(`native state ${JSON.stringify(native)} not restored to committed ${JSON.stringify(expected)}`);
+    }
+    if (JSON.stringify(committedValue) !== JSON.stringify(expectedCommitted)) {
+      reasons.push(`parent committed ${JSON.stringify(committedValue)} changed despite rejection`);
+    }
+    return { valid: reasons.length === 0, reasons, nativeSelection: native, committedValue };
+  },
+
+  hostIdentity() {
+    const el = hostSelectElement();
+    if (!el) return { present: false };
+    if (!el.__sm202Identity) el.__sm202Identity = `host-${Math.random().toString(36).slice(2)}`;
     return {
-      identityStable: Array.isArray(sel),
-      getterWorks: Array.isArray(sel),
-      nativeHost: el?.tagName.toLowerCase() === 'enhanced-select',
-      shadowRootPresent: Boolean(el?.shadowRoot),
+      present: true,
+      identity: el.__sm202Identity,
+      nativeHost: el.tagName.toLowerCase() === 'enhanced-select',
+      shadowRootPresent: Boolean(el.shadowRoot),
+      isConnected: el.isConnected,
     };
   },
 };
 
 window.__sm202 = api;
-// React root renders synchronously; flag ready once the Select module loaded.
 window.__sm202ready = true;

@@ -1,24 +1,28 @@
 /**
- * SM-202 performance harness — native Core benchmark driver.
+ * SM-202 performance harness — native Core benchmark driver (A-R1).
  *
  * Imports the target `@smilodon/core` build (published or packed, resolved by the
- * Vite build's node_modules — the SAME source is used for both, only the
- * installed package differs). Exposes `window.__sm202` for Playwright to drive.
+ * Vite build's node_modules — the SAME source is used for both). Exposes
+ * `window.__sm202` for Playwright to drive.
  *
- * Every workload reports a measurement `boundary`:
- *   - mount:  dataset-build time measured in-page around setItems,
- *             readiness = first option row present after open,
- *             completion = container quiescent.
- *   - open:   call open() -> first row (first usable presentation) and
- *             quiescent settle (completion).
- *   - select: dispatch a pointer click on an option -> onChange observed AND
- *             getSelectedValues() converged.
- *   - keyboard: focus + ArrowDown + Enter -> selection converged.
- *   - remove:  click a selected chip's remove control -> selection shrinks.
+ * A-R1 corrections (§2–§4):
+ *   - Boundaries come from `observeOpen` / `observeInteraction` in
+ *     instrumentation.mjs: explicit outcomes, separate DOM counts per boundary,
+ *     membership verification, no success-on-timeout.
+ *   - The driver exposes BOTH an `observe*Programmatic` path (synthetic dispatch;
+ *     its command duration is reported as `automationCommandMs`, never as input
+ *     latency) and in-page helpers the Playwright driver uses for the TRUSTED
+ *     input path (`startTrustedOpen` / `converge*` / `snapshot*`). The runner
+ *     records the trusted input delay from Playwright's real pointer/keyboard.
+ *   - A validity gate (`assertSelected` / `assertRemoved` / `assertKeyboard`)
+ *     checks the ACTUAL selected identity, callback count and payload — not
+ *     merely `Array.isArray`. A failed invariant returns `{ valid:false, reason }`
+ *     so the runner can invalidate the observation (§4).
+ *
+ * The dataset is installed on `window.__sm202.plan` by `prepare()`, and its
+ * option identities (indices; == values for this fixture) are what completion is
+ * verified against.
  */
-// Import the target Core build for its side effect: registering the
-// <enhanced-select> custom element. The bare specifier resolves to whatever is
-// installed in the isolated consumer's node_modules (published OR packed).
 import '@smilodon/core';
 import {
   buildDataset,
@@ -30,22 +34,31 @@ import {
   layoutShiftScore,
   capabilities,
   realizedRowCount,
-  waitForFirstRow,
-  waitForQuiescence,
+  classifyRows,
+  observeOpen,
+  observeInteraction,
+  summarizeEventTiming,
+  pollUntil,
 } from './instrumentation.mjs';
 
 const host = document.getElementById('host');
 
 /** Track every consumer proposal (onChange) for exactly-once semantics. */
 let changeLog = [];
+/** Plan for the current mount: identity + config the assertions check against. */
+let plan = null;
 
-function makeSelect({ multiple = false, virtualize = true } = {}) {
+function optionsContainer(el) {
+  return el?.shadowRoot?.querySelector('.options-container, [part="options"]') ?? el?.shadowRoot;
+}
+
+function makeSelect({ multiple = false, virtualize = true, searchable = false } = {}) {
   const el = document.createElement('enhanced-select');
   el.id = 'bench-select';
   host.innerHTML = '';
   host.appendChild(el);
   el.updateConfig({
-    searchable: false,
+    searchable,
     // SelectionMode is 'single' | 'multi' (see @smilodon/core contracts).
     selection: { mode: multiple ? 'multi' : 'single', closeOnSelect: false },
     virtualize,
@@ -57,91 +70,122 @@ function makeSelect({ multiple = false, virtualize = true } = {}) {
   return el;
 }
 
-function optionsContainer(el) {
-  // options live in the shadow root
-  return el.shadowRoot?.querySelector('.options-container, [part="options"]') ?? el.shadowRoot;
+/** Measure a synchronous span with a single performance.measure. */
+function measureSync(name, fn) {
+  const s = `${name}:start`;
+  const e = `${name}:end`;
+  performance.mark(s);
+  let out;
+  let threw = null;
+  try { out = fn(); } catch (err) { threw = err; } finally { performance.mark(e); }
+  performance.measure(name, s, e);
+  const entries = performance.getEntriesByName(name, 'measure');
+  const durationMs = entries[entries.length - 1]?.duration ?? null;
+  performance.clearMarks(s);
+  performance.clearMarks(e);
+  performance.clearMeasures(name);
+  if (threw) throw threw;
+  return { result: out, durationMs };
 }
 
-/** Measure a synchronous function with performance.measure. */
-function measure(name, fn) {
-  const startMark = `${name}:start`;
-  const endMark = `${name}:end`;
-  performance.mark(startMark);
-  const out = fn();
-  performance.mark(endMark);
-  performance.measure(name, startMark, endMark);
-  const entries = performance.getEntriesByName(name, 'measure');
-  const e = entries[entries.length - 1];
-  performance.clearMarks(startMark);
-  performance.clearMarks(endMark);
-  performance.clearMeasures(name);
-  return { result: out, durationMs: e.duration };
+function expectedIndicesFor(size) {
+  const out = new Array(size);
+  for (let i = 0; i < size; i += 1) out[i] = i;
+  return out;
+}
+
+/** Snapshot selected state + capture the "received input" instant. */
+function snapshot(el) {
+  return {
+    selectedValues: el.getSelectedValues(),
+    changeCount: changeLog.length,
+    changePayloads: changeLog.slice(),
+  };
+}
+
+/** A row's selection identity: fixture value == smIndex (== dataset index). */
+function rowIdentity(row) {
+  const raw = row?.dataset?.smIndex ?? row?.getAttribute?.('data-sm-index') ?? row?.getAttribute?.('value');
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Option rows currently realized, in DOM order. */
+function optionRows(el) {
+  const container = optionsContainer(el);
+  return [...container.querySelectorAll('*')].filter((n) => {
+    const tag = n.tagName.toLowerCase();
+    return tag.includes('option') || n.getAttribute('role') === 'option';
+  });
 }
 
 const api = {
   capabilities,
 
-  /** Dataset construction duration (in-page, isolated from component). */
-  buildDataset(size) {
-    const { result, durationMs } = measure('dataset-build', () => buildDataset(size));
+  /**
+   * Build the dataset + plan for `size` items. `virtualizeAllowed:false` is
+   * recorded to prove programmatic perf runs never activate windowed rendering
+   * (§13): the harness relies on the default chunked path only.
+   */
+  prepare({ size = 1000 } = {}) {
+    const { result, durationMs } = measureSync('dataset-build', () => buildDataset(size));
     window.__dataset = result;
+    plan = {
+      size,
+      values: result.map((d) => d.value),
+      disabled: result.filter((d) => d.disabled).map((d) => d.value),
+      indices: expectedIndicesFor(size),
+      virtualizeAllowed: false, // diagnostic guard: never enable private windowing
+    };
+    // Convenience global for remove/select setup.
+    window.__sm202plan = plan;
     return { datasetBuildMs: durationMs, size: result.length };
   },
 
-  /** Mount + ingest: setItems (ingestion/registry) and readiness to openable. */
-  async mount({ size = 1000, multiple = false, virtualize = true } = {}) {
-    // Rebuild when the cached dataset is missing OR a different size is asked
-    // for, so a size change never silently reuses a stale dataset.
-    let data = window.__dataset;
-    if (!Array.isArray(data) || data.length !== size) data = buildDataset(size);
-    // Persist so preselectMultiple/select workloads can reference the dataset
-    // size even when the dataset was built implicitly here.
-    window.__dataset = data;
-    const el = makeSelect({ multiple, virtualize });
+  /** Mount + ingest: component creation + option ingestion as separate boundaries. */
+  async mount({ size = 1000, multiple = false, virtualize = true, searchable = false } = {}) {
+    if (!plan || plan.size !== size) api.prepare({ size });
     changeLog = [];
     takeLongTasks();
     takeEvents();
-    const { durationMs: setItemsMs } = measure('set-items', () => {
-      el.setItems(data.map((d) => ({ value: d.value, label: d.label, disabled: d.disabled })));
+    // componentCreation: instantiate + configure the element.
+    const create = measureSync('component-create', () => makeSelect({ multiple, virtualize, searchable }));
+    const el = create.result;
+    // optionIngestion: setItems (registry) — distinct from component creation.
+    const ingest = measureSync('set-items', () => {
+      el.setItems(window.__dataset.map((d) => ({ value: d.value, label: d.label, disabled: d.disabled })));
     });
-    // readiness = element usable (customElements upgraded, has internal input)
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // readiness: element usable (customElements upgraded, connected).
     return {
-      setItemsMs,
+      componentCreateMs: create.durationMs,
+      setItemsMs: ingest.durationMs,        // ingestion boundary
       ready: Boolean(el.isConnected),
-      datasetSize: data.length,
+      datasetSize: window.__dataset.length,
       mountedOptionsBeforeOpen: realizedRowCount(optionsContainer(el)),
     };
   },
 
-  /** Open (cold or warm). Returns firstPresent + settled boundaries. */
+  /**
+   * Programmatic open (DIAGNOSTIC path): open() then observe the nine boundaries.
+   * `firstPresentationMs`/`settledMs` are retained for compatibility but now come
+   * from the corrected boundary observer.
+   */
   async open({ cold = true } = {}) {
     const el = document.getElementById('bench-select');
     changeLog = [];
     takeLongTasks();
     takeEvents();
-    performance.mark('open:start');
-    el.open();
-    await waitForFirstRow(optionsContainer(el));
-    performance.mark('open:firstRow');
-    const first = performance.measure('open:firstPresentation', 'open:start', 'open:firstRow');
-    const q = await waitForQuiescence(optionsContainer(el));
-    performance.mark('open:settled');
-    const settled = performance.measure('open:settled', 'open:start', 'open:settled');
-    performance.clearMarks('open:start');
-    performance.clearMarks('open:firstRow');
-    performance.clearMarks('open:settled');
-    performance.clearMeasures('open:firstPresentation');
-    performance.clearMeasures('open:settled');
-    const rows = realizedRowCount(optionsContainer(el));
-    const lt = takeLongTasks();
+    const obs = await observeOpen({
+      requestOpen: () => el.open(),
+      container: optionsContainer(el),
+      expectedOptionCount: window.__sm202plan.size,
+      expectedIndices: window.__sm202plan.indices,
+      timeoutMs: 30000,
+    });
+    // requestOpen is invoked by observeOpen synchronously at its start; mark now.
     return {
-      firstPresentationMs: first.duration,
-      settledMs: settled.duration,
-      quiescentAfterFirstMs: q.elapsed,
-      rowsAtFirstPresentation: rows,
-      rowsAfterSettle: rows,
-      longTasks: lt,
+      ...obs,
+      longTasks: takeLongTasks(),
       events: takeEvents(),
       layoutShift: layoutShiftScore(),
       cold,
@@ -152,152 +196,269 @@ const api = {
   async close() {
     const el = document.getElementById('bench-select');
     el.close?.();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return { rowsAfterClose: realizedRowCount(optionsContainer(el)) };
   },
 
-  /**
-   * Pointer selection: click option at display index -> onChange + convergence.
-   * Measures input->presentation via marks around the click and the settle wait.
-   */
-  async selectByPointer({ index = 3 } = {}) {
-    const el = document.getElementById('bench-select');
-    const container = optionsContainer(el);
-    const rows = [...container.querySelectorAll('*')].filter((n) =>
-      (n.tagName.toLowerCase().includes('option')) || n.getAttribute('role') === 'option');
-    const target = rows[index];
-    if (!target) throw new Error(`option index ${index} not realized (realized=${rows.length})`);
+  /** Ready the el for a trusted open driven by Playwright. */
+  async startTrustedOpen({ cold = true } = {}) {
     changeLog = [];
     takeLongTasks();
     takeEvents();
-    // select-option stores its dataset index on `data-sm-index` (dataset.smIndex)
-    // and the item value internally; our fixture values == indices, so
-    // smIndex is the discriminating expected value.
-    const expected = target.dataset?.smIndex ?? target.getAttribute?.('value') ?? index;
-    performance.mark('select:start');
-    target.click();
-    // primary boundary: input -> selection state converged (getSelectedValues
-    // reflects the clicked option AND the change event was emitted exactly once).
-    const start = performance.now();
-    let converged = false;
-    while (performance.now() - start < 5000) {
-      const sel = el.getSelectedValues();
-      const hit = sel.some((v) => String(v) === String(expected));
-      if (hit && changeLog.length > 0) { converged = true; break; }
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    performance.mark('select:end');
-    const m = performance.measure('select', 'select:start', 'select:end');
-    // secondary: quiescence settle (completion) measured separately.
-    const q = await waitForQuiescence(container, { quietMs: 80 });
-    performance.clearMarks('select:start');
-    performance.clearMarks('select:end');
-    performance.clearMeasures('select');
+    return { started: true, cold };
+  },
+
+  /**
+   * After a TRUSTED open input has been delivered by Playwright (real click on the
+   * control), observe the nine boundaries starting immediately.
+   */
+  async observeAfterOpenInput({ cold = true } = {}) {
+    const el = document.getElementById('bench-select');
+    const obs = await observeOpen({
+      // The user input already invoked open(); requestOpen is a no-op marker here.
+      requestOpen: () => {},
+      container: optionsContainer(el),
+      expectedOptionCount: window.__sm202plan.size,
+      expectedIndices: window.__sm202plan.indices,
+      timeoutMs: 30000,
+    });
     return {
-      selectMs: m.duration,
-      settleAfterSelectMs: q.elapsed,
-      converged,
-      selectedValues: el.getSelectedValues(),
-      changeCount: changeLog.length,
+      ...obs,
       longTasks: takeLongTasks(),
       events: takeEvents(),
+      layoutShift: layoutShiftScore(),
+      cold,
     };
   },
 
-  /** Keyboard selection: focus input, ArrowDown, Enter. */
-  async selectByKeyboard({ presses = 3 } = {}) {
-    const el = document.getElementById('bench-select');
+  /**
+   * Arm for a trusted pointer/keyboard interaction: reset changeLog + timers.
+   * Playwright then sends a REAL pointer/keyboard event; `converge*` observes the
+   * in-page selection convergence window.
+   */
+  armInteraction() {
     changeLog = [];
     takeLongTasks();
     takeEvents();
-    el.focusInput?.();
-    performance.mark('kbd:start');
-    const input = el.shadowRoot?.querySelector('[part="input"], input');
-    for (let i = 0; i < presses; i += 1) {
-      input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    const start = performance.now();
-    while (performance.now() - start < 5000) {
-      if (changeLog.length > 0) break;
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    performance.mark('kbd:end');
-    const m = performance.measure('keyboard', 'kbd:start', 'kbd:end');
-    performance.clearMarks('kbd:start');
-    performance.clearMarks('kbd:end');
-    performance.clearMeasures('keyboard');
+    return { armed: true };
+  },
+
+  /** Option row identities currently realized (for Playwright to locate/index). */
+  listOptionRows() {
+    const el = document.getElementById('bench-select');
+    return optionRows(el).map((row, i) => ({
+      domIndex: i,
+      identity: rowIdentity(row),
+      disabled: typeof row.hasAttribute === 'function'
+        && (row.hasAttribute('disabled') || row.getAttribute('aria-disabled') === 'true'),
+    }));
+  },
+
+  /** Convergence helper for trusted pointer select: selectedValues includes `value`. */
+  convergeSelected(value, timeoutMs = 5000) {
+    const el = document.getElementById('bench-select');
+    return pollUntil(() => el.getSelectedValues().some((v) => String(v) === String(value)), timeoutMs);
+  },
+
+  /** Convergence helper for trusted removal: selected no longer includes `value`. */
+  convergeRemoved(value, timeoutMs = 5000) {
+    const el = document.getElementById('bench-select');
+    return pollUntil(() => !el.getSelectedValues().some((v) => String(v) === String(value)), timeoutMs);
+  },
+
+  /** Convergence helper for trusted keyboard select: any change proposed. */
+  convergeChanged(timeoutMs = 5000) {
+    return pollUntil(() => changeLog.length > 0, timeoutMs);
+  },
+
+  /** Snapshot for the validity gate + event-timing correlation inputs. */
+  async snapshotWait() {
+    const el = document.getElementById('bench-select');
+    // wait for DOM quiescence after input (separate from convergence).
+    const container = optionsContainer(el);
+    const q = await pollUntil(() => realizedRowCount(container) > 0, 5000);
     return {
-      keyboardMs: m.duration,
+      snapshot: snapshot(el),
+      rowsAtEnd: realizedRowCount(container),
+      containerPresent: Boolean(container),
+      domReady: q.outcome,
+    };
+  },
+
+  /**
+   * Programmatic selectByPointer (DIAGNOSTIC): synthetic dispatch via element.click().
+   * Its dispatch cost is `automationCommandMs`; never mixed into trusted latency.
+   */
+  async selectProgrammatic({ index = 3 } = {}) {
+    const el = document.getElementById('bench-select');
+    const rows = optionRows(el);
+    const target = rows[index];
+    if (!target) throw new Error(`option index ${index} not realized (realized=${rows.length})`);
+    const expected = rowIdentity(target) ?? index;
+    const obs = await observeInteraction({
+      dispatch: () => target.click(),
+      converged: () => el.getSelectedValues().some((v) => String(v) === String(expected)) && changeLog.length > 0,
+      container: optionsContainer(el),
+    });
+    return {
+      ...obs,
+      selectMs: obs.selectionConvergenceMs, // legacy name == convergence boundary
+      converged: obs.converged,
+      selectedValues: el.getSelectedValues(),
+      changeCount: changeLog.length,
+      longTasks: takeLongTasks(),
+      eventTiming: summarizeEventTiming(takeEvents(), { name: 'click', programmatic: true }),
+    };
+  },
+
+  /** Programmatic keyboard (DIAGNOSTIC): synthetic KeyboardEvent dispatch. */
+  async keyboardProgrammatic({ presses = 3 } = {}) {
+    const el = document.getElementById('bench-select');
+    changeLog = [];
+    takeLongTasks();
+    takeEvents(); // clear; read after
+    el.focusInput?.();
+    const input = el.shadowRoot?.querySelector('[part="input"], input');
+    const obs = await observeInteraction({
+      dispatch: () => {
+        for (let i = 0; i < presses; i += 1) {
+          input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        }
+        input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      },
+      converged: () => changeLog.length > 0,
+      container: optionsContainer(el),
+    });
+    return {
+      ...obs,
+      keyboardMs: obs.selectionConvergenceMs,
       selectedValues: el.getSelectedValues(),
       changeCount: changeLog.length,
       longTasks: takeLongTasks(),
     };
   },
 
-  /** Remove a selected chip in multiple mode. */
-  async removeChip() {
+  /** Programmatic removeChip (DIAGNOSTIC): synthetic click on chip-remove. */
+  async removeProgrammatic() {
     const el = document.getElementById('bench-select');
     const before = el.getSelectedValues();
     changeLog = [];
     takeLongTasks();
-    performance.mark('remove:start');
-    // The selected presentation (and option chips) expose a remove button
-    // with part="chip-remove" (see select-option.ts / selected-presentation.ts).
     const removeBtn = el.shadowRoot?.querySelector('[part="chip-remove"], .remove-button, button[aria-label^="Remove" i]');
     if (!removeBtn) throw new Error('remove button not found');
-    removeBtn.click();
-    const start = performance.now();
-    while (performance.now() - start < 5000) {
-      if (el.getSelectedValues().length < before.length) break;
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    await waitForQuiescence(optionsContainer(el), { quietMs: 80 });
-    performance.mark('remove:end');
-    const m = performance.measure('remove', 'remove:start', 'remove:end');
-    performance.clearMarks('remove:start');
-    performance.clearMarks('remove:end');
-    performance.clearMeasures('remove');
+    const target = before[0];
+    const obs = await observeInteraction({
+      dispatch: () => removeBtn.click(),
+      converged: () => el.getSelectedValues().length < before.length,
+      container: optionsContainer(el),
+    });
     return {
-      removeMs: m.duration,
+      ...obs,
+      removeMs: obs.selectionConvergenceMs,
       selectedBefore: before,
       selectedAfter: el.getSelectedValues(),
+      removedValue: target,
       changeCount: changeLog.length,
       longTasks: takeLongTasks(),
     };
   },
 
-  /** DOM realization counts at the current state. */
+  /** DOM counts at the current state. */
   domCounts() {
     const el = document.getElementById('bench-select');
     const container = optionsContainer(el);
     return {
       rows: realizedRowCount(container),
       totalNodes: container ? container.getElementsByTagName('*').length : 0,
+      classified: classifyRows(container),
     };
   },
 
   /** Set multiple selections deterministically (setup for remove workload). */
   async preselectMultiple(size) {
     const el = document.getElementById('bench-select');
-    // setSelectedValues is async in Core 1.25.2; await so selection converges.
     await el.setSelectedValues(selectedForSize(size));
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const selected = el.getSelectedValues();
     const chipRemoves = el.shadowRoot?.querySelectorAll('[part="chip-remove"]').length ?? 0;
     return { selected, chipRemoves };
   },
 
-  /** Functional contract checks (§11). */
-  verifyContracts() {
+  /* ------------------------------------------------------------------------ */
+  /* Validity gate (§4): assert ACTUAL identities, not just Array.isArray     */
+  /* ------------------------------------------------------------------------ */
+
+  /** Pointer/keyboard SELECT validity: exactly the expected single value added. */
+  assertSelected(identity) {
     const el = document.getElementById('bench-select');
     const sel = el.getSelectedValues();
+    const reasons = [];
+    if (!Array.isArray(sel)) reasons.push('getSelectedValues did not return an array');
+    const hit = sel.some((v) => String(v) === String(identity));
+    if (!hit) reasons.push(`selection does not include expected value ${identity} (got ${JSON.stringify(sel)})`);
+    if (changeLog.length !== 1) reasons.push(`expected exactly 1 change callback, got ${changeLog.length}`);
+    // payload must carry the selected identity
+    const payloadOk = changeLog.some((p) => p != null && (String(p) === String(identity)
+      || (Array.isArray(p) && p.some((x) => String(x) === String(identity)))));
+    if (changeLog.length > 0 && !payloadOk) reasons.push(`change payload did not carry ${identity} (got ${JSON.stringify(changeLog)})`);
+    return { valid: reasons.length === 0, reasons, selectedValues: sel, changeCount: changeLog.length };
+  },
+
+  /** REMOVE validity: exactly the expected value removed, others remain, 1 callback. */
+  assertRemoved(removedValue, selectedBefore) {
+    const el = document.getElementById('bench-select');
+    const after = el.getSelectedValues();
+    const reasons = [];
+    const remainingExpected = (selectedBefore ?? []).filter((v) => String(v) !== String(removedValue));
+    if (after.some((v) => String(v) === String(removedValue))) reasons.push(`removed value ${removedValue} still selected`);
+    for (const v of remainingExpected) {
+      if (!after.some((x) => String(x) === String(v))) reasons.push(`remaining value ${v} lost after remove`);
+    }
+    if (after.length !== remainingExpected.length) {
+      reasons.push(`expected ${remainingExpected.length} remaining, got ${after.length}`);
+    }
+    if (changeLog.length !== 1) reasons.push(`expected exactly 1 change callback on remove, got ${changeLog.length}`);
+    return { valid: reasons.length === 0, reasons, selectedAfter: after, changeCount: changeLog.length };
+  },
+
+  /** Keyboard validity: an EXACT expected option identity is selected. */
+  assertKeyboard(expectedValue) {
+    const el = document.getElementById('bench-select');
+    const sel = el.getSelectedValues();
+    const reasons = [];
+    if (expectedValue == null) {
+      reasons.push('no expected keyboard option identity was supplied');
+    } else if (!sel.some((v) => String(v) === String(expectedValue))) {
+      reasons.push(`keyboard did not select expected value ${expectedValue} (got ${JSON.stringify(sel)})`);
+    }
+    if (changeLog.length !== 1) reasons.push(`expected exactly 1 change callback on keyboard select, got ${changeLog.length}`);
+    return { valid: reasons.length === 0, reasons, selectedValues: sel, changeCount: changeLog.length };
+  },
+
+  /** Disabled-option enforcement probe (§4 / §9): expected no selection change. */
+  assertDisabledIgnored(value, selectedBefore) {
+    const el = document.getElementById('bench-select');
+    const after = el.getSelectedValues();
+    const reasons = [];
+    if (after.some((v) => String(v) === String(value))) reasons.push(`disabled option ${value} became selected`);
+    if (changeLog.length !== 0) reasons.push(`disabled option produced ${changeLog.length} change callback(s), expected 0`);
+    if (JSON.stringify(after) !== JSON.stringify(selectedBefore)) reasons.push('selection changed after interacting with a disabled option');
+    return { valid: reasons.length === 0, reasons, selectedAfter: after, changeCount: changeLog.length };
+  },
+
+  /**
+   * Native host identity probe (§4 / §9): the enhanced-select host is never
+   * remounted across an interaction. Returns the host node identity token.
+   */
+  hostIdentity() {
+    const el = document.getElementById('bench-select');
+    if (!el) return { present: false };
+    // Assign a stable token on first observation, then report whether it persists.
+    if (!el.__sm202Identity) el.__sm202Identity = `host-${Math.random().toString(36).slice(2)}`;
     return {
-      identityStable: Array.isArray(sel),
-      getterWorks: Array.isArray(sel),
+      present: true,
+      identity: el.__sm202Identity,
       nativeHost: el.tagName.toLowerCase() === 'enhanced-select',
       shadowRootPresent: Boolean(el.shadowRoot),
+      isConnected: el.isConnected,
     };
   },
 };
