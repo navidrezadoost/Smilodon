@@ -1,0 +1,1482 @@
+{
+  "provenance": {
+    "target": "published",
+    "gitSha": "afa46394f6dda599a002401fb2ac82847711ee54",
+    "node": "v24.13.1",
+    "platform": "linux",
+    "arch": "x64",
+    "installed": {
+      "core": "1.25.2",
+      "react": "1.16.0"
+    },
+    "coreHasOperationIdMarker": false,
+    "timestamp": "2026-12-14T02:41:10.631Z"
+  },
+  "capabilities": {},
+  "scenarios": [
+    {
+      "id": "native-single-100",
+      "target": "native",
+      "mount": {
+        "size": 100,
+        "multiple": false,
+        "virtualize": true
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 2.6,
+            "p95": 3.07,
+            "min": 1.9,
+            "max": 3.8
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 100
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 155.75,
+            "p95": 157.2,
+            "min": 155.1,
+            "max": 158
+          },
+          "extra": {
+            "rowsAfterSettle": 100,
+            "longTasksObserved": 0
+          }
+        },
+        "warmReopen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 155.9,
+            "p95": 157.11,
+            "min": 154.6,
+            "max": 158.1
+          },
+          "extra": {
+            "rowsAfterSettle": 100,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 4.75,
+            "p95": 6.11,
+            "min": 4.3,
+            "max": 7.8
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "keyboard": {
+          "metric": "keyboardMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 46.7,
+            "p95": 48.41,
+            "min": 42.8,
+            "max": 49.6
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "sampleSelected": [
+              3
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "afterOpen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "afterClose": {
+          "rows": 100
+        },
+        "afterReopen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "rowsAtFirstPresentation": 100,
+        "rowsAfterSettle": 100
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 81553
+    },
+    {
+      "id": "native-single-1000",
+      "target": "native",
+      "mount": {
+        "size": 1000,
+        "multiple": false,
+        "virtualize": true
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 2.4,
+            "p95": 3.02,
+            "min": 2.1,
+            "max": 3.3
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 240
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 349.5,
+            "p95": 349.91,
+            "min": 345.4,
+            "max": 350.3
+          },
+          "extra": {
+            "rowsAfterSettle": 1000,
+            "longTasksObserved": 0
+          }
+        },
+        "warmReopen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 351.6,
+            "p95": 352.2,
+            "min": 348.1,
+            "max": 353.6
+          },
+          "extra": {
+            "rowsAfterSettle": 1000,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 7.6,
+            "p95": 8.5,
+            "min": 6.8,
+            "max": 10.4
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "keyboard": {
+          "metric": "keyboardMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 37.05,
+            "p95": 38.3,
+            "min": 36,
+            "max": 39
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "sampleSelected": [
+              3
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 240,
+          "totalNodes": 240
+        },
+        "afterOpen": {
+          "rows": 1000,
+          "totalNodes": 1000
+        },
+        "afterClose": {
+          "rows": 1000
+        },
+        "afterReopen": {
+          "rows": 1000,
+          "totalNodes": 1000
+        },
+        "rowsAtFirstPresentation": 1000,
+        "rowsAfterSettle": 1000
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 170711
+    },
+    {
+      "id": "native-single-10000",
+      "target": "native",
+      "mount": {
+        "size": 10000,
+        "multiple": false,
+        "virtualize": true
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 7.7,
+            "p95": 8.55,
+            "min": 6.6,
+            "max": 8.6
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 240
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 2397.3,
+            "p95": 2531.84,
+            "min": 2298.7,
+            "max": 2568.2
+          },
+          "extra": {
+            "rowsAfterSettle": 10000,
+            "longTasksObserved": 1
+          }
+        },
+        "warmReopen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 2507.75,
+            "p95": 2655.29,
+            "min": 2427.4,
+            "max": 2698.9
+          },
+          "extra": {
+            "rowsAfterSettle": 10000,
+            "longTasksObserved": 11
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 48.6,
+            "p95": 50.38,
+            "min": 42.9,
+            "max": 50.6
+          },
+          "extra": {
+            "longTasksObserved": 8,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "keyboard": {
+          "metric": "keyboardMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 75.95,
+            "p95": 89.96,
+            "min": 73,
+            "max": 95.9
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "sampleSelected": [
+              3
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 240,
+          "totalNodes": 240
+        },
+        "afterOpen": {
+          "rows": 10000,
+          "totalNodes": 10000
+        },
+        "afterClose": {
+          "rows": 10000
+        },
+        "afterReopen": {
+          "rows": 10000,
+          "totalNodes": 10000
+        },
+        "rowsAtFirstPresentation": 10000,
+        "rowsAfterSettle": 10000
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 158016
+    },
+    {
+      "id": "native-multi-100",
+      "target": "native",
+      "mount": {
+        "size": 100,
+        "multiple": true,
+        "virtualize": true
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 1.5,
+            "p95": 1.8,
+            "min": 1.3,
+            "max": 2.6
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 100
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 154.8,
+            "p95": 156.3,
+            "min": 154.2,
+            "max": 156.6
+          },
+          "extra": {
+            "rowsAfterSettle": 100,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 4,
+            "p95": 4.91,
+            "min": 3.5,
+            "max": 6
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "remove": {
+          "metric": "removeMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 84,
+            "p95": 84.95,
+            "min": 83.7,
+            "max": 85.8
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "selectedAfterSample": [
+              33,
+              50,
+              66,
+              83
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "afterOpen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "afterClose": {
+          "rows": 100
+        },
+        "afterReopen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "rowsAtFirstPresentation": 100,
+        "rowsAfterSettle": 100
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 65796
+    },
+    {
+      "id": "native-multi-1000",
+      "target": "native",
+      "mount": {
+        "size": 1000,
+        "multiple": true,
+        "virtualize": true
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 1.7,
+            "p95": 2.31,
+            "min": 1.4,
+            "max": 2.9
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 240
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 349.6,
+            "p95": 350.3,
+            "min": 346.9,
+            "max": 350.5
+          },
+          "extra": {
+            "rowsAfterSettle": 1000,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 6,
+            "p95": 7.1,
+            "min": 4.8,
+            "max": 8.2
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "remove": {
+          "metric": "removeMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 228.6,
+            "p95": 229.57,
+            "min": 227.5,
+            "max": 232.7
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "selectedAfterSample": [
+              333,
+              500,
+              666
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 240,
+          "totalNodes": 240
+        },
+        "afterOpen": {
+          "rows": 1000,
+          "totalNodes": 1000
+        },
+        "afterClose": {
+          "rows": 1000
+        },
+        "afterReopen": {
+          "rows": 1000,
+          "totalNodes": 1000
+        },
+        "rowsAtFirstPresentation": 1000,
+        "rowsAfterSettle": 1000
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 142279
+    },
+    {
+      "id": "native-multi-10000",
+      "target": "native",
+      "mount": {
+        "size": 10000,
+        "multiple": true,
+        "virtualize": true
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 7.05,
+            "p95": 8.53,
+            "min": 5.7,
+            "max": 8.8
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 240
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 2263.05,
+            "p95": 2341.2,
+            "min": 2247.5,
+            "max": 2351.1
+          },
+          "extra": {
+            "rowsAfterSettle": 10000,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 36.7,
+            "p95": 38.36,
+            "min": 35.3,
+            "max": 39.3
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "remove": {
+          "metric": "removeMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 1367.4,
+            "p95": 1467.22,
+            "min": 1314.8,
+            "max": 1493.5
+          },
+          "extra": {
+            "longTasksObserved": 10,
+            "changeCountObserved": [
+              1
+            ],
+            "selectedAfterSample": [
+              5000,
+              6666,
+              8333
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 240,
+          "totalNodes": 240
+        },
+        "afterOpen": {
+          "rows": 10000,
+          "totalNodes": 10000
+        },
+        "afterClose": {
+          "rows": 10000
+        },
+        "afterReopen": {
+          "rows": 10000,
+          "totalNodes": 10000
+        },
+        "rowsAtFirstPresentation": 10000,
+        "rowsAfterSettle": 10000
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 127905
+    },
+    {
+      "id": "react-single-100",
+      "target": "react",
+      "mount": {
+        "size": 100,
+        "multiple": false,
+        "virtualized": true,
+        "controlled": false
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 15.6,
+            "p95": 15.85,
+            "min": 14.8,
+            "max": 15.9
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 100,
+            "renderMsSample": 0,
+            "mountMsSample": 15.600000000093132,
+            "ingested": true
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 156.6,
+            "p95": 158.32,
+            "min": 155.2,
+            "max": 161.9
+          },
+          "extra": {
+            "rowsAfterSettle": 100,
+            "longTasksObserved": 0
+          }
+        },
+        "warmReopen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 155.7,
+            "p95": 158.51,
+            "min": 154.6,
+            "max": 159.3
+          },
+          "extra": {
+            "rowsAfterSettle": 100,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 7.4,
+            "p95": 9.83,
+            "min": 5.3,
+            "max": 11.4
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "keyboard": {
+          "metric": "keyboardMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 48.9,
+            "p95": 54.88,
+            "min": 39.3,
+            "max": 55.6
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "sampleSelected": [
+              3
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "afterOpen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "afterClose": {
+          "rows": 100
+        },
+        "afterReopen": {
+          "rows": 100,
+          "totalNodes": 100
+        },
+        "rowsAtFirstPresentation": 100,
+        "rowsAfterSettle": 100
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 77585
+    },
+    {
+      "id": "react-single-1000",
+      "target": "react",
+      "mount": {
+        "size": 1000,
+        "multiple": false,
+        "virtualized": true,
+        "controlled": false
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 13.65,
+            "p95": 14.17,
+            "min": 12,
+            "max": 14.4
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 80,
+            "renderMsSample": 0,
+            "mountMsSample": 14,
+            "ingested": true
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 349.7,
+            "p95": 350.5,
+            "min": 346.1,
+            "max": 351.5
+          },
+          "extra": {
+            "rowsAfterSettle": 1000,
+            "longTasksObserved": 0
+          }
+        },
+        "warmReopen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 351.7,
+            "p95": 353,
+            "min": 347.2,
+            "max": 354.7
+          },
+          "extra": {
+            "rowsAfterSettle": 1000,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 9.5,
+            "p95": 11.83,
+            "min": 8.1,
+            "max": 14.3
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "keyboard": {
+          "metric": "keyboardMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 38.9,
+            "p95": 40.06,
+            "min": 34.2,
+            "max": 41.3
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "sampleSelected": [
+              3
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 80,
+          "totalNodes": 80
+        },
+        "afterOpen": {
+          "rows": 1000,
+          "totalNodes": 1000
+        },
+        "afterClose": {
+          "rows": 1000
+        },
+        "afterReopen": {
+          "rows": 1000,
+          "totalNodes": 1000
+        },
+        "rowsAtFirstPresentation": 1000,
+        "rowsAfterSettle": 1000
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 167707
+    },
+    {
+      "id": "react-single-10000",
+      "target": "react",
+      "mount": {
+        "size": 10000,
+        "multiple": false,
+        "virtualized": true,
+        "controlled": false
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 12.75,
+            "p95": 13.35,
+            "min": 10.6,
+            "max": 13.4
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 80,
+            "renderMsSample": 0,
+            "mountMsSample": 10.600000000093132,
+            "ingested": true
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 2338.65,
+            "p95": 2413.47,
+            "min": 2296.1,
+            "max": 2426.2
+          },
+          "extra": {
+            "rowsAfterSettle": 10000,
+            "longTasksObserved": 0
+          }
+        },
+        "warmReopen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 2468.25,
+            "p95": 2537.92,
+            "min": 2408.5,
+            "max": 2548
+          },
+          "extra": {
+            "rowsAfterSettle": 10000,
+            "longTasksObserved": 10
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 46.35,
+            "p95": 47.9,
+            "min": 44.8,
+            "max": 47.9
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "keyboard": {
+          "metric": "keyboardMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 81.65,
+            "p95": 87.59,
+            "min": 74.2,
+            "max": 87.9
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "sampleSelected": [
+              3
+            ]
+          }
+        }
+      },
+      "domLifecycle": {
+        "beforeOpen": {
+          "rows": 80,
+          "totalNodes": 80
+        },
+        "afterOpen": {
+          "rows": 10000,
+          "totalNodes": 10000
+        },
+        "afterClose": {
+          "rows": 10000
+        },
+        "afterReopen": {
+          "rows": 10000,
+          "totalNodes": 10000
+        },
+        "rowsAtFirstPresentation": 10000,
+        "rowsAfterSettle": 10000
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 152807
+    },
+    {
+      "id": "react-multi-100",
+      "target": "react",
+      "mount": {
+        "size": 100,
+        "multiple": true,
+        "virtualized": true,
+        "controlled": false
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 15.6,
+            "p95": 15.7,
+            "min": 15.1,
+            "max": 15.8
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 100,
+            "renderMsSample": 0,
+            "mountMsSample": 15.699999999953434,
+            "ingested": true
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 155.4,
+            "p95": 156.31,
+            "min": 154.1,
+            "max": 156.9
+          },
+          "extra": {
+            "rowsAfterSettle": 100,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 4.5,
+            "p95": 5.1,
+            "min": 3.7,
+            "max": 5.8
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "remove": {
+          "metric": "removeMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 84.2,
+            "p95": 85.25,
+            "min": 83.7,
+            "max": 86.6
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "selectedAfterSample": [
+              33,
+              50,
+              66,
+              83
+            ]
+          }
+        }
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 60518
+    },
+    {
+      "id": "react-multi-1000",
+      "target": "react",
+      "mount": {
+        "size": 1000,
+        "multiple": true,
+        "virtualized": true,
+        "controlled": false
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 30,
+            "invalid": 0,
+            "median": 14.2,
+            "p95": 14.87,
+            "min": 12.3,
+            "max": 15.2
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 80,
+            "renderMsSample": 0,
+            "mountMsSample": 14,
+            "ingested": true
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 349.8,
+            "p95": 350.9,
+            "min": 349.2,
+            "max": 352.5
+          },
+          "extra": {
+            "rowsAfterSettle": 1000,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 100,
+            "invalid": 0,
+            "median": 7.1,
+            "p95": 11.6,
+            "min": 5.7,
+            "max": 17.5
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "remove": {
+          "metric": "removeMs",
+          "stats": {
+            "count": 50,
+            "invalid": 0,
+            "median": 228.5,
+            "p95": 229.05,
+            "min": 222.8,
+            "max": 230.2
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "selectedAfterSample": [
+              333,
+              500,
+              666
+            ]
+          }
+        }
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 140066
+    },
+    {
+      "id": "react-multi-10000",
+      "target": "react",
+      "mount": {
+        "size": 10000,
+        "multiple": true,
+        "virtualized": true,
+        "controlled": false
+      },
+      "workloads": {
+        "mount": {
+          "metric": "setItemsMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 13.8,
+            "p95": 14.06,
+            "min": 10.2,
+            "max": 14.1
+          },
+          "extra": {
+            "mountedOptionsBeforeOpen": 80,
+            "renderMsSample": 0,
+            "mountMsSample": 10.199999999953434,
+            "ingested": true
+          }
+        },
+        "coldOpen": {
+          "metric": "settledMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 2282.7,
+            "p95": 2298.56,
+            "min": 2258.1,
+            "max": 2300.5
+          },
+          "extra": {
+            "rowsAfterSettle": 10000,
+            "longTasksObserved": 0
+          }
+        },
+        "select": {
+          "metric": "selectMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 36.45,
+            "p95": 39.14,
+            "min": 35.6,
+            "max": 40.4
+          },
+          "extra": {
+            "longTasksObserved": 0,
+            "changeCountObserved": [
+              1
+            ],
+            "allConverged": true,
+            "sampleSelected": [
+              3
+            ]
+          }
+        },
+        "remove": {
+          "metric": "removeMs",
+          "stats": {
+            "count": 10,
+            "invalid": 0,
+            "median": 1323.1,
+            "p95": 1342.68,
+            "min": 1280.4,
+            "max": 1347.9
+          },
+          "extra": {
+            "longTasksObserved": 10,
+            "changeCountObserved": [
+              1
+            ],
+            "selectedAfterSample": [
+              5000,
+              6666,
+              8333
+            ]
+          }
+        }
+      },
+      "errors": [],
+      "browser": "chromium",
+      "elapsedMs": 121283
+    }
+  ],
+  "cpuProfiles": [
+    {
+      "scenario": "native-single-1000",
+      "top": [
+        {
+          "fn": "(idle) @ :-1",
+          "selfMs": 295.4,
+          "pct": 74.4
+        },
+        {
+          "fn": "(program) @ :-1",
+          "selfMs": 46.3,
+          "pct": 11.7
+        },
+        {
+          "fn": "_render @ index-BZNFE8ra.js:8231",
+          "selfMs": 17,
+          "pct": 4.3
+        },
+        {
+          "fn": "appendChild @ :-1",
+          "selfMs": 4.7,
+          "pct": 1.2
+        },
+        {
+          "fn": "setAttribute @ :-1",
+          "selfMs": 4.2,
+          "pct": 1.1
+        },
+        {
+          "fn": "createsStackingContext @ index-BZNFE8ra.js:9657",
+          "selfMs": 4,
+          "pct": 1
+        },
+        {
+          "fn": "remove @ :-1",
+          "selfMs": 2.6,
+          "pct": 0.7
+        },
+        {
+          "fn": "(garbage collector) @ :-1",
+          "selfMs": 1.6,
+          "pct": 0.4
+        },
+        {
+          "fn": "decorateBuiltInOption @ index-BZNFE8ra.js:5275",
+          "selfMs": 1.2,
+          "pct": 0.3
+        },
+        {
+          "fn": "schedule @ index-BZNFE8ra.js:9800",
+          "selfMs": 1.1,
+          "pct": 0.3
+        },
+        {
+          "fn": "_syncRenderedOptionAccessibility @ index-BZNFE8ra.js:12023",
+          "selfMs": 0.9,
+          "pct": 0.2
+        },
+        {
+          "fn": "toggleClasses @ index-BZNFE8ra.js:8240",
+          "selfMs": 0.9,
+          "pct": 0.2
+        },
+        {
+          "fn": "renderSingle @ index-BZNFE8ra.js:8488",
+          "selfMs": 0.8,
+          "pct": 0.2
+        },
+        {
+          "fn": "_syncArrowContainerFlowState @ index-BZNFE8ra.js:11514",
+          "selfMs": 0.8,
+          "pct": 0.2
+        },
+        {
+          "fn": "createElement @ :-1",
+          "selfMs": 0.8,
+          "pct": 0.2
+        },
+        {
+          "fn": "SelectOption @ index-BZNFE8ra.js:7958",
+          "selfMs": 0.8,
+          "pct": 0.2
+        },
+        {
+          "fn": "_renderOptions @ index-BZNFE8ra.js:14530",
+          "selfMs": 0.8,
+          "pct": 0.2
+        },
+        {
+          "fn": "(anonymous) @ index-BZNFE8ra.js:14254",
+          "selfMs": 0.6,
+          "pct": 0.2
+        },
+        {
+          "fn": "getAnimations @ :-1",
+          "selfMs": 0.6,
+          "pct": 0.2
+        },
+        {
+          "fn": "removeAttribute @ :-1",
+          "selfMs": 0.5,
+          "pct": 0.1
+        },
+        {
+          "fn": "getAttribute @ :-1",
+          "selfMs": 0.5,
+          "pct": 0.1
+        },
+        {
+          "fn": "computeAccessibilityEffects @ index-BZNFE8ra.js:2295",
+          "selfMs": 0.5,
+          "pct": 0.1
+        },
+        {
+          "fn": "(anonymous) @ index-BZNFE8ra.js:12028",
+          "selfMs": 0.5,
+          "pct": 0.1
+        },
+        {
+          "fn": "add @ :-1",
+          "selfMs": 0.5,
+          "pct": 0.1
+        },
+        {
+          "fn": "focus @ :-1",
+          "selfMs": 0.4,
+          "pct": 0.1
+        },
+        {
+          "fn": "makeSelect @ index-BZNFE8ra.js:14962",
+          "selfMs": 0.3,
+          "pct": 0.1
+        },
+        {
+          "fn": "disconnectedCallback @ index-BZNFE8ra.js:10666",
+          "selfMs": 0.3,
+          "pct": 0.1
+        },
+        {
+          "fn": "buildLegacyRenderPlan @ index-BZNFE8ra.js:5082",
+          "selfMs": 0.3,
+          "pct": 0.1
+        },
+        {
+          "fn": "_syncComboboxAccessibility @ index-BZNFE8ra.js:11873",
+          "selfMs": 0.3,
+          "pct": 0.1
+        },
+        {
+          "fn": "_renderSingleOption @ index-BZNFE8ra.js:14735",
+          "selfMs": 0.3,
+          "pct": 0.1
+        }
+      ]
+    }
+  ]
+}

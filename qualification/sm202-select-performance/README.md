@@ -77,3 +77,22 @@ used for the report).
 | keyboard   | `keyboardMs`              | focus+Arrow+Enter → selection converged                      |
 | remove     | `removeMs`                | chip remove click → selection shrinks → quiescent            |
 | domGrowth  | rows/node counts          | before open / first paint / settle / close / reopen snapshot |
+
+## Host prerequisites
+
+- **Chromium / Firefox** run out of the box (Playwright browsers installed).
+- **WebKit** requires host libraries Playwright bundles against
+  (`libicu74`, `libxml2`, `libflite1`). On hosts whose ICU is newer (e.g. Manjaro
+  ships `libicuuc.so.78`) WebKit cannot launch; the runner records this as
+  `capabilities.<browser>.launchError` rather than emitting fabricated metrics.
+- **Proxy:** the runner launches every browser with `http(s)_proxy`/`all_proxy`
+  stripped and `no_proxy=*`, and serves on `127.0.0.1`, so loopback is reached
+  directly even when the host exports an HTTP proxy (otherwise Firefox fails with
+  `NS_ERROR_NET_ERROR_RESPONSE`).
+
+## Results
+
+The Phase A report and committed evidence snapshots live in
+`docs/releases/SM-202-PERFORMANCE-ATTRIBUTION-REPORT.md` and
+`docs/releases/SM-202-EVIDENCE/`. Raw per-run JSON is written to `results/`
+(gitignored).
