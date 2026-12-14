@@ -10,7 +10,7 @@
  * Failure-first: on the baseline every reopen re-runs `_renderOptions()` with
  * `innerHTML = ''`, so the identity assertions below fail.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnhancedSelect } from '../src/components/enhanced-select';
 
 if (!customElements.get('enhanced-select')) {
