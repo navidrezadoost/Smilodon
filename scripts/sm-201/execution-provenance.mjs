@@ -94,6 +94,18 @@ export const TRUSTED_MAIN_REF = 'refs/heads/main';
  *     The UI treats 'invalid' as untrusted: it is never emitted as a hosted
  *     policy and never accepted as certification.
  *
+ * MANDATORY HOSTED PROVENANCE (fail-closed — BOTH environment and event payload):
+ *   Every hosted qualification MUST supply, and the classifier REQUIRES, ALL of:
+ *     GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA (40-hex), and
+ *     the event payload's OWN repository identity (`event.repository.full_name`).
+ *   A valid repository name or ref supplied ONLY through an environment variable
+ *   is NOT accepted as a substitute for the missing authoritative event field:
+ *   the event payload is the trust anchor, so `event.repository.full_name` MUST
+ *   be present and equal to GITHUB_REPOSITORY (and to the trusted repository),
+ *   and GITHUB_REF MUST be present and equal to the expected ref for the event.
+ *   (This is the trust rule that was found missing in review: absent GITHUB_REF
+ *   or absent event.repository previously passed as main-commit.)
+ *
  * @param {object} ctx
  * @param {boolean} ctx.hosted
  * @param {string|null} [ctx.eventName]   GITHUB_EVENT_NAME
@@ -121,10 +133,16 @@ export function classifyCheckoutFromEventContext(ctx = {}) {
   else if (repository !== TRUSTED_REPOSITORY) {
     reasons.push(`repository ${JSON.stringify(repository)} != trusted ${JSON.stringify(TRUSTED_REPOSITORY)}`);
   }
+  if (!ref) reasons.push('missing GITHUB_REF (checkout ref cannot be verified)');
   if (!headSha) reasons.push(`GITHUB_SHA is not a full 40-char commit SHA: ${JSON.stringify(ctx.headSha ?? null)}`);
 
+  // The EVENT PAYLOAD must independently carry the repository identity: a valid
+  // GITHUB_REPOSITORY environment variable alone may NOT silently substitute for
+  // the authoritative event field. Missing event.repository is a hard failure.
   const eventRepository = event?.repository?.full_name ?? null;
-  if (eventRepository !== null && eventRepository !== repository) {
+  if (typeof eventRepository !== 'string' || eventRepository === '') {
+    reasons.push('event payload is missing repository.full_name (event repository identity cannot be verified)');
+  } else if (eventRepository !== repository) {
     reasons.push(
       `event repository ${JSON.stringify(eventRepository)} != GITHUB_REPOSITORY ${JSON.stringify(repository)}`,
     );
@@ -136,7 +154,7 @@ export function classifyCheckoutFromEventContext(ctx = {}) {
     if (!isFullSha(prHead) || !isFullSha(prBase)) {
       reasons.push('pull_request event payload is missing a full pull_request.head.sha / pull_request.base.sha');
     }
-    if (ref !== null && !/^refs\/pull\/\d+\/merge$/.test(ref)) {
+    if (!/^refs\/pull\/\d+\/merge$/.test(ref ?? '')) {
       reasons.push(`pull_request run ref ${JSON.stringify(ref)} is not a synthetic PR merge ref`);
     }
     if (reasons.length > 0) return { policy: 'invalid', reasons };
@@ -150,7 +168,7 @@ export function classifyCheckoutFromEventContext(ctx = {}) {
     else if (eventRef !== TRUSTED_MAIN_REF) {
       reasons.push(`push event ref ${JSON.stringify(eventRef)} != ${JSON.stringify(TRUSTED_MAIN_REF)}`);
     }
-    if (ref !== null && ref !== TRUSTED_MAIN_REF) {
+    if (ref !== TRUSTED_MAIN_REF) {
       reasons.push(`GITHUB_REF ${JSON.stringify(ref)} != ${JSON.stringify(TRUSTED_MAIN_REF)}`);
     }
     if (eventAfter === null) reasons.push('push event payload is missing after (pushed commit SHA)');
