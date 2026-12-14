@@ -28,7 +28,11 @@ import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEvidence, observeCheckout, validateReport, REQUIRED_PLAYWRIGHT_VERSION } from './qualification-evidence.mjs';
-import { readPlaywrightVersion, observeCheckoutIntegrity } from './execution-provenance.mjs';
+import {
+  readPlaywrightVersion,
+  observeCheckoutIntegrity,
+  classifyCheckoutFromEventContext,
+} from './execution-provenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -72,6 +76,18 @@ function parseArgs(argv) {
  * event payload. Returns a context object with an explicit `available` flag so a
  * missing/partial environment can never silently masquerade as hosted evidence.
  *
+ * The checkout policy is derived from the verified EVENT CONTEXT (event name,
+ * repository, ref, commit SHA) via the shared classifier in
+ * execution-provenance.mjs — never from the commit's parent count. A GitHub
+ * "Merge pull request" commit pushed to `main` is a two-parent commit, but it is
+ * the `main-commit`; only a verified `pull_request` event context yields
+ * `synthetic-pr-merge`.
+ *
+ * Hosted runs whose event context cannot be verified (mismatched repository,
+ * ref/SHA, incomplete payload, unsupported event type) yield
+ * `checkoutPolicy: 'invalid'` and `invalidReasons` — they are never silently
+ * reclassified as a trusted policy and can never certify.
+ *
  * @param {object} env
  * @param {object} event  parsed GITHUB_EVENT_PATH payload (or {})
  */
@@ -87,31 +103,38 @@ export function deriveExpectedWorkflow(env, event) {
   const prHeadSha = pr?.head?.sha ?? null;
   const prBaseSha = pr?.base?.sha ?? null;
 
-  let checkoutPolicy;
-  let checkoutCommitSha;
-  if (prHeadSha && prBaseSha) {
-    // Pull-request run: GitHub checks out a synthetic merge commit
-    // refs/pull/N/merge whose HEAD is the tested revision. We qualify that
-    // synthetic integration checkout (Policy A). `GITHUB_SHA` is that merge
-    // commit for `pull_request` events.
-    checkoutPolicy = 'synthetic-pr-merge';
-    checkoutCommitSha = env.GITHUB_SHA ?? null;
-  } else if (env.GITHUB_SHA) {
-    checkoutPolicy = 'main-commit';
-    checkoutCommitSha = env.GITHUB_SHA;
-  } else {
-    checkoutPolicy = 'local-diagnostic';
-    checkoutCommitSha = null;
-  }
-
   const hosted = Boolean(env.GITHUB_ACTIONS) || runId !== null;
+
+  const classification = classifyCheckoutFromEventContext({
+    hosted,
+    eventName: env.GITHUB_EVENT_NAME ?? null,
+    ref: env.GITHUB_REF ?? null,
+    repository: env.GITHUB_REPOSITORY ?? null,
+    headSha: env.GITHUB_SHA ?? null,
+    event,
+  });
+
+  const checkoutPolicy = classification.policy;
+  const invalidReasons = [...classification.reasons];
+
+  let checkoutCommitSha;
+  if (checkoutPolicy === 'local-diagnostic') {
+    checkoutCommitSha = null;
+  } else if (checkoutPolicy === 'invalid') {
+    checkoutCommitSha = env.GITHUB_SHA ?? null;
+  } else {
+    checkoutCommitSha = env.GITHUB_SHA;
+  }
 
   return {
     available: runId !== null,
     checkoutPolicy,
     checkoutCommitSha,
-    prHeadSha: prHeadSha ?? null,
-    prBaseSha: prBaseSha ?? null,
+    // PR identity is only a trusted expectation for a verified synthetic PR
+    // merge. For main-commit / local-diagnostic / invalid it must stay null.
+    prHeadSha: checkoutPolicy === 'synthetic-pr-merge' ? prHeadSha ?? null : null,
+    prBaseSha: checkoutPolicy === 'synthetic-pr-merge' ? prBaseSha ?? null : null,
+    invalidReasons,
     runId,
     runAttempt,
     hosted,
@@ -167,6 +190,13 @@ async function main() {
   // Derive EXPECTED workflow context independently.
   const event = await readEventPayload(process.env);
   const expected = deriveExpectedWorkflow(process.env, event);
+
+  if (expected.checkoutPolicy === 'invalid') {
+    console.error(`::error::SM-201 evidence validation FAILED (${args.mode})`);
+    console.error('  - hosted event context cannot be verified (fail-closed):');
+    for (const r of expected.invalidReasons ?? []) console.error(`      * ${r}`);
+    process.exit(1);
+  }
 
   const ctx = {
     mode: args.mode,

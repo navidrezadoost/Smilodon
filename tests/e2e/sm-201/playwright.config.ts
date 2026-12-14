@@ -48,27 +48,43 @@ const evidenceJson =
 function captureProvenance() {
   const checkout = observeCheckout({ cwd: repoRoot });
   const hosted = Boolean(process.env.GITHUB_ACTIONS) || Boolean(process.env.GITHUB_RUN_ID);
-  const policy = inferCheckoutPolicy(checkout, { hosted });
   const runAttemptRaw = process.env.GITHUB_RUN_ATTEMPT;
   const runAttempt =
     runAttemptRaw && Number.isInteger(Number(runAttemptRaw)) ? Number(runAttemptRaw) : null;
 
-  // PR identity is parsed from the event payload at qualification time; the config
-  // is not the source of truth (the CLI re-derives it independently). Here we
-  // record PR head/base when the event payload is present so the report carries a
-  // full record. Never invented: absent payloads yield null.
-  let prHeadSha = null;
-  let prBaseSha = null;
+  // Event payload (when present) supplies the authoritative event identity the
+  // shared classifier verifies: event type, repository, ref, pushed commit, and
+  // PR head/base. The config is not the source of truth — the CLI re-derives all
+  // of this independently and the validator cross-checks the two.
+  let event: Record<string, any> = {};
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath && existsSync(eventPath)) {
     try {
-      const event = JSON.parse(readFileSync(eventPath, 'utf8'));
-      prHeadSha = event?.pull_request?.head?.sha ?? null;
-      prBaseSha = event?.pull_request?.base?.sha ?? null;
+      event = JSON.parse(readFileSync(eventPath, 'utf8'));
     } catch {
-      /* leave null — validator will reject an inconsistent hosted report */
+      /* leave {} — classifier will fail closed on a hosted run */
     }
   }
+
+  // Single shared classification rule (execution-provenance.mjs): derived from the
+  // VERIFIED EVENT CONTEXT, not from the commit's parent count. A two-parent PR
+  // merge commit pushed to main is a main-commit; only a verified pull_request
+  // context with a synthetic merge checkout is synthetic-pr-merge. An unverifiable
+  // hosted context yields 'invalid' (never a trusted hosted policy).
+  const policy = inferCheckoutPolicy(checkout, {
+    hosted,
+    eventName: process.env.GITHUB_EVENT_NAME ?? null,
+    ref: process.env.GITHUB_REF ?? null,
+    repository: process.env.GITHUB_REPOSITORY ?? null,
+    headSha: process.env.GITHUB_SHA ?? null,
+    event,
+  });
+
+  // PR identity is only recorded for a verified synthetic PR merge checkout.
+  const prHeadSha =
+    policy === 'synthetic-pr-merge' ? event?.pull_request?.head?.sha ?? null : null;
+  const prBaseSha =
+    policy === 'synthetic-pr-merge' ? event?.pull_request?.base?.sha ?? null : null;
 
   return buildProvenance({
     checkout,
