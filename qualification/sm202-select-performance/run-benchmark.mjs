@@ -186,6 +186,56 @@ async function loadPlaywright() {
   return req('playwright');
 }
 
+/**
+ * Load previously persisted checkpoint results for resume (§8).
+ *
+ * Reads the target's saved run reports in `resultsDir` (excluding the
+ * non-authoritative `*-latest.json`), and returns a Map keyed by
+ * `browser::scenarioId` to the last recorded cell: its `classification`
+ * (worst workload state — only an all-QUALIFIED scenario is QUALIFIED),
+ * the run's provenance, and the original scenario result for reuse.
+ * Cells recorded with a different provenance are still returned; `planResume`
+ * filters them out via `requireSameProvenance`.
+ */
+async function loadCheckpoint(resultsDir, target, { sourceCommitSha, harnessTreeSha } = {}) {
+  const completed = new Map();
+  let entries = [];
+  try {
+    entries = await readdir(resultsDir);
+  } catch {
+    return { completed, sourceCommitSha, harnessTreeSha };
+  }
+  const files = entries
+    .filter((f) => f.startsWith(`${target}-`) && f.endsWith('.json') && !f.endsWith('-latest.json'))
+    .sort();
+  for (const file of files) {
+    let report;
+    try {
+      report = JSON.parse(await readFile(join(resultsDir, file), 'utf8'));
+    } catch {
+      continue;
+    }
+    const prov = report.provenance || {};
+    const scenarios = Array.isArray(report.scenarios) ? report.scenarios : [];
+    for (const sc of scenarios) {
+      if (!sc || !sc.browser || !sc.id) continue;
+      const states = Object.values(sc.workloads || {}).map((w) => w && w.state);
+      let classification;
+      if (sc.error || states.length === 0) classification = 'INVALID';
+      else if (states.some((s) => s === 'NOT_QUALIFIED' || s === 'BLOCKED')) classification = 'INVALID';
+      else if (states.some((s) => s === 'INCOMPLETE' || s === 'UNSUPPORTED')) classification = 'PARTIAL';
+      else classification = 'QUALIFIED';
+      completed.set(`${sc.browser}::${sc.id}`, {
+        classification,
+        sourceCommitSha: prov.sourceCommitSha ?? null,
+        harnessTreeSha: prov.sourceTreeSha ?? null,
+        scenario: sc,
+      });
+    }
+  }
+  return { completed, sourceCommitSha, harnessTreeSha };
+}
+
 /** Build the per-workload report entry from an observations array. */
 function summarizeWorkload(observations) {
   const stats = computeStats(observations);
