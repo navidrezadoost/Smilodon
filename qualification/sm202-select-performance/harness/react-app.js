@@ -215,6 +215,14 @@ const api = {
     const container = document.createElement('div');
     host.appendChild(container);
     root = createRoot(container);
+    // Wire the controlled re-render path: when a controlled onChange commits a
+    // new value, re-render with the CURRENT model/controlledValue so the adapter's
+    // commit effect drives native selection. (Previously a no-op, which left
+    // controlled selection unapplied to the Core host — see A-R1 §8 finding.)
+    rerender = () => {
+      if (!root) return;
+      root.render(h('div', null, h(Select, makeProps(model, size, [choice]))));
+    };
     takeLongTasks();
     takeEvents();
 
