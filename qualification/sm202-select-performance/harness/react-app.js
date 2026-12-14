@@ -42,6 +42,7 @@ import {
   observeInteraction,
   summarizeEventTiming,
   pollUntil,
+  waitForCompletion,
 } from './instrumentation.mjs';
 
 const host = document.getElementById('host');
@@ -297,13 +298,64 @@ const api = {
     return { armed: true };
   },
 
+  /**
+   * TRUSTED interaction boundary (§3) — mirrors the native driver. After
+   * Playwright delivers a real pointer/keyboard event, convergence latency is
+   * measured from `inputTimeMs` to the selection state reflecting it, and it is
+   * never mixed with the programmatic `automationCommandMs`.
+   */
+  async observeTrustedConvergence(kind, value, inputTimeMs) {
+    const el = hostSelectElement();
+    const selected = () => (selectRef?.getSelectedValues?.() ?? el?.getSelectedValues?.() ?? []);
+    const t0 = typeof inputTimeMs === 'number' ? inputTimeMs : performance.now();
+    const predicate = {
+      selected: () => selected().some((v) => String(v) === String(value)),
+      removed: () => !selected().some((v) => String(v) === String(value)),
+      changed: () => changeLog.length > 0,
+    }[kind];
+    const conv = await pollUntil(() => (predicate ? predicate() : false), 5000);
+    const convergenceMs = conv.outcome === 'completed' ? performance.now() - t0 : null;
+    const container = optionsContainer(el);
+    let completionMs = null;
+    let completionOutcome = 'skipped';
+    if (conv.outcome === 'completed' && container) {
+      const q = await waitForCompletion(container, { expectedIndices: null, quietMs: 80, timeoutMs: 5000 });
+      completionOutcome = q.outcome;
+      completionMs = q.outcome === 'completed' ? performance.now() - t0 : null;
+    }
+    return {
+      trusted: true,
+      kind,
+      value,
+      trustedConvergenceMs: convergenceMs,
+      deferredCompletionMs: completionMs,
+      outcomes: { convergence: conv.outcome, completion: completionOutcome },
+      converged: conv.outcome === 'completed',
+      timedOut: conv.outcome === 'timeout',
+      eventTiming: summarizeEventTiming(takeEvents(), { programmatic: false }),
+    };
+  },
+
   listOptionRows() {
     const el = hostSelectElement();
-    return optionRows(el).map((row, i) => ({
-      domIndex: i,
-      identity: rowIdentity(row),
-      disabled: typeof row.hasAttribute === 'function' && (row.hasAttribute('disabled') || row.getAttribute('aria-disabled') === 'true'),
-    }));
+    return optionRows(el).map((row, i) => {
+      const r = typeof row.getBoundingClientRect === 'function' ? row.getBoundingClientRect() : null;
+      return {
+        domIndex: i,
+        identity: rowIdentity(row),
+        disabled: typeof row.hasAttribute === 'function' && (row.hasAttribute('disabled') || row.getAttribute('aria-disabled') === 'true'),
+        rect: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null,
+      };
+    });
+  },
+
+  /** Screen-space rect of the control's open affordance (for trusted open click). */
+  openAnchorRect() {
+    const el = hostSelectElement();
+    if (!el) return null;
+    const target = el.shadowRoot?.querySelector('[part="trigger"], [part="control"], button, [tabindex]') ?? el;
+    const r = target.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
   },
 
   convergeSelected(value, timeoutMs = 5000) {
@@ -320,6 +372,19 @@ const api = {
 
   convergeChanged(timeoutMs = 5000) {
     return pollUntil(() => changeLog.length > 0, timeoutMs);
+  },
+
+  /** Focus the input and report the active option identity for trusted keyboard. */
+  armKeyboard() {
+    const el = hostSelectElement();
+    changeLog = [];
+    takeLongTasks();
+    takeEvents();
+    el?.focusInput?.();
+    const input = el?.shadowRoot?.querySelector('[part="input"], input');
+    input?.focus?.();
+    const active = el?.shadowRoot?.querySelector('[data-active="true"], [aria-selected="true"][data-sm-index], .option.active, .active');
+    return { armed: true, activeIdentity: active ? rowIdentity(active) : null };
   },
 
   async snapshotWait() {
@@ -502,3 +567,24 @@ const api = {
 
 window.__sm202 = api;
 window.__sm202ready = true;
+
+/* Profiling-window helpers (§12): arm/take long-task + max-interaction-task for
+ * a single phase, so the runner can attribute scripting/long-task cost to that
+ * phase only. */
+window.__sm202ArmPerf = () => {
+  takeLongTasks();
+  takeEvents();
+};
+window.__sm202TakePerf = () => {
+  const longTasks = takeLongTasks() ?? [];
+  const events = takeEvents() ?? [];
+  const interactions = events.filter((e) => (e.interactionId ?? 0) > 0);
+  const maxInteractionTaskMs = interactions.reduce((m, e) => Math.max(m, e.duration || 0), 0) || null;
+  return {
+    longTaskCount: longTasks.length,
+    longTaskTotalMs: +longTasks.reduce((n, t) => n + (t.duration || 0), 0).toFixed(2),
+    maxLongTaskMs: longTasks.reduce((m, t) => Math.max(m, t.duration || 0), 0) || null,
+    maxInteractionTaskMs,
+    interactionCount: interactions.length,
+  };
+};
