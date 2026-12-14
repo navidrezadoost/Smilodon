@@ -1,8 +1,8 @@
 {
   "proposal": "SM-202-B1",
-  "status": "PROPOSED",
+  "status": "RATIFIED",
   "technicalLeadDecision": "TL-H2G16-SM202-B1-001",
-  "ratificationStatus": "PENDING",
+  "ratificationStatus": "APPROVED",
   "candidateCommit": "2db5e482e91bd6a2eee4e346817b14d7e47364df",
   "candidateTreeHash": "e81527f841987cf9449251a03fabefe0bfaa4984f3fedc7cbab82737ab4e1ba4",
   "candidatePr": 226,
@@ -140,5 +140,6 @@
       "rationale": "SM-202-B1 net-new passing Core warm-reopen option-DOM-reuse assertion. Proposed for ratification under TL-H2G16-SM202-B1-001: candidate-only identity (baselineStatus=missing) observed passing on PR #226 candidate 2db5e48; introduced by 70514b9 (PR #226 SM-202-B1 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
       "technicalLeadDecision": "TL-H2G16-SM202-B1-001"
     }
-  ]
+  ],
+  "canonicalLineage": "PR #226 merged to main at 3a15e6d758a0ff9e95109e32343ad699b7656c15; introducing commit 70514b9e34e939457dae1a6f68d423c6ddcfdc93"
 }

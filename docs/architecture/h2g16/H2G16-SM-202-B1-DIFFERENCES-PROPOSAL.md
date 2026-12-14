@@ -1,11 +1,15 @@
 # H.2G.16 — SM-202-B1: Governance Proposal for the 13 Candidate-Only Differences
 
-**Status: PROPOSED — TL-H2G16-SM202-B1-001 (PENDING).**
+**Status: RATIFIED — TL-H2G16-SM202-B1-001 (APPROVED).**
 
-> **This document does not modify the acceptance manifest and does not weaken any gate.**
-> Acceptance is applied only by a separate, reviewed governance-only change after the
-> Technical Lead ratifies this proposal. All 13 records are literal, exact, additive
-> `missing → passed` transitions for net-new assertions.
+> **Ratification (TL-H2G16-SM202-B1-001).** Technical Lead approved. PR #226 was merged into
+> `main` at `3a15e6d758a0ff9e95109e32343ad699b7656c15` (`f3c1767` + `70514b9`, `2db5e48`,
+> `16e5c97`) **without** the H.2G.16 acceptance records, leaving `main`'s certified-baseline
+> comparison red (`differenceCount 13`). The 13 records in §2/§3 are appended to
+> `docs/architecture/h2g16/historical-acceptance-manifest.json` by the governance-only change
+> `chore/h2g16-sm202-b1-ratification` (PR targeting `main`). See
+> `H2G16-SM-202-B1-DECISION.md`. The assertion identities and their authorized
+> `missing → passed` transitions are unchanged from the reviewed proposal.
 
 ## 1. What the gate currently reports
 
@@ -88,13 +92,11 @@ proposed records and recomputing the digest passes `validateManifest` (1093 reco
 All 13 are net-new passing SM-202-B1 assertions in a new spec file. No pre-existing
 assertion identity is affected.
 
-## 6. Ratification record (pending)
+## 6. Ratification record
 
-1. **Technical Lead**: review and ratify (or decline) this proposal as
-   **`TL-H2G16-SM202-B1-001`**. Until then the status is PENDING and no manifest change is
-   made.
-2. On approval, a separate governance-only change appends the 13 records (§3) to
-   `docs/architecture/h2g16/historical-acceptance-manifest.json`, updates
+1. **Technical Lead**: **APPROVED** as `TL-H2G16-SM202-B1-001`.
+2. The separate governance-only change `chore/h2g16-sm202-b1-ratification` appends the 13
+   records (§3) to `docs/architecture/h2g16/historical-acceptance-manifest.json`, updates
    `authorizedIdentitySetDigest` (count 1093, digest `31200dca…`) and
    `counts.historicalAdditions` (1085), and records `TL-H2G16-SM202-B1-001` in the
-   `decisions` map.
+   `decisions` map. See `H2G16-SM-202-B1-DECISION.md` for the verified result.
