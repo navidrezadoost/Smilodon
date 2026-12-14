@@ -457,8 +457,10 @@ async function main() {
       await persist();
       console.log(`[sm202]   done (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
     }
-    // CPU profile: principal native-single-1000 (its own browser).
-    if (browserName === 'chromium' && scenarios.some((s) => s.id === 'native-single-1000')) {
+    // CPU profile: principal native-single-1000 (its own browser). Always
+    // captured for Chromium regardless of any SM202_ONLY smoke filter, so the
+    // attribution evidence is never missing from the primary run.
+    if (browserName === 'chromium') {
       let browser;
       try {
         browser = await launcher.launch();
