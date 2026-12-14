@@ -13,6 +13,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,7 +31,14 @@ import {
   REQUIRED_PLAYWRIGHT_VERSION,
 } from '../sm-201/qualification-evidence.mjs';
 import { deriveExpectedWorkflow } from '../sm-201/validate-qualification-evidence.mjs';
-import { observeCheckoutIntegrity } from '../sm-201/execution-provenance.mjs';
+import {
+  observeCheckout,
+  observeCheckoutIntegrity,
+  inferCheckoutPolicy,
+  classifyCheckoutFromEventContext,
+  TRUSTED_REPOSITORY,
+  TRUSTED_MAIN_REF,
+} from '../sm-201/execution-provenance.mjs';
 
 const CHECKOUT = 'a'.repeat(40); // observed Git HEAD
 const TREE = 'b'.repeat(40); // observed Git tree
@@ -826,8 +834,14 @@ test('CLI — deriveExpectedWorkflow detects synthetic PR merge from event paylo
     GITHUB_RUN_ID: RUN_ID,
     GITHUB_RUN_ATTEMPT: '3',
     GITHUB_SHA: CHECKOUT,
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_REF: 'refs/pull/227/merge',
+    GITHUB_REPOSITORY: TRUSTED_REPOSITORY,
   };
-  const event = { pull_request: { head: { sha: PR_HEAD }, base: { sha: PR_BASE } } };
+  const event = {
+    repository: { full_name: TRUSTED_REPOSITORY },
+    pull_request: { head: { sha: PR_HEAD }, base: { sha: PR_BASE } },
+  };
   const wf = deriveExpectedWorkflow(env, event);
   assert.equal(wf.checkoutPolicy, 'synthetic-pr-merge');
   assert.equal(wf.checkoutCommitSha, CHECKOUT);
@@ -839,8 +853,17 @@ test('CLI — deriveExpectedWorkflow detects synthetic PR merge from event paylo
 });
 
 test('CLI — deriveExpectedWorkflow detects main-commit when no PR payload', () => {
-  const env = { GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: RUN_ID, GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: CHECKOUT };
-  const wf = deriveExpectedWorkflow(env, {});
+  const env = {
+    GITHUB_ACTIONS: 'true',
+    GITHUB_RUN_ID: RUN_ID,
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_SHA: CHECKOUT,
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REF: TRUSTED_MAIN_REF,
+    GITHUB_REPOSITORY: TRUSTED_REPOSITORY,
+  };
+  const event = { ref: TRUSTED_MAIN_REF, after: CHECKOUT, repository: { full_name: TRUSTED_REPOSITORY } };
+  const wf = deriveExpectedWorkflow(env, event);
   assert.equal(wf.checkoutPolicy, 'main-commit');
   assert.equal(wf.prHeadSha, null);
   assert.equal(wf.prBaseSha, null);
@@ -851,4 +874,463 @@ test('CLI — deriveExpectedWorkflow is local-diagnostic without CI env', () => 
   assert.equal(wf.checkoutPolicy, 'local-diagnostic');
   assert.equal(wf.runId, null);
   assert.equal(wf.hosted, false);
+});
+
+/* ======================================================================== */
+/* SM-201 main-branch merge-commit provenance classification (regression)  */
+/*                                                                          */
+/* A GitHub "Merge pull request" pushes a TWO-PARENT merge commit to main.  */
+/* The old classifier treated ANY 2-parent checkout as synthetic-pr-merge,  */
+/* so a main-push run failed certification ("synthetic-pr-merge !=           */
+/* main-commit") even though all 57 executions passed. These tests use REAL */
+/* temporary Git repositories (not synthesized SHAs) and drive the SAME    */
+/* production classification the Playwright config and CLI validator use.  */
+/* ======================================================================== */
+
+/** Run git in a throwaway repo. */
+function makeGitRepo() {
+  const repo = mkdtempSync(join(tmpdir(), 'sm201-git-'));
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd: repo,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'sm201@example.invalid');
+  git('config', 'user.name', 'SM-201 test');
+  git('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(repo, 'f.txt'), 'base\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  return { repo, git, cleanup: () => rmSync(repo, { recursive: true, force: true }) };
+}
+
+/** A single-parent main commit (no merge). */
+function singleParentMain() {
+  const g = makeGitRepo();
+  writeFileSync(join(g.repo, 'f.txt'), 'linear change\n');
+  g.git('commit', '-qam', 'linear change');
+  return { ...g, commit: g.git('rev-parse', 'HEAD') };
+}
+
+/** A real 2-parent merge commit on main, mirroring the "Merge pull request" button. */
+function mergeCommitOnMain() {
+  const g = makeGitRepo();
+  const base = g.git('rev-parse', 'HEAD');
+  g.git('checkout', '-qb', 'feature');
+  writeFileSync(join(g.repo, 'f.txt'), 'PR change\n');
+  g.git('commit', '-qam', 'PR change');
+  const head = g.git('rev-parse', 'HEAD');
+  g.git('checkout', '-q', 'main');
+  g.git('merge', '-q', '--no-ff', 'feature', '-m', 'Merge pull request #999 from test/feature');
+  const merge = g.git('rev-parse', 'HEAD');
+  return { ...g, base, head, commit: merge };
+}
+
+/** A real 2-parent synthetic PR-merge checkout (`refs/pull/N/merge`): parents [base, head]. */
+function syntheticPrMerge() {
+  const g = makeGitRepo();
+  const base = g.git('rev-parse', 'HEAD');
+  g.git('checkout', '-qb', 'feature');
+  writeFileSync(join(g.repo, 'f.txt'), 'PR change\n');
+  g.git('commit', '-qam', 'PR change');
+  const head = g.git('rev-parse', 'HEAD');
+  g.git('checkout', '-q', '-b', 'pr-merge', base);
+  g.git('merge', '-q', '--no-ff', 'feature', '-m', 'synthetic merge');
+  const merge = g.git('rev-parse', 'HEAD');
+  return { ...g, base, head, commit: merge };
+}
+
+/** GitHub Actions env as supplied on a push to main for `commit`. */
+function pushMainEnv(commit, overrides = {}) {
+  return {
+    GITHUB_ACTIONS: 'true',
+    GITHUB_RUN_ID: RUN_ID,
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_SHA: commit,
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REF: TRUSTED_MAIN_REF,
+    GITHUB_REPOSITORY: TRUSTED_REPOSITORY,
+    ...overrides,
+  };
+}
+
+/** GitHub push event payload for a push to main. */
+function pushMainEvent(commit, overrides = {}) {
+  return {
+    ref: TRUSTED_MAIN_REF,
+    after: commit,
+    repository: { full_name: TRUSTED_REPOSITORY },
+    ...overrides,
+  };
+}
+
+/** GitHub Actions env + event for a pull_request synthetic merge checkout. */
+function prEventEnv(merge, head, base, overrides = {}) {
+  return {
+    env: {
+      GITHUB_ACTIONS: 'true',
+      GITHUB_RUN_ID: RUN_ID,
+      GITHUB_RUN_ATTEMPT: '2',
+      GITHUB_SHA: merge,
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_REF: 'refs/pull/999/merge',
+      GITHUB_REPOSITORY: TRUSTED_REPOSITORY,
+    },
+    event: {
+      repository: { full_name: TRUSTED_REPOSITORY },
+      pull_request: { head: { sha: head }, base: { sha: base } },
+    },
+    ...overrides,
+  };
+}
+
+/**
+ * Build the full ValidationContext exactly as the CLI does, from a real checkout
+ * observation and a derived workflow expectation.
+ */
+function cliContext({ checkout, env, event, mode = 'certification' }) {
+  const wf = deriveExpectedWorkflow(env, event);
+  return {
+    wf,
+    ctx: {
+      mode,
+      processExitCode: 0,
+      observedCheckout: checkout,
+      observedInstalledPlaywrightVersion: '1.59.1',
+      observedCheckoutIntegrity: { trackedClean: true, stagedClean: true, untracked: 0, dirtyPaths: [] },
+      expectedWorkflow: {
+        checkoutPolicy: wf.checkoutPolicy,
+        checkoutCommitSha: wf.checkoutCommitSha ?? checkout.commitSha,
+        prHeadSha: wf.prHeadSha,
+        prBaseSha: wf.prBaseSha,
+        runId: wf.runId,
+        runAttempt: wf.runAttempt,
+      },
+    },
+  };
+}
+
+/** A clean certified report whose provenance matches an observed checkout. */
+function reportForCheckout(checkout, { policy, prHeadSha = null, prBaseSha = null }) {
+  return makeReport(cleanExecutions(), {
+    provenance: defaultProvenance({
+      checkoutPolicy: policy,
+      checkoutCommitSha: checkout.commitSha,
+      checkoutTreeSha: checkout.treeSha,
+      checkoutParentShas: checkout.parentShas,
+      prHeadSha,
+      prBaseSha,
+      workflowRunId: RUN_ID,
+      workflowRunAttempt: policy === 'synthetic-pr-merge' ? 2 : 1,
+      nodeVersion: 'v20.20.2',
+      environment: { platform: 'linux', architecture: 'x64', hosted: true },
+    }),
+  });
+}
+
+test('SM-201 PROVENANCE — PASS: single-parent push to main is classified main-commit and certifies', () => {
+  const g = singleParentMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    assert.equal(checkout.parentShas.length, 1);
+    const env = pushMainEnv(g.commit);
+    const event = pushMainEvent(g.commit);
+    const { wf, ctx } = cliContext({ checkout, env, event });
+    assert.equal(wf.checkoutPolicy, 'main-commit');
+    // The report-side classifier (Playwright config) agrees with the CLI expectation.
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: env.GITHUB_EVENT_NAME,
+        ref: env.GITHUB_REF,
+        repository: env.GITHUB_REPOSITORY,
+        headSha: env.GITHUB_SHA,
+        event,
+      }),
+      'main-commit',
+    );
+    const report = reportForCheckout(checkout, { policy: 'main-commit' });
+    expectValid(report, ctx);
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — PASS: two-parent merge commit pushed to main is main-commit and certifies', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    assert.equal(checkout.parentShas.length, 2, 'fixture must be a real 2-parent merge commit');
+    assert.deepEqual(checkout.parentShas, [g.base, g.head]);
+    const env = pushMainEnv(g.commit);
+    const event = pushMainEvent(g.commit);
+    const { wf, ctx } = cliContext({ checkout, env, event });
+    // The regression: a PR merge commit on main is the main commit, NOT synthetic-pr-merge.
+    assert.equal(wf.checkoutPolicy, 'main-commit');
+    assert.equal(wf.prHeadSha, null);
+    assert.equal(wf.prBaseSha, null);
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: env.GITHUB_EVENT_NAME,
+        ref: env.GITHUB_REF,
+        repository: env.GITHUB_REPOSITORY,
+        headSha: env.GITHUB_SHA,
+        event,
+      }),
+      'main-commit',
+    );
+    const report = reportForCheckout(checkout, { policy: 'main-commit' });
+    expectValid(report, ctx);
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — PASS: valid synthetic PR merge checkout certifies as synthetic-pr-merge', () => {
+  const g = syntheticPrMerge();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    assert.equal(checkout.parentShas.length, 2);
+    const { env, event } = prEventEnv(g.commit, g.head, g.base);
+    const { wf, ctx } = cliContext({ checkout, env, event });
+    assert.equal(wf.checkoutPolicy, 'synthetic-pr-merge');
+    assert.equal(wf.prHeadSha, g.head);
+    assert.equal(wf.prBaseSha, g.base);
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: env.GITHUB_EVENT_NAME,
+        ref: env.GITHUB_REF,
+        repository: env.GITHUB_REPOSITORY,
+        headSha: env.GITHUB_SHA,
+        event,
+      }),
+      'synthetic-pr-merge',
+    );
+    const report = reportForCheckout(checkout, {
+      policy: 'synthetic-pr-merge',
+      prHeadSha: g.head,
+      prBaseSha: g.base,
+    });
+    expectValid(report, ctx);
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — REJECT: synthetic PR merge checkout mislabeled as main push', () => {
+  // A pull_request synthetic merge (parents [base, head]) cannot be certified as a
+  // main push: the push payload has no PR parents, and a PR merge must be a real
+  // 2-parent commit on main — a synthetic refs/pull/N/merge is not the pushed SHA.
+  const g = syntheticPrMerge();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+
+    // (a) A pull_request-labelled event whose checkout commit is NOT a merge of the
+    //     event's PR [base, head] — here a push ref — must fail closed as invalid.
+    const wrongRefForPr = classifyCheckoutFromEventContext({
+      hosted: true,
+      eventName: 'pull_request',
+      ref: TRUSTED_MAIN_REF, // not refs/pull/N/merge
+      repository: TRUSTED_REPOSITORY,
+      headSha: g.commit,
+      event: {
+        repository: { full_name: TRUSTED_REPOSITORY },
+        pull_request: { head: { sha: g.head }, base: { sha: g.base } },
+      },
+    });
+    assert.equal(wrongRefForPr.policy, 'invalid');
+
+    // (b) A push event carrying a pull_request payload is ambiguous → invalid.
+    const ambiguous = classifyCheckoutFromEventContext({
+      hosted: true,
+      eventName: 'push',
+      ref: TRUSTED_MAIN_REF,
+      repository: TRUSTED_REPOSITORY,
+      headSha: g.commit,
+      event: {
+        ...pushMainEvent(g.commit),
+        pull_request: { head: { sha: g.head }, base: { sha: g.base } },
+      },
+    });
+    assert.equal(ambiguous.policy, 'invalid');
+
+    // (c) Report-side classifier: synthetic merge parents under a main-push event
+    //     label is NOT accepted as synthetic-pr-merge (it returns main-commit, and
+    //     the validator then rejects the synthetic-pr-merge report).
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: 'push',
+        ref: TRUSTED_MAIN_REF,
+        repository: TRUSTED_REPOSITORY,
+        headSha: g.commit,
+        event: pushMainEvent(g.commit),
+      }),
+      'main-commit',
+    );
+
+    // (d) End-to-end validator: the report says synthetic-pr-merge, but the CLI's
+    //     verified push-to-main expectation is main-commit — must reject.
+    const mainEnv = pushMainEnv(g.commit);
+    const { wf, ctx } = cliContext({ checkout, env: mainEnv, event: pushMainEvent(g.commit) });
+    assert.equal(wf.checkoutPolicy, 'main-commit');
+    const report = reportForCheckout(checkout, {
+      policy: 'synthetic-pr-merge',
+      prHeadSha: g.head,
+      prBaseSha: g.base,
+    });
+    expectInvalid(report, ctx, (r) =>
+      r.includes('provenance checkoutPolicy "synthetic-pr-merge" != expected "main-commit"'),
+    );
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — REJECT: main push whose HEAD SHA mismatches the event SHA', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    const other = 'e'.repeat(40); // not the observed HEAD
+    const env = pushMainEnv(other);
+    const event = pushMainEvent(other);
+    const wf = deriveExpectedWorkflow(env, event);
+    // Event context itself is consistent (push main after=GITHUB_SHA=other), so the
+    // workflow expectation stays main-commit — but the observed HEAD differs, so the
+    // checkout relationship must be rejected.
+    assert.equal(wf.checkoutPolicy, 'main-commit');
+    const { ctx } = cliContext({ checkout, env, event });
+    const report = reportForCheckout(checkout, { policy: 'main-commit' });
+    expectInvalid(report, ctx, (r) => r.includes('observed Git HEAD') && r.includes('expected workflow checkout'));
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — REJECT: main push with incorrect repository / ref evidence', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+
+    // Wrong repository.
+    const wrongRepo = pushMainEnv(g.commit, { GITHUB_REPOSITORY: 'attacker/fork' });
+    const wrongRepoEvent = pushMainEvent(g.commit, { repository: { full_name: 'attacker/fork' } });
+    assert.equal(deriveExpectedWorkflow(wrongRepo, wrongRepoEvent).checkoutPolicy, 'invalid');
+
+    // Wrong ref in GITHUB_REF (a branch that is not main).
+    const wrongRef = pushMainEnv(g.commit, { GITHUB_REF: 'refs/heads/feature' });
+    assert.equal(deriveExpectedWorkflow(wrongRef, pushMainEvent(g.commit)).checkoutPolicy, 'invalid');
+
+    // Wrong ref in the event payload (event says feature, env says main).
+    const wrongEventRef = pushMainEvent(g.commit, { ref: 'refs/heads/feature' });
+    assert.equal(deriveExpectedWorkflow(pushMainEnv(g.commit), wrongEventRef).checkoutPolicy, 'invalid');
+
+    // Event repository disagrees with GITHUB_REPOSITORY.
+    const mismatchEventRepo = pushMainEvent(g.commit, { repository: { full_name: 'someone/else' } });
+    assert.equal(deriveExpectedWorkflow(pushMainEnv(g.commit), mismatchEventRepo).checkoutPolicy, 'invalid');
+
+    // And the report-side classifier fails closed too (must not yield a hosted policy).
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: 'push',
+        ref: 'refs/heads/feature',
+        repository: TRUSTED_REPOSITORY,
+        headSha: g.commit,
+        event: pushMainEvent(g.commit),
+      }),
+      'invalid',
+    );
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — REJECT: invalid or unsupported checkout provenance', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+
+    // Unsupported event type (workflow_dispatch) must not be silently trusted.
+    const dispatchEnv = pushMainEnv(g.commit, { GITHUB_EVENT_NAME: 'workflow_dispatch' });
+    assert.equal(deriveExpectedWorkflow(dispatchEnv, pushMainEvent(g.commit)).checkoutPolicy, 'invalid');
+
+    // Missing GITHUB_EVENT_NAME / GITHUB_REPOSITORY / malformed SHA all fail closed.
+    assert.equal(deriveExpectedWorkflow(pushMainEnv(g.commit, { GITHUB_EVENT_NAME: '' }), pushMainEvent(g.commit)).checkoutPolicy, 'invalid');
+    assert.equal(deriveExpectedWorkflow(pushMainEnv(g.commit, { GITHUB_REPOSITORY: '' }), pushMainEvent(g.commit)).checkoutPolicy, 'invalid');
+    assert.equal(deriveExpectedWorkflow(pushMainEnv('not-a-sha'), pushMainEvent('not-a-sha')).checkoutPolicy, 'invalid');
+
+    // A push event with an incomplete payload (no after) is invalid.
+    assert.equal(deriveExpectedWorkflow(pushMainEnv(g.commit), { ref: TRUSTED_MAIN_REF }).checkoutPolicy, 'invalid');
+
+    // A report that claims an unsupported checkoutPolicy is structurally invalid.
+    const env = pushMainEnv(g.commit);
+    const event = pushMainEvent(g.commit);
+    const { ctx } = cliContext({ checkout, env, event });
+    const badReport = reportForCheckout(checkout, { policy: 'main-commit' });
+    badReport.config.metadata.provenance.checkoutPolicy = 'invalid';
+    expectInvalid(badReport, ctx, (r) => r.includes('invalid provenance checkoutPolicy'));
+
+    // A report that claims synthetic-pr-merge for a 0-parent non-merge checkout is
+    // rejected on relationship; the observed single-parent merge main stays consistent.
+    const report = makeReport(cleanExecutions(), {
+      provenance: defaultProvenance({
+        checkoutPolicy: 'synthetic-pr-merge',
+        checkoutCommitSha: checkout.commitSha,
+        checkoutTreeSha: checkout.treeSha,
+        checkoutParentShas: checkout.parentShas,
+        prHeadSha: PR_HEAD,
+        prBaseSha: PR_BASE,
+        workflowRunId: RUN_ID,
+        workflowRunAttempt: 1,
+        environment: { platform: 'linux', architecture: 'x64', hosted: true },
+      }),
+    });
+    expectInvalid(report, ctx, (r) => r.includes('provenance checkoutPolicy'));
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — REJECT: untrusted local-diagnostic submitted as hosted certification', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    // No hosted CI env at all -> local-diagnostic expectation.
+    const localWf = deriveExpectedWorkflow({}, {});
+    assert.equal(localWf.checkoutPolicy, 'local-diagnostic');
+    assert.equal(localWf.hosted, false);
+    const ctx = {
+      mode: 'certification',
+      processExitCode: 0,
+      observedCheckout: checkout,
+      observedInstalledPlaywrightVersion: '1.59.1',
+      observedCheckoutIntegrity: { trackedClean: true, stagedClean: true, untracked: 0, dirtyPaths: [] },
+      expectedWorkflow: {
+        checkoutPolicy: localWf.checkoutPolicy,
+        checkoutCommitSha: checkout.commitSha,
+        prHeadSha: null,
+        prBaseSha: null,
+        runId: null,
+        runAttempt: null,
+      },
+    };
+    const report = makeReport(cleanExecutions(), {
+      provenance: defaultProvenance({
+        checkoutPolicy: 'local-diagnostic',
+        checkoutCommitSha: checkout.commitSha,
+        checkoutTreeSha: checkout.treeSha,
+        checkoutParentShas: checkout.parentShas,
+      }),
+    });
+    expectInvalid(report, ctx, (r) =>
+      r.includes('local diagnostic evidence cannot receive certification status'),
+    );
+  } finally {
+    g.cleanup();
+  }
 });

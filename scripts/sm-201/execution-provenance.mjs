@@ -62,17 +62,158 @@ export function observeCheckout(opts = {}) {
 }
 
 /**
- * Determine the checkout policy from the actual parent structure and caller hints.
- * A synthetic PR merge commit has exactly two parents; a main-commit checkout has
- * zero or one. Local runs (no CI identity) are always 'local-diagnostic'.
+ * The repository whose GitHub Actions events are authoritative for this pipeline.
+ * Event identity (event name, ref, repository, commit SHA) is verified against
+ * this constant so a spoofed or mismatched environment cannot masquerade as a
+ * trusted hosted checkout.
+ */
+export const TRUSTED_REPOSITORY = 'navidrezadoost/Smilodon';
+
+/** The only branch on which a `push` event may certify a hosted checkout. */
+export const TRUSTED_MAIN_REF = 'refs/heads/main';
+
+/**
+ * Derive the EXPECTED checkout policy from the GitHub Actions EVENT CONTEXT.
  *
- * @param {{parentShas:string[]}} checkout
- * @param {{hosted:boolean}} [env]
- * @returns {'synthetic-pr-merge'|'main-commit'|'local-diagnostic'}
+ * This is the single classification rule (fail-closed):
+ *
+ *   - Not hosted (no `GITHUB_ACTIONS` / run id)        -> 'local-diagnostic'.
+ *   - `pull_request` event, with a complete PR payload (head + base SHA and a
+ *     full `GITHUB_SHA`)                               -> 'synthetic-pr-merge'.
+ *     GitHub checks out a synthetic `refs/pull/N/merge` commit whose two parents
+ *     are `[base, head]`; the validator additionally requires that exact topology.
+ *   - `push` event on `refs/heads/main`, where the event payload and runtime
+ *     environment agree on repository, ref and commit SHA
+ *                                                      -> 'main-commit'.
+ *     A main-branch checkpoint may be ANY commit that was pushed to main —
+ *     including a two-parent PR merge commit produced by GitHub's "Merge pull
+ *     request" button. Parent COUNT is therefore NOT a classifier input: a merge
+ *     commit sitting on main IS the main commit, not a synthetic PR checkout.
+ *   - Anything else (mismatched repository/ref/SHA, unsupported event name,
+ *     incomplete event payload, PR payload on a push event, …) -> 'invalid'.
+ *     The UI treats 'invalid' as untrusted: it is never emitted as a hosted
+ *     policy and never accepted as certification.
+ *
+ * @param {object} ctx
+ * @param {boolean} ctx.hosted
+ * @param {string|null} [ctx.eventName]   GITHUB_EVENT_NAME
+ * @param {string|null} [ctx.ref]         GITHUB_REF
+ * @param {string|null} [ctx.repository]  GITHUB_REPOSITORY
+ * @param {string|null} [ctx.headSha]     GITHUB_SHA (the commit the run is for)
+ * @param {object} [ctx.event]            parsed GITHUB_EVENT_PATH payload
+ * @returns {{policy:'synthetic-pr-merge'|'main-commit'|'local-diagnostic'|'invalid', reasons:string[]}}
+ */
+export function classifyCheckoutFromEventContext(ctx = {}) {
+  const reasons = [];
+  const hosted = Boolean(ctx.hosted);
+  if (!hosted) {
+    return { policy: 'local-diagnostic', reasons: ['no hosted CI identity (local diagnostic run)'] };
+  }
+
+  const eventName = typeof ctx.eventName === 'string' && ctx.eventName !== '' ? ctx.eventName : null;
+  const ref = typeof ctx.ref === 'string' && ctx.ref !== '' ? ctx.ref : null;
+  const repository = typeof ctx.repository === 'string' && ctx.repository !== '' ? ctx.repository : null;
+  const headSha = isFullSha(ctx.headSha) ? ctx.headSha : null;
+  const event = ctx.event && typeof ctx.event === 'object' ? ctx.event : {};
+
+  if (!eventName) reasons.push('missing GITHUB_EVENT_NAME (event type cannot be verified)');
+  if (!repository) reasons.push('missing GITHUB_REPOSITORY (repository identity cannot be verified)');
+  else if (repository !== TRUSTED_REPOSITORY) {
+    reasons.push(`repository ${JSON.stringify(repository)} != trusted ${JSON.stringify(TRUSTED_REPOSITORY)}`);
+  }
+  if (!headSha) reasons.push(`GITHUB_SHA is not a full 40-char commit SHA: ${JSON.stringify(ctx.headSha ?? null)}`);
+
+  const eventRepository = event?.repository?.full_name ?? null;
+  if (eventRepository !== null && eventRepository !== repository) {
+    reasons.push(
+      `event repository ${JSON.stringify(eventRepository)} != GITHUB_REPOSITORY ${JSON.stringify(repository)}`,
+    );
+  }
+
+  if (eventName === 'pull_request') {
+    const prHead = event?.pull_request?.head?.sha ?? null;
+    const prBase = event?.pull_request?.base?.sha ?? null;
+    if (!isFullSha(prHead) || !isFullSha(prBase)) {
+      reasons.push('pull_request event payload is missing a full pull_request.head.sha / pull_request.base.sha');
+    }
+    if (ref !== null && !/^refs\/pull\/\d+\/merge$/.test(ref)) {
+      reasons.push(`pull_request run ref ${JSON.stringify(ref)} is not a synthetic PR merge ref`);
+    }
+    if (reasons.length > 0) return { policy: 'invalid', reasons };
+    return { policy: 'synthetic-pr-merge', reasons: [] };
+  }
+
+  if (eventName === 'push') {
+    const eventRef = event.ref ?? null;
+    const eventAfter = event.after ?? null;
+    if (eventRef === null) reasons.push('push event payload is missing ref');
+    else if (eventRef !== TRUSTED_MAIN_REF) {
+      reasons.push(`push event ref ${JSON.stringify(eventRef)} != ${JSON.stringify(TRUSTED_MAIN_REF)}`);
+    }
+    if (ref !== null && ref !== TRUSTED_MAIN_REF) {
+      reasons.push(`GITHUB_REF ${JSON.stringify(ref)} != ${JSON.stringify(TRUSTED_MAIN_REF)}`);
+    }
+    if (eventAfter === null) reasons.push('push event payload is missing after (pushed commit SHA)');
+    else if (eventAfter !== headSha) {
+      reasons.push(`push event after ${JSON.stringify(eventAfter)} != GITHUB_SHA ${JSON.stringify(headSha)}`);
+    }
+    if (event?.pull_request) {
+      reasons.push('push event unexpectedly carries a pull_request payload (ambiguous event)');
+    }
+    if (reasons.length > 0) return { policy: 'invalid', reasons };
+    return { policy: 'main-commit', reasons: [] };
+  }
+
+  if (eventName) reasons.push(`unsupported event type for hosted qualification: ${JSON.stringify(eventName)}`);
+  return { policy: 'invalid', reasons };
+}
+
+/**
+ * Determine the checkout policy for the REPORT from the observed checkout and the
+ * GitHub event context.
+ *
+ * IMPORTANT: parent topology is consulted ONLY to reject an inconsistent
+ * synthetic-merge claim — it is never used to promote a two-parent main commit
+ * into a synthetic PR merge. GitHub pushes the two-parent PR merge commit to
+ * main; that commit is a `main-commit`. A synthetic PR checkout requires a
+ * verified `pull_request` event context AND exactly two parents whose second
+ * parent equals the event's PR head SHA.
+ *
+ * The result is fail-closed: when the context is hosted but not verifiably a
+ * trusted push-to-main or pull_request context, the policy is 'invalid' (never a
+ * hosted policy), so the validator cannot mistake it for a valid report.
+ *
+ * @param {{commitSha?:string, parentShas:string[]}} checkout
+ * @param {object} env
+ * @param {boolean} [env.hosted]
+ * @param {string|null} [env.eventName]
+ * @param {string|null} [env.ref]
+ * @param {string|null} [env.repository]
+ * @param {string|null} [env.headSha]
+ * @param {object} [env.event]
+ * @returns {'synthetic-pr-merge'|'main-commit'|'local-diagnostic'|'invalid'}
  */
 export function inferCheckoutPolicy(checkout, env = {}) {
-  if (!env.hosted) return 'local-diagnostic';
-  return checkout.parentShas.length === 2 ? 'synthetic-pr-merge' : 'main-commit';
+  const { policy, reasons } = classifyCheckoutFromEventContext(env);
+  if (policy !== 'synthetic-pr-merge' && policy !== 'main-commit') return policy;
+
+  const parents = Array.isArray(checkout?.parentShas) ? checkout.parentShas : [];
+
+  if (policy === 'synthetic-pr-merge') {
+    const prHead = env?.event?.pull_request?.head?.sha ?? null;
+    const prBase = env?.event?.pull_request?.base?.sha ?? null;
+    if (parents.length !== 2) return 'invalid';
+    if (parents[0] !== prBase || parents[1] !== prHead) return 'invalid';
+    if (env.headSha && checkout?.commitSha && checkout.commitSha !== env.headSha) return 'invalid';
+    return 'synthetic-pr-merge';
+  }
+
+  // main-commit: a main-branch commit may have 0, 1, or 2+ parents (a PR merge
+  // commit on main is still the main commit). It must be the exact commit the
+  // verified push event is for.
+  if (checkout?.commitSha && env.headSha && checkout.commitSha !== env.headSha) return 'invalid';
+  if (reasons.length > 0) return 'invalid';
+  return 'main-commit';
 }
 
 /**

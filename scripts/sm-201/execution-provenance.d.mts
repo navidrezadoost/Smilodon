@@ -8,6 +8,30 @@ export interface CheckoutObservation {
 
 export type CheckoutPolicy = 'synthetic-pr-merge' | 'main-commit' | 'local-diagnostic';
 
+/**
+ * Classification outcome. `invalid` is NEVER a hosted provenance policy: it means
+ * a hosted run's event context could not be verified (fail-closed) and therefore
+ * can never certify.
+ */
+export type CheckoutClassification = CheckoutPolicy | 'invalid';
+
+export const TRUSTED_REPOSITORY: string;
+export const TRUSTED_MAIN_REF: string;
+
+export interface EventContext {
+  hosted: boolean;
+  eventName?: string | null;
+  ref?: string | null;
+  repository?: string | null;
+  headSha?: string | null;
+  event?: Record<string, unknown>;
+}
+
+export function classifyCheckoutFromEventContext(ctx?: EventContext): {
+  policy: CheckoutClassification;
+  reasons: string[];
+};
+
 export interface CheckoutIntegrity {
   trackedClean: boolean;
   stagedClean: boolean;
@@ -42,13 +66,13 @@ export function observeCheckout(opts?: {
 }): CheckoutObservation;
 
 export function inferCheckoutPolicy(
-  checkout: { parentShas: string[] },
-  env?: { hosted?: boolean },
-): CheckoutPolicy;
+  checkout: { commitSha?: string; parentShas: string[] },
+  env?: EventContext,
+): CheckoutClassification;
 
 export function buildProvenance(input: {
   checkout: CheckoutObservation;
-  checkoutPolicy: CheckoutPolicy;
+  checkoutPolicy: CheckoutClassification;
   prHeadSha?: string | null;
   prBaseSha?: string | null;
   workflowRunId?: string | null;
