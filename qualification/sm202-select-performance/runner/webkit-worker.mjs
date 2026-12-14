@@ -63,7 +63,7 @@ async function handle(msg) {
     }
     case 'scenario': {
       const { result, pageErrors } = await withPage(msg.url, async (page) => {
-        const workloads = await runWorkloads(page, msg.scenario, { SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS, trusted: msg.trusted });
+        const workloads = await runWorkloads(page, msg.scenario, { SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS, trusted: msg.trusted, log: (m) => process.stderr.write(`[wk] ${msg.scenario.id}${m}\n`) });
         let domLifecycle;
         if (msg.scenario.workloads.includes('domGrowth')) {
           const life = await captureDomLifecycle(page, msg.scenario).catch((e) => ({ growth: { error: String(e.message || e) }, observation: null }));

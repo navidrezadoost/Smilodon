@@ -208,7 +208,13 @@ export function startWebkitContainerWorker({ image, repo, gateway }) {
     for (const p of pending.values()) p.reject(closedError);
     pending.clear();
   });
-  child.stderr.on('data', () => {}); // drained; a fatal error surfaces via exit
+  // Worker progress lines are prefixed with `[wk]`; forward those so the
+  // operator can see per-workload progress for WebKit too (parity with host).
+  child.stderr.on('data', (b) => {
+    for (const line of b.toString().split('\n')) {
+      if (line.startsWith('[wk]')) process.stderr.write(`[sm202] ${line.slice(5)}\n`);
+    }
+  });
 
   function request(type, payload = {}, timeoutMs = 600000) {
     if (closedError) return Promise.reject(closedError);

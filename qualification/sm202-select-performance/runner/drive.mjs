@@ -148,12 +148,14 @@ export async function trustedRemove(page) {
  * (diagnostic). Each workload's raw array includes warm-up observations marked
  * `warmup:true` (excluded from stats, retained for reconstruction).
  */
-export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS, trusted = true }) {
+export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS, trusted = true, log = () => {} }) {
   const out = {};
+  const mark = (name, t0, n) => log(`    workload ${name}: ${n} samples in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   const workloads = scenario.workloads.filter((w) => w !== 'domGrowth');
 
   // warmReopen: mount+open once, then loop close/open without remount.
   if (workloads.includes('warmReopen')) {
+    const tw0 = Date.now();
     const { warmup, iterations } = samplingFor('warmReopen', scenario, SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS);
     await remount(page, scenario.mount);
     await openOnce(page);
@@ -167,12 +169,14 @@ export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, P
       raw.push(buildObservation('warmReopen', r, { warmup: warm, error: r?.error }));
     }
     out.warmReopen = raw;
+    mark('warmReopen', tw0, raw.length);
   }
 
   for (const workload of workloads) {
     if (workload === 'warmReopen') continue;
 
     if (workload === 'mount') {
+      const twl = Date.now();
       const { warmup, iterations } = samplingFor('mount', scenario, SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS);
       const raw = [];
       for (let i = 0; i < warmup + iterations; i += 1) {
@@ -181,10 +185,12 @@ export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, P
         raw.push(buildObservation('mount', r, { warmup: warm, error: r?.error }));
       }
       out.mount = raw;
+      mark('mount', twl, raw.length);
       continue;
     }
 
     if (workload === 'coldOpen') {
+      const twl = Date.now();
       const { warmup, iterations } = samplingFor('coldOpen', scenario, SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS);
       const raw = [];
       for (let i = 0; i < warmup + iterations; i += 1) {
@@ -194,10 +200,12 @@ export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, P
         raw.push(buildObservation('coldOpen', r, { warmup: warm, error: r?.error }));
       }
       out.coldOpen = raw;
+      mark('coldOpen', twl, raw.length);
       continue;
     }
 
     if (workload === 'select') {
+      const twl = Date.now();
       const { warmup, iterations } = samplingFor('select', scenario, SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS);
       const raw = [];
       for (let i = 0; i < warmup + iterations; i += 1) {
@@ -210,10 +218,12 @@ export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, P
         raw.push(obs);
       }
       out.select = raw;
+      mark('select', twl, raw.length);
       continue;
     }
 
     if (workload === 'keyboard') {
+      const twl = Date.now();
       const { warmup, iterations } = samplingFor('keyboard', scenario, SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS);
       const raw = [];
       for (let i = 0; i < warmup + iterations; i += 1) {
@@ -225,10 +235,12 @@ export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, P
         raw.push(obs);
       }
       out.keyboard = raw;
+      mark('keyboard', twl, raw.length);
       continue;
     }
 
     if (workload === 'remove') {
+      const twl = Date.now();
       const { warmup, iterations } = samplingFor('remove', scenario, SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS);
       const raw = [];
       for (let i = 0; i < warmup + iterations; i += 1) {
@@ -241,6 +253,7 @@ export async function runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, P
         raw.push(obs);
       }
       out.remove = raw;
+      mark('remove', twl, raw.length);
     }
   }
   return out;

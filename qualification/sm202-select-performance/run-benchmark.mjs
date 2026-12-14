@@ -209,7 +209,7 @@ function summarizeScenario(scenario, obs, { domLifecycle } = {}) {
 async function runScenario(page, pageUrl, scenario, { trusted }) {
   await page.goto(pageUrl);
   await page.waitForFunction(() => window.__sm202ready === true && window.__sm202, null, { timeout: 30000 });
-  const obs = await runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS, trusted });
+  const obs = await runWorkloads(page, scenario, { SAMPLING, PRINCIPAL_SIZE, PRINCIPAL_WORKLOADS, trusted, log: (m) => console.log(`[sm202] ${scenario.id}${m}`) });
   let domLifecycle;
   // DOM lifecycle (§14) as a domGrowth observation when the scenario declares it.
   if (scenario.workloads.includes('domGrowth')) {
