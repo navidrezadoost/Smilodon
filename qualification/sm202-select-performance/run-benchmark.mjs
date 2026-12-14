@@ -48,6 +48,7 @@ import {
 import { runWorkloads } from './runner/drive.mjs';
 import { captureDomLifecycle } from './runner/dom-lifecycle.mjs';
 import { profilePhase } from './runner/profile.mjs';
+import { analyze } from './runner/analysis.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = join(HERE, 'harness');
@@ -468,6 +469,12 @@ async function main() {
   // ---- self-validation (§5) ----
   const validation = validateReport(report, { mandatoryScenarioIds: args.secondary ? [] : MANDATORY_SCENARIO_IDS });
   report.validation = { verdict: validation.verdict, reasons: validation.reasons, details: validation.details };
+  // §13 diagnostic experiments + §15 budgets, derived from the same evidence.
+  try {
+    report.analysis = analyze(report, { browser: 'chromium' });
+  } catch (e) {
+    report.analysis = { error: String(e.message || e) };
+  }
   await writeFile(outFile, JSON.stringify(report, null, 2));
   await writeFile(join(RESULTS, `${args.target}-latest.json`), JSON.stringify(report, null, 2));
 
