@@ -73,7 +73,11 @@ async function serve(root) {
       res.end('not found');
     }
   });
-  await new Promise((r) => server.listen(0, r));
+  // Bind explicitly to IPv4 loopback. `listen(0)` on some hosts binds to `::`
+  // and Firefox may resolve `localhost` to ::1 then reject the response
+  // (NS_ERROR_NET_ERROR_RESPONSE); pinning 127.0.0.1 for both bind and URL
+  // keeps every browser consistent.
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return { server, port: server.address().port };
 }
 
@@ -137,6 +141,33 @@ async function loadPlaywright() {
   const req = createRequire(join(REPO, 'package.json'));
   const pw = req('playwright');
   return pw;
+}
+
+// ---- proxy-free browser launch --------------------------------------------
+// CI/dev hosts may export http_proxy/https_proxy (e.g. 127.0.0.1:8080). Firefox
+// and WebKit honor it even for loopback and fail to reach our local server
+// (NS_ERROR_NET_ERROR_RESPONSE). We launch every browser with proxy env vars
+// stripped and no_proxy=* so all three connect to 127.0.0.1 directly. This is
+// restored after launch so nothing else in the process is affected.
+const PROXY_VARS = ['http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'no_proxy', 'NO_PROXY'];
+function scrubProxyEnv() {
+  const saved = {};
+  for (const k of PROXY_VARS) { saved[k] = process.env[k]; delete process.env[k]; }
+  process.env.no_proxy = '*';
+  process.env.NO_PROXY = '*';
+  return () => {
+    delete process.env.no_proxy;
+    delete process.env.NO_PROXY;
+    for (const k of PROXY_VARS) { if (saved[k] !== undefined) process.env[k] = saved[k]; else delete process.env[k]; }
+  };
+}
+async function launchClean(launcher) {
+  const restore = scrubProxyEnv();
+  try {
+    return await launcher.launch();
+  } finally {
+    restore();
+  }
 }
 
 // Extract the numeric primary metric for a workload result.
@@ -433,18 +464,38 @@ async function main() {
   };
   await persist();
 
+  // Capability probe: record which Performance APIs each engine exposes so the
+  // report can state (honestly) when longTask/eventTiming/layoutShift were
+  // unavailable rather than silently reporting empty arrays. A browser that
+  // cannot even launch (e.g. WebKit missing host libs) records its error here.
+  for (const browserName of browsers) {
+    let browser;
+    try {
+      browser = await launchClean(pw[browserName]);
+      const page = await browser.newPage();
+      await page.goto(`http://127.0.0.1:${nativeSrv.port}/index.html`);
+      await page.waitForFunction(() => window.__sm202ready === true && window.__sm202, null, { timeout: 30000 });
+      report.capabilities[browserName] = await page.evaluate(() => window.__sm202.capabilities);
+    } catch (e) {
+      report.capabilities[browserName] = { launchError: String(e.message || e).split('\n')[0] };
+    } finally {
+      if (browser) await browser.close().catch(() => {});
+    }
+  }
+  await persist();
+
   for (const browserName of browsers) {
     const launcher = pw[browserName];
     for (const scenario of scenarios) {
       const srv = scenario.target === 'react' ? reactSrv : nativeSrv;
-      const url = `http://localhost:${srv.port}/${scenario.target === 'react' ? 'react-index.html' : 'index.html'}`;
+      const url = `http://127.0.0.1:${srv.port}/${scenario.target === 'react' ? 'react-index.html' : 'index.html'}`;
       const t0 = Date.now();
       console.log(`[sm202] ${browserName} :: ${scenario.id}`);
       // Fresh browser per scenario isolates a crash/leak in one size from the
       // next (large-DOM scenarios can OOM a reused context).
       let browser;
       try {
-        browser = await launcher.launch();
+        browser = await launchClean(launcher);
         const res = await runScenario(browser, url, scenario);
         res.browser = browserName;
         res.elapsedMs = Date.now() - t0;
@@ -463,9 +514,9 @@ async function main() {
     if (browserName === 'chromium') {
       let browser;
       try {
-        browser = await launcher.launch();
+        browser = await launchClean(launcher);
         const profScenario = SCENARIOS.find((s) => s.id === 'native-single-1000');
-        const prof = await captureCpuProfile(browser, `http://localhost:${nativeSrv.port}/index.html`, profScenario);
+        const prof = await captureCpuProfile(browser, `http://127.0.0.1:${nativeSrv.port}/index.html`, profScenario);
         report.cpuProfiles.push(prof);
       } catch (e) {
         report.cpuProfiles.push({ error: String(e.message || e) });
