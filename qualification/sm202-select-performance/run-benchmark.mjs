@@ -23,12 +23,24 @@
  * Output: results/<target>-<stamp>.json (validator schema) + external raw
  * artifact under SM202_RAW_DIR (default `.sm202-consumer/raw`).
  *
- * Usage:
- *   node run-benchmark.mjs --target upstream --browsers chromium,firefox,webkit [--secondary] [--trusted|--programmatic]
- *   SM202_ONLY=<substr,...>  restricts scenarios (infrastructure smoke only).
+ * Usage (A-R1-EXEC-002 bounded execution):
+ *   node run-benchmark.mjs --target upstream --browsers chromium \
+ *     --scenario-ids native-single-1000 --workload-ids coldOpen,select \
+ *     --batch-id b1 --run-budget-ms 600000 --max-scenarios 1 --resume
+ *
+ * Exact selection (§6): `--scenario-ids` / `--workload-ids` are EXACT ids
+ * (never substrings). A bounded subset produces INCOMPLETE, never a full PASS.
+ *
+ * Budget (§7): `--run-budget-ms` (relative deadline) and `--max-scenarios` bound
+ * the execution; on a trip the process stops gracefully, preserves completed
+ * observations and returns a non-success (INCOMPLETE) verdict.
+ *
+ * Checkpoint/resume (§8): after each scenario the artifact is persisted with a
+ * batch identity + provenance; `--resume` reuses previously COMPLETED
+ * (QUALIFIED, same-provenance) cells and runs the rest.
  */
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, rm, appendFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, appendFile, readdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +61,10 @@ import { runWorkloads } from './runner/drive.mjs';
 import { captureDomLifecycle } from './runner/dom-lifecycle.mjs';
 import { profilePhase } from './runner/profile.mjs';
 import { analyze } from './runner/analysis.mjs';
+import {
+  selectScenarios, selectWorkloads, classifyRunScope, makeBudget,
+  computeTerminalVerdict, batchId as computeBatchId, planResume,
+} from './runner/execution-controls.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = join(HERE, 'harness');
@@ -61,7 +77,11 @@ const DEVICE_SCALE_FACTOR = 1;
 
 // ---- arg parsing ----------------------------------------------------------
 function parseArgs(argv) {
-  const args = { target: 'upstream', browsers: 'chromium,firefox,webkit', secondary: false, trusted: true };
+  const args = {
+    target: 'upstream', browsers: 'chromium,firefox,webkit', secondary: false, trusted: true,
+    scenarioIds: null, workloadIds: null, batchId: null, runBudgetMs: null, maxScenarios: null,
+    resume: false, noProfiles: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--target') args.target = argv[++i];
@@ -69,6 +89,13 @@ function parseArgs(argv) {
     else if (a === '--secondary') args.secondary = true;
     else if (a === '--trusted') args.trusted = true;
     else if (a === '--programmatic') args.trusted = false;
+    else if (a === '--scenario-ids') args.scenarioIds = argv[++i];
+    else if (a === '--workload-ids') args.workloadIds = argv[++i];
+    else if (a === '--batch-id') args.batchId = argv[++i];
+    else if (a === '--run-budget-ms') args.runBudgetMs = Number(argv[++i]);
+    else if (a === '--max-scenarios') args.maxScenarios = Number(argv[++i]);
+    else if (a === '--resume') args.resume = true;
+    else if (a === '--no-profiles') args.noProfiles = true;
   }
   return args;
 }
@@ -334,15 +361,78 @@ async function main() {
     }
   };
 
-  const report = { provenance: prov, browsers, scenarios: [], cpuProfiles: [], rawArtifact: null, generatedAt: prov.timestamp };
+  // ---- exact scenario / workload selection (§6) ----
+  // `--scenario-ids` and `--workload-ids` are EXACT ids (never substrings).
+  // SM202_ONLY is retained ONLY as an exact-id alias (no substring matching).
+  const requestedIds = args.scenarioIds ?? process.env.SM202_ONLY ?? null;
+  const sel = selectScenarios(SCENARIOS, { ids: requestedIds ?? [], secondary: args.secondary });
+  if (sel.error) {
+    console.error(`[sm202] ${sel.error}`);
+    process.exit(2);
+  }
+  let scenarios = sel.scenarios;
+  if (args.workloadIds) {
+    const wl = selectWorkloads(scenarios, { workloadIds: args.workloadIds });
+    if (wl.error) { console.error(`[sm202] ${wl.error}`); process.exit(2); }
+    scenarios = wl.scenarios;
+  }
+  const fullPoolCount = SCENARIOS.filter((s) => args.secondary || !s.secondary).length;
+  const scope = classifyRunScope({
+    exactIds: requestedIds || [], workloadIds: args.workloadIds || [],
+    browsers: browsersRequested, mandatoryBrowsers: MANDATORY_BROWSERS,
+    selectedCount: scenarios.length, fullPoolCount, secondary: args.secondary,
+    maxScenarios: Number.isFinite(args.maxScenarios) ? args.maxScenarios : null,
+    batch: args.batchId || null,
+  });
 
-  // Scenario selection.
-  let scenarios = SCENARIOS.filter((s) => args.secondary || !s.secondary);
-  if (process.env.SM202_ONLY) {
-    // Comma-separated ids. Prefix an entry with `=` for an EXACT id match
-    // (infrastructure smoke), otherwise a substring match is used.
-    const tokens = process.env.SM202_ONLY.split(',').map((s) => s.trim()).filter(Boolean);
-    scenarios = scenarios.filter((s) => tokens.some((t) => (t.startsWith('=') ? s.id === t.slice(1) : s.id.includes(t))));
+  const budget = makeBudget({
+    maxWallMs: Number.isFinite(args.runBudgetMs) ? args.runBudgetMs : null,
+    maxScenarios: Number.isFinite(args.maxScenarios) ? args.maxScenarios : null,
+  });
+
+  const runBatchId = args.batchId
+    || computeBatchId({
+      target: args.target, browsers: browsersRequested,
+      scenarioIds: scenarios.map((s) => s.id), workloadIds: args.workloadIds || [],
+      sourceCommitSha: prov.sourceCommitSha, harnessTreeSha: prov.sourceTreeSha,
+      startedAt: prov.timestamp,
+    });
+
+  const report = {
+    provenance: prov, browsers, scenarios: [], cpuProfiles: [], rawArtifact: null,
+    generatedAt: prov.timestamp,
+    batch: {
+      id: runBatchId, target: args.target, browsers: browsersRequested,
+      scenarioIds: scenarios.map((s) => s.id), workloadIds: args.workloadIds || null,
+      scope, budgetMs: Number.isFinite(args.runBudgetMs) ? args.runBudgetMs : null,
+      maxScenarios: Number.isFinite(args.maxScenarios) ? args.maxScenarios : null,
+      harnessTreeSha: prov.sourceTreeSha, sourceCommitSha: prov.sourceCommitSha,
+    },
+  };
+
+  // ---- checkpoint / resume (§8) ----
+  // With `--resume`, previously COMPLETED cells (QUALIFIED + same provenance)
+  // are copied into this run's report and skipped; everything else runs.
+  let resumedKeys = new Set();
+  if (args.resume) {
+    const { completed } = await loadCheckpoint(RESULTS, args.target, {
+      sourceCommitSha: prov.sourceCommitSha, harnessTreeSha: prov.sourceTreeSha,
+    });
+    const cells = [];
+    for (const b of browsersRequested) for (const s of scenarios) cells.push({ browser: b, id: s.id });
+    const plan = planResume({
+      cells,
+      completed,
+      requireSameProvenance: true,
+      currentProvenance: { sourceCommitSha: prov.sourceCommitSha, harnessTreeSha: prov.sourceTreeSha },
+    });
+    resumedKeys = new Set(plan.resumed);
+    // Copy the completed scenario results from the checkpoint into this report.
+    for (const key of resumedKeys) {
+      const rec = completed.get(key);
+      if (rec && rec.scenario) report.scenarios.push(rec.scenario);
+    }
+    console.log(`[sm202] resume: ${resumedKeys.size} cell(s) reused, ${plan.remaining.length} to run`);
   }
 
   const outFile = join(RESULTS, `${args.target}-${stamp}.json`);
@@ -367,6 +457,7 @@ async function main() {
     return webkitWorker;
   };
 
+  let budgetStopped = false;
   for (const name of browsersRequested) {
     const b = browsers[name];
     if (!b.qualified) {
@@ -377,6 +468,16 @@ async function main() {
     // Each scenario runs in its own browser (isolation from OOM/leak) — except
     // WebKit-in-container, which reuses ONE warm container worker for all runs.
     for (const scenario of scenarios) {
+      if (resumedKeys.has(`${name}::${scenario.id}`)) {
+        console.log(`[sm202] ${name} :: ${scenario.id} — resumed from checkpoint (skip)`);
+        continue;
+      }
+      if (!budget.canStartMore()) {
+        console.log(`[sm202] budget tripped (${budget.stopReason}) before ${name} :: ${scenario.id}; stopping gracefully`);
+        budgetStopped = true;
+        break;
+      }
+      budget.scenarioCount += 1;
       const t0 = Date.now();
       console.log(`[sm202] ${name} :: ${scenario.id}`);
       let browser;
@@ -434,7 +535,7 @@ async function main() {
     // Phase attribution for WebKit-in-container (§12): WebKit has no CDP CPU
     // profiler, so we record per-phase long-task / max-interaction-task observed
     // in the page window (same six phases) through the warm container worker.
-    if (viaContainer) {
+    if (viaContainer && !args.noProfiles && scope.fullQualification && !budgetStopped) {
       try {
         const worker = await getWebkitWorker();
         const scenario = SCENARIOS.find((s) => s.id === 'native-single-1000');
@@ -469,6 +570,27 @@ async function main() {
   // ---- self-validation (§5) ----
   const validation = validateReport(report, { mandatoryScenarioIds: args.secondary ? [] : MANDATORY_SCENARIO_IDS });
   report.validation = { verdict: validation.verdict, reasons: validation.reasons, details: validation.details };
+
+  // ---- bounded-execution terminal verdict (§7 / §6) ----
+  const invalidCells = report.scenarios.filter((s) => s.error || Object.values(s.workloads || {}).some((w) => w.state === 'NOT_QUALIFIED')).length;
+  const insufficient = report.scenarios.reduce((n, s) => n + Object.values(s.workloads || {}).filter((w) => w.state === 'INCOMPLETE' || w.state === 'BLOCKED').length, 0);
+  const budgetTripped = budgetStopped || budget.tripped().tripped;
+  const attempted = report.scenarios.length;
+  const terminal = computeTerminalVerdict({
+    fullQualification: scope.fullQualification,
+    budgetTripped,
+    budgetReason: budget.stopReason || budget.tripped().reason || (scope.reasons.join('; ') || null),
+    attempted,
+    invalid: invalidCells,
+    validatorVerdict: validation.verdict,
+    missingMandatory: 0,
+    insufficient,
+  });
+  report.batch.terminalVerdict = terminal;
+  report.batch.budgetStopped = budgetStopped;
+  report.batch.resumedCells = [...resumedKeys];
+  report.batch.completedAt = new Date().toISOString();
+
   // §13 diagnostic experiments + §15 budgets, derived from the same evidence.
   try {
     report.analysis = analyze(report, { browser: 'chromium' });
@@ -476,13 +598,22 @@ async function main() {
     report.analysis = { error: String(e.message || e) };
   }
   await writeFile(outFile, JSON.stringify(report, null, 2));
-  await writeFile(join(RESULTS, `${args.target}-latest.json`), JSON.stringify(report, null, 2));
+  // `*-latest.json` is NON-AUTHORITATIVE. Only a full-qualification PASS may
+  // publish it as a qualified latest; a bounded subset never overwrites it.
+  if (scope.fullQualification && terminal.verdict === 'PASS') {
+    await writeFile(join(RESULTS, `${args.target}-latest.json`), JSON.stringify(report, null, 2));
+  } else {
+    console.log(`[sm202] bounded/non-PASS run (${terminal.verdict}) — NOT updating ${args.target}-latest.json`);
+  }
 
   console.log(`[sm202] wrote ${outFile}`);
   console.log(`[sm202] raw artifact ${rawPath} (sha256 ${rawSha})`);
   console.log(`[sm202] self-validation: ${validation.verdict}${validation.reasons.length ? ` (${validation.reasons.length} reasons)` : ''}`);
   for (const rzn of validation.reasons.slice(0, 40)) console.log(`  - ${rzn}`);
-  console.log(`[sm202] VERDICT: ${verdictString(validation.verdict)}`);
+  console.log(`[sm202] TERMINAL VERDICT: ${terminal.verdict} (${terminal.reason})`);
+  console.log(`[sm202] validator string: ${verdictString(validation.verdict)}`);
+  // A non-PASS bounded execution returns a non-success status (§7).
+  process.exitCode = terminal.verdict === 'PASS' ? 0 : (terminal.verdict === 'FAIL' ? 1 : 3);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

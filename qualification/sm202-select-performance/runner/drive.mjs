@@ -115,7 +115,7 @@ export async function trustedRemove(page) {
     const btn = el?.shadowRoot?.querySelector('[part="chip-remove"], .remove-button, button[aria-label^="Remove" i]');
     if (!btn) return null;
     const r = btn.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height, value: before };
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
   });
   if (!removeRect || !(removeRect.width > 0)) {
     return buildObservation('remove', null, { invalidReason: 'chip remove control not laid out' });

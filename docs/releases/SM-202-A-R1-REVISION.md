@@ -10,6 +10,16 @@
 
 ## 0. Status of this document
 
+> **DRAFT — NO FINAL QUALIFICATION HAS BEEN CLAIMED.**
+> The exhaustive three-engine run was **halted** (EXEC-002) before completion
+> after establishing harness defects and runaway-cost evidence. This document
+> is updated only with **bounded/diagnostic** Lane A + Lane B evidence; the
+> mandatory qualification matrix is **not** complete, so the A-R1 verdict is
+> **INCOMPLETE** (not `QUALIFIED`). Final qualification is intentionally
+> withheld until the bounded qualification plan in
+> `sm202-ar1-exec002-evidence/.../HANDOFF-EXEC-002.md` is executed with budget,
+> checkpoint and resume controls.
+
 This is the **A-R1 revision addendum** to
 [`SM-202-PERFORMANCE-ATTRIBUTION-REPORT.md`](./SM-202-PERFORMANCE-ATTRIBUTION-REPORT.md).
 
@@ -171,12 +181,42 @@ idle gaps. WebKit has no CDP CPU profile; its phase attribution is recorded as
 
 ## 10. Results
 
-<!-- PLACEHOLDER: filled from the completed upstream + published runs -->
-_Results are recorded here once the full three-engine runs complete. Every
-number below is derived by `validate-evidence.mjs` / `runner/analysis.mjs` from
-the retained raw artifact of the referenced report JSON._
+> **Status: BOUNDED DIAGNOSTIC EVIDENCE ONLY — not a qualification result.**
+> The exhaustive run was halted (EXEC-002). The full mandatory matrix is
+> **INCOMPLETE**; see the evidence inventory (MISSING 79 / UNVERIFIABLE 36 /
+> INVALID 21 / QUALIFIED 41 cells across all retained artifacts). No
+> qualification verdict is claimed here.
 
-_Status: full upstream run in progress at time of writing._
+**Lane A — deterministic harness tests.** `node --test tests/*.test.mjs`:
+**67 pass / 0 fail** (~1.0 s), including 21 scenario/budget/verdict-control
+tests, 4 negative controls, and the fail-closed validator controls.
+
+**Lane B — exact 1,000-option minimal smokes** (`--scenario-ids native-single-1000`,
+bounded ⇒ terminal verdict `INCOMPLETE`, `--no-profiles`; raw artifacts retained):
+
+| target | browser | workloads | state | report |
+|---|---|---|---|---|
+| published | chromium | all 6 | QUALIFIED | `published-2026-12-14T11-37-26-481Z.json` |
+| upstream | chromium | all 6 | QUALIFIED | `upstream-2026-12-14T11-40-44-628Z.json` |
+| published | firefox | mount,coldOpen,select | QUALIFIED | `published-2026-12-14T11-44-26-013Z.json` |
+| upstream | firefox | mount,coldOpen,select | QUALIFIED | `upstream-2026-12-14T11-46-58-412Z.json` |
+| upstream | webkit (container) | mount,coldOpen,select | QUALIFIED | `upstream-2026-12-14T11-49-28-466Z.json` |
+| published | webkit (container) | mount,coldOpen,select | QUALIFIED | `published-2026-12-14T11-52-05-381Z.json` |
+
+WebKit now launches and runs real workloads in the Playwright container via the
+docker0 gateway (`via: container:mcr.microsoft.com/playwright:v1.59.1-noble`).
+
+**§5 setup-vs-interaction overhead finding.** From the retained Lane B / pre-stop
+workload wall-clock lines, setup (per-sample remount + harness round-trips)
+dominates wall time for the cheap interactions:
+- `select` — ~668 ms wall/sample vs ~12 ms measured (≈ **98 % setup**);
+- `keyboard` — ~637 ms wall/sample vs ~13 ms measured (≈ **98 % setup**);
+- `coldOpen` / `warmReopen` — ~350 ms vs ~185 ms measured (≈ **47 % setup**).
+
+This is why an exhaustive 36-scenario × 3-engine matrix is many hours and why
+the bounded execution plan samples principal cells only and excludes the
+per-phase profiles from bounded runs. Machine-readable:
+`setup-profile/overhead-{published-webkit,upstream-chromium}.json`.
 
 ---
 
@@ -227,5 +267,10 @@ _Status: full upstream run in progress at time of writing._
 
 ## 14. Verdict
 
-_Single authoritative verdict string is returned from the completed run's
-`validation.verdict` via `verdictString()` (see §5 of this revision)._
+**SM-202-A-R1 — PERFORMANCE QUALIFICATION INCOMPLETE (bounded qualification
+ready; final qualification withheld).** The authoritative verdict string is
+returned from a completed full run's `validation.verdict` via `verdictString()`
+(see §5). At this time the full mandatory matrix has **not** completed; the
+bounded/diagnostic Lane A (67/67) and Lane B (six exact-ID 1,000-option smokes,
+including WebKit-in-container) evidence is recorded above and in
+`sm202-ar1-exec002-evidence/`.
