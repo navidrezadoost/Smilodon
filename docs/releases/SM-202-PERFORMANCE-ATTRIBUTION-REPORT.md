@@ -7,6 +7,12 @@
 **Upstream source measured:** `main` @ `42c09a3` (SM-201 R1 lineage; `operationId` marker present)
 **Harness source:** `qualification/sm202-select-performance/` (this branch)
 
+> **PRELIMINARY (Phase A).** Measurement boundaries in this Phase A report were
+> corrected by the A-R1 revision; these numbers are preserved for the record but
+> are **not** the authoritative baseline. See
+> [`SM-202-A-R1-REVISION.md`](./SM-202-A-R1-REVISION.md). Where they disagree,
+> A-R1 governs.
+
 ---
 
 ## 1. Scope and constraints

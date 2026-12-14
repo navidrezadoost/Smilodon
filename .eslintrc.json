@@ -55,6 +55,22 @@
       "files": ["docs-site/js/**/*.js", "docs-site/preview/**/*.js"],
       "env": { "browser": true, "es2022": true },
       "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" }
+    },
+    {
+      "files": ["qualification/**/*.{js,mjs,cjs}"],
+      "env": {
+        "node": true,
+        "es2022": true
+      },
+      "parserOptions": {
+        "ecmaVersion": 2022,
+        "sourceType": "module"
+      },
+      "globals": {
+        "__dirname": "readonly",
+        "process": "readonly",
+        "global": "readonly"
+      }
     }
   ],
   "ignorePatterns": [

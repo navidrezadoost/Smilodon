@@ -54,3 +54,14 @@ export function selectedForSize(size) {
   for (let k = 0; k < 5; k += 1) picks.push(Math.floor((size / 6) * (k + 1)));
   return picks;
 }
+
+/**
+ * Flatten a grouped dataset (from `buildGroupedDataset`) into the option
+ * identity order the DOM will realize (option values in document order) and the
+ * header count. Used by completion verification (§2.4).
+ */
+export function flattenGrouped(groups) {
+  const indices = [];
+  for (const g of groups) for (const o of g.options) indices.push(o.value);
+  return { indices, headerCount: groups.length, optionCount: indices.length };
+}
