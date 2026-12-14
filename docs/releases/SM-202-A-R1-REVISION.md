@@ -609,6 +609,48 @@ Both extracted and internally checksum-verified (`SHA256SUMS.txt`, 77 + 8
 entries OK). The archive preserves the (a)/(b)/(c)/(d) distinction; no
 historical artifact was deleted, overwritten or relabelled.
 
-**CI status.** Hosted CI results are recorded in the PR for this revision
-(§15.1); any unresolved failure is listed there and remains open. Local
-qualification tests are 67/67 (Gate A).
+### 15.1 Hosted CI status (PR #224)
+
+The first hosted CI run on this PR surfaced a real defect in the containment
+commit `59f3bda`: `qualification/sm202-select-performance/run-benchmark.mjs`
+called `loadCheckpoint(...)` in the `--resume` path without defining/importing
+it, so `eslint .` failed (`no-undef` at `run-benchmark.mjs:418`) and three jobs
+(`build-and-test`, `Regression, lint, and build (Node 20)`, `Locked build,
+type, unit, and contract checks (Node 22)`) failed. Fixed in the follow-up
+commit **`9918123`** (`fix(sm-202): define missing loadCheckpoint used by
+--resume`), which adds the loader (reads prior `results/<target>-*.json`,
+ignores non-authoritative `*-latest.json`, classifies a cell QUALIFIED only
+when all workloads are QUALIFIED, carries provenance + scenario for
+`planResume`). That commit is a **qualification-harness fix only** — no
+production source, dependency or test change.
+
+**Candidate tree identity.** The Gate C evidence was produced from tree
+`9ea482c6…` (candidate `59f3bda`). The `loadCheckpoint` fix changes the tree to
+`48d35f5b1fd04db88df513086ee71915b51e73d3` (HEAD `9918123`). Gate A + local lint
+were re-run on the fixed tree (`67/67`, exit 0, lint clean); Gate C is not
+re-run because the fix only affects the `--resume` code path (not exercised by
+the non-resume Gate C smoke) — stated as an identity note, not a claim that the
+`59f3bda` tree is the final PR head.
+
+CI results after the fix (run `49291324639` / `49291324770` / `49291324658`):
+**26 pass, 2 fail, 0 pending** (final state):
+- **`Chromium browser performance baseline (Node 20)` — FAIL (infrastructure):**
+  Playwright browser install failed because the runner's apt fetch of
+  `https://packages.microsoft.com/ubuntu/24.04/prod` returned `403 Forbidden`
+  (`Installation process exited with code: 100`). Not code-related.
+- **`build-and-test` — E2E failures (PRE-EXISTING on `main@c9241fb`):**
+  `tests/e2e/scenarios/react-adapter.spec.ts:837`,
+  `sm192-load-more-label.spec.ts` (load-more fetchLimit / pageSize / terminal
+  exhaust), `group-loading-style-customization.spec.ts:159` timing out in
+  Firefox/WebKit. The same `build-and-test` job failed on `main@c9241fb`
+  (CI run `49217502592`) with the identical E2E test failures — this is an
+  outstanding baseline failure, not caused by this branch.
+- `Tests` workflow: **success** on `9918123`.
+- Local qualification tests: 67/67 (Gate A) on the fixed tree.
+
+No failure is claimed resolved that was not re-run; the two unresolved failures
+above remain open.
+
+**Local checks on the fixed tree** (`48d35f5b`, clean worktree):
+`node --test tests/*.test.mjs` → 67 pass / 0 fail, exit 0;
+`npx eslint qualification/sm202-select-performance/run-benchmark.mjs` → exit 0.
