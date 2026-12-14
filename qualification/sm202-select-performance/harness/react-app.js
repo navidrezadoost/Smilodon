@@ -174,6 +174,9 @@ const api = {
     window.__dataset = result;
     window.__sm202plan = {
       size,
+      grouped: null,
+      optionCount: size,
+      headerCount: 0,
       values: result.map((d) => d.value),
       disabled: result.filter((d) => d.disabled).map((d) => d.value),
       indices: result.map((_, i) => i),
@@ -188,7 +191,14 @@ const api = {
    * acceptance/rejection; by default accept-all. Reports componentCreation,
    * optionIngestion and ready-to-open as SEPARATE boundaries.
    */
-  async mount({ size = 1000, multiple = false, virtualized = false, model = 'uncontrolled', controlledChoice } = {}) {
+  async mount({
+    size = 1000,
+    multiple = false,
+    virtualized = false,
+    model = 'uncontrolled',
+    controlledChoice,
+    direction = 'ltr',
+  } = {}) {
     if (!window.__sm202plan || window.__sm202plan.size !== size) api.prepare({ size });
     if (root) { root.unmount(); root = null; }
     host.innerHTML = '';
@@ -196,7 +206,7 @@ const api = {
     controlledValue = model === 'uncontrolled' ? undefined : (multiple ? [] : '');
     committedValue = controlledValue;
     stableItems = null;
-    currentMount = { model, multiple, virtualized, direction: undefined };
+    currentMount = { model, multiple, virtualized, direction };
     // Build the acceptance predicate from source (so Playwright can pass it).
     let choice;
     try { choice = controlledChoice ? new Function('value', `return (${controlledChoice})(value);`) : undefined; } catch { choice = undefined; }
@@ -232,6 +242,7 @@ const api = {
       datasetSize: size,
       mountedOptionsBeforeOpen: realizedRowCount(optionsContainer(el)),
       model,
+      direction,
       ...mountModelDescriptor(model),
     };
   },
@@ -244,8 +255,10 @@ const api = {
     const obs = await observeOpen({
       requestOpen: () => selectRef?.open?.(),
       container: optionsContainer(el),
-      expectedOptionCount: window.__sm202plan.size,
+      expectedOptionCount: window.__sm202plan.optionCount ?? window.__sm202plan.size,
       expectedIndices: window.__sm202plan.indices,
+      grouped: Boolean(window.__sm202plan.grouped),
+      expectedHeaderCount: window.__sm202plan.headerCount ?? 0,
       timeoutMs: 30000,
     });
     return { ...obs, longTasks: takeLongTasks(), events: takeEvents(), layoutShift: layoutShiftScore(), cold };
@@ -268,8 +281,10 @@ const api = {
     const obs = await observeOpen({
       requestOpen: () => {},
       container: optionsContainer(el),
-      expectedOptionCount: window.__sm202plan.size,
+      expectedOptionCount: window.__sm202plan.optionCount ?? window.__sm202plan.size,
       expectedIndices: window.__sm202plan.indices,
+      grouped: Boolean(window.__sm202plan.grouped),
+      expectedHeaderCount: window.__sm202plan.headerCount ?? 0,
       timeoutMs: 30000,
     });
     return { ...obs, longTasks: takeLongTasks(), events: takeEvents(), layoutShift: layoutShiftScore(), cold };

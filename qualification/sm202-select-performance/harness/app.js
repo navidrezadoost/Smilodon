@@ -26,6 +26,8 @@
 import '@smilodon/core';
 import {
   buildDataset,
+  buildGroupedDataset,
+  flattenGrouped,
   selectedForSize,
 } from './dataset.mjs';
 import {
@@ -52,7 +54,13 @@ function optionsContainer(el) {
   return el?.shadowRoot?.querySelector('.options-container, [part="options"]') ?? el?.shadowRoot;
 }
 
-function makeSelect({ multiple = false, virtualize = true, searchable = false } = {}) {
+function makeSelect({
+  multiple = false,
+  virtualize = true,
+  searchable = false,
+  direction = 'ltr',
+  selectedFirst = false,
+} = {}) {
   const el = document.createElement('enhanced-select');
   el.id = 'bench-select';
   host.innerHTML = '';
@@ -62,6 +70,10 @@ function makeSelect({ multiple = false, virtualize = true, searchable = false } 
     // SelectionMode is 'single' | 'multi' (see @smilodon/core contracts).
     selection: { mode: multiple ? 'multi' : 'single', closeOnSelect: false },
     virtualize,
+    // Secondary scenario config (§9): RTL direction and selected-first ordering.
+    // `selectedOptions.placement` is 'original' | 'selected-first' (global-config).
+    direction,
+    selectedOptions: { placement: selectedFirst ? 'selected-first' : 'original' },
   });
   el.addEventListener('change', (e) => {
     const detail = e.detail || {};
@@ -126,12 +138,37 @@ const api = {
    * Build the dataset + plan for `size` items. `virtualizeAllowed:false` is
    * recorded to prove programmatic perf runs never activate windowed rendering
    * (§13): the harness relies on the default chunked path only.
+   *
+   * When `grouped` is supplied (`{groupCount, perGroup}`), the plan is built from
+   * a grouped dataset; `indices` is the flattened option identity order and
+   * `headerCount` the number of group headers (used for completion verification).
    */
-  prepare({ size = 1000 } = {}) {
+  prepare({ size = 1000, grouped = null } = {}) {
+    if (grouped) {
+      const { result, durationMs } = measureSync('dataset-build', () => buildGroupedDataset(grouped.groupCount, grouped.perGroup));
+      const flat = flattenGrouped(result);
+      window.__dataset = null;
+      window.__groupedDataset = result;
+      plan = {
+        size: flat.optionCount,
+        grouped,
+        groupedItems: result,
+        headerCount: flat.headerCount,
+        optionCount: flat.optionCount,
+        values: flat.indices,
+        disabled: [],
+        indices: flat.indices,
+        virtualizeAllowed: false,
+      };
+      window.__sm202plan = plan;
+      return { datasetBuildMs: durationMs, size: flat.optionCount, grouped: true, headerCount: flat.headerCount };
+    }
     const { result, durationMs } = measureSync('dataset-build', () => buildDataset(size));
     window.__dataset = result;
+    window.__groupedDataset = null;
     plan = {
       size,
+      grouped: null,
       values: result.map((d) => d.value),
       disabled: result.filter((d) => d.disabled).map((d) => d.value),
       indices: expectedIndicesFor(size),
@@ -143,24 +180,45 @@ const api = {
   },
 
   /** Mount + ingest: component creation + option ingestion as separate boundaries. */
-  async mount({ size = 1000, multiple = false, virtualize = true, searchable = false } = {}) {
-    if (!plan || plan.size !== size) api.prepare({ size });
+  async mount({
+    size = 1000,
+    multiple = false,
+    virtualize = true,
+    searchable = false,
+    direction = 'ltr',
+    selectedFirst = false,
+    grouped = null,
+  } = {}) {
+    if (!plan || plan.size !== size || (grouped && !plan.grouped) || (!grouped && plan.grouped)) {
+      api.prepare({ size, grouped });
+    }
     changeLog = [];
     takeLongTasks();
     takeEvents();
     // componentCreation: instantiate + configure the element.
-    const create = measureSync('component-create', () => makeSelect({ multiple, virtualize, searchable }));
+    const create = measureSync('component-create', () => makeSelect({ multiple, virtualize, searchable, direction, selectedFirst }));
     const el = create.result;
     // optionIngestion: setItems (registry) — distinct from component creation.
     const ingest = measureSync('set-items', () => {
-      el.setItems(window.__dataset.map((d) => ({ value: d.value, label: d.label, disabled: d.disabled })));
+      if (grouped) {
+        const groups = window.__groupedDataset.map((g) => ({
+          label: g.label,
+          options: g.options.map((d) => ({ value: d.value, label: d.label, disabled: d.disabled })),
+        }));
+        el.setGroupedItems(groups);
+      } else {
+        el.setItems(window.__dataset.map((d) => ({ value: d.value, label: d.label, disabled: d.disabled })));
+      }
     });
     // readiness: element usable (customElements upgraded, connected).
     return {
       componentCreateMs: create.durationMs,
       setItemsMs: ingest.durationMs,        // ingestion boundary
       ready: Boolean(el.isConnected),
-      datasetSize: window.__dataset.length,
+      datasetSize: window.__sm202plan.optionCount ?? window.__sm202plan.size,
+      grouped: Boolean(grouped),
+      direction,
+      selectedFirst,
       mountedOptionsBeforeOpen: realizedRowCount(optionsContainer(el)),
     };
   },
@@ -178,8 +236,10 @@ const api = {
     const obs = await observeOpen({
       requestOpen: () => el.open(),
       container: optionsContainer(el),
-      expectedOptionCount: window.__sm202plan.size,
+      expectedOptionCount: window.__sm202plan.optionCount ?? window.__sm202plan.size,
       expectedIndices: window.__sm202plan.indices,
+      grouped: Boolean(window.__sm202plan.grouped),
+      expectedHeaderCount: window.__sm202plan.headerCount ?? 0,
       timeoutMs: 30000,
     });
     // requestOpen is invoked by observeOpen synchronously at its start; mark now.
@@ -217,8 +277,10 @@ const api = {
       // The user input already invoked open(); requestOpen is a no-op marker here.
       requestOpen: () => {},
       container: optionsContainer(el),
-      expectedOptionCount: window.__sm202plan.size,
+      expectedOptionCount: window.__sm202plan.optionCount ?? window.__sm202plan.size,
       expectedIndices: window.__sm202plan.indices,
+      grouped: Boolean(window.__sm202plan.grouped),
+      expectedHeaderCount: window.__sm202plan.headerCount ?? 0,
       timeoutMs: 30000,
     });
     return {
