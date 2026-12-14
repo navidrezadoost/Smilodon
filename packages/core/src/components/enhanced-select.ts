@@ -435,6 +435,12 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     filteredIndexByKey: new Map(),
     groupedPresentation: [],
   };
+  // SM-202 B1: the exact semantic snapshot the currently-realized option DOM was
+  // built from. A render whose semantic inputs are identical to this snapshot
+  // (e.g. closing and reopening an unchanged list) reuses the realized rows
+  // instead of tearing them down and rebuilding. Any difference — including an
+  // uncaptured/dirty state — forces the existing full rebuild path.
+  private _realizedOptionStateKey: string | null = null;
   // Presentation policy and membership are snapshotted when the dropdown opens
   // so selection/config updates cannot reorder an active list.
   private _selectedOptionsSelectionAtOpen: ReadonlySet<SelectKey> | null = null;
@@ -874,6 +880,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (this._areClassMapsEqual(this._classMap, map)) return;
 
     this._invalidateGuardedMeasurements();
+    this._realizedOptionStateKey = null;
     this._classMap = map;
     this._setGlobalStylesMirroring(Boolean(this._optionRenderer || map || this._groupHeaderRenderer));
     this._track('style', 'classMapChanged', {
@@ -1133,6 +1140,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     this._interactiveEvents.unbind();
 
     this._renderScheduler.reset();
+    this._realizedOptionStateKey = null;
 
     this._globalStyleMirroring?.teardown();
   }
@@ -4837,6 +4845,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     if (this._optionRenderer === renderer) return;
 
     this._invalidateGuardedMeasurements();
+    this._realizedOptionStateKey = null;
     this._optionRenderer = renderer;
     this._setGlobalStylesMirroring(Boolean(renderer || this._classMap || this._groupHeaderRenderer));
     this._track('style', 'optionRendererChanged', { enabled: Boolean(renderer) });
@@ -4848,6 +4857,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
    */
   setItems(items: unknown[]): void {
     this._invalidateGuardedMeasurements();
+    this._realizedOptionStateKey = null;
     const previousLength = this._state.loadedItems.length;
     this._rebuildItemRegistry(items);
     this._state.groupedItems = this._groupItemsByProperty(items);
@@ -5117,6 +5127,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
 
   updateConfig(config: SelectInstanceConfig): void {
     this._invalidateGuardedMeasurements();
+    this._realizedOptionStateKey = null;
     const previousMode = this._config.selection.mode;
     const previousEnabled = this._config.enabled;
     const previousOpenScrollEnabled = this._config.scrollToSelected.enabled;
@@ -5818,6 +5829,62 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     return searching;
   }
 
+  /**
+   * SM-202 B1 — semantic fingerprint of the option DOM that the current render
+   * would produce. Captures every input that can change a realized row (source
+   * items + order, filter query, grouped presentation, selected-first
+   * snapshot, selection/active indices, disabled state, renderer/config
+   * identity and direction).
+   *
+   * Returns `null` when the realization cannot be safely proven reusable: a
+   * busy/loading state, guarded virtualization, a grouped list, etc.
+   */
+  private _computeRealizedOptionStateKey(
+    filteredIndices: readonly number[],
+    groupedCount: number,
+    query: string,
+    direction: 'ltr' | 'rtl',
+    getValue: (item: any) => any = this._config.serverSide.getValueFromItem || ((item: any) => item?.value ?? item),
+    getLabel: (item: any) => string = this._config.serverSide.getLabelFromItem || ((item: any) => item?.label ?? String(item)),
+  ): string | null {
+    if (this._state.isBusy || this._guarded.hasVirtualizer) return null;
+    // Load-more / infinite-scroll triggers and busy buckets are realized as
+    // siblings of the option rows; their lifecycle (IntersectionObserver
+    // targets, sentinels) is owned by the render path, so reuse is limited to
+    // lists that do not render them.
+    if (this._config.loadMore.enabled || this._config.infiniteScroll.enabled) return null;
+    if (this._shouldRenderLoadMoreTrigger()) return null;
+    const items = this._state.loadedItems;
+    const parts: string[] = [];
+    parts.push(`q:${query}`);
+    parts.push(`g:${groupedCount}`);
+    parts.push(`dir:${direction}`);
+    parts.push(`renderer:${this._optionRenderer ? 'custom' : 'builtin'}`);
+    parts.push(`mode:${this._config.selection.mode}`);
+    parts.push(`max:${this._config.selection.maxSelections ?? 0}`);
+    parts.push(`remove:${this._config.selection.showRemoveButton ? 1 : 0}`);
+    parts.push(`removeIcon:${this._config.selection.removeButtonIcon ?? ''}`);
+    parts.push(`classMap:${JSON.stringify(this._classMap ?? null)}`);
+    parts.push(`classNames:${JSON.stringify(this._config.styles.classNames ?? null)}`);
+    parts.push(`selectedFirst:${this._usesSelectedFirstVisualOrder() ? 1 : 0}`);
+    parts.push(`filtered:${filteredIndices.length}`);
+    for (const index of filteredIndices) {
+      const item = items[index] as any;
+      if (item === undefined || item === null) {
+        parts.push(`${index}::`);
+        continue;
+      }
+      let valueText = '';
+      let labelText = '';
+      try { valueText = String(getValue(item)); } catch { valueText = '\u0000'; }
+      try { labelText = String(getLabel(item)); } catch { labelText = '\u0000'; }
+      parts.push(`${index}:${valueText}\u0001${labelText}\u0001${item.disabled ? 1 : 0}`);
+    }
+    parts.push(`selected:${Array.from(this._state.selectedIndices).sort((a, b) => a - b).join(',')}`);
+    parts.push(`active:${this._state.activeIndex}`);
+    return parts.join('|');
+  }
+
   private _renderOptions(): void {
     this._busyPresentation.sync();
     this._clearBusyBucketContentObserver();
@@ -5826,6 +5893,70 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     const scrollTopBeforeRender = this._optionsContainer.scrollTop;
     const { id: renderCycleId } = this._renderScheduler.begin();
     this._guarded.captureScrollTop(this._optionsContainer.scrollTop);
+    // SM-202 B1 — reuse the already-realized option DOM when this render's
+    // semantic inputs are identical to those the DOM was built from.
+    const reuseDirection = this._config.direction ?? 'ltr';
+    const reuseQuery = this._acknowledgedSearchMode === 'remote'
+      ? ''
+      : this._state.searchQuery.toLowerCase().trim();
+    const reuseGetValue = this._config.serverSide.getValueFromItem || ((item: any) => item?.value ?? item);
+    const reuseGetLabel = this._config.serverSide.getLabelFromItem || ((item: any) => item?.label ?? String(item));
+    // Only compute the fingerprint when a realized DOM exists to compare against;
+    // cold renders fall straight through to the rebuild path and record the key
+    // at completion for a future reopen.
+    let reuseCandidate: { filteredIndices: number[]; groupedCount: number } | null = null;
+    let reuseKey: string | null = null;
+    if (
+      this._realizedOptionStateKey !== null
+      && this._optionsContainer.children.length > 0
+      && !this._state.isSearching
+      && !this._guarded.isActive
+      && this._state.groupedItems.length === 0
+    ) {
+      const indices: number[] = [];
+      this._state.loadedItems.forEach((item, index) => {
+        if (reuseQuery) {
+          try {
+            const label = String(reuseGetLabel(item)).toLowerCase();
+            if (!label.includes(reuseQuery)) return;
+          } catch (_e) {
+            return;
+          }
+        }
+        indices.push(index);
+      });
+      reuseCandidate = { filteredIndices: indices, groupedCount: 0 };
+      reuseKey = this._computeRealizedOptionStateKey(
+        reuseCandidate.filteredIndices,
+        0,
+        reuseQuery,
+        reuseDirection,
+        reuseGetValue,
+        reuseGetLabel,
+      );
+    }
+    if (
+      reuseKey !== null
+      && this._realizedOptionStateKey === reuseKey
+      && this._optionsContainer.children.length > 0
+      && reuseCandidate !== null
+    ) {
+      const filteredIndicesForScope = reuseCandidate.filteredIndices;
+      this._renderPlan = this._createLegacyRenderPlan(filteredIndicesForScope);
+      this._registerShadowItems(this._renderPlan.filteredIndices);
+      this._refreshVirtualizationScope(this._renderPlan.filteredIndices);
+      this._refreshMountedVirtualizationScope();
+      if (this._state.isOpen && this._dropdown.style.display === 'none') {
+        this._dropdown.style.display = 'block';
+      }
+      this._syncEmptyStateContext(null);
+      this._syncRenderedOptionAccessibility();
+      this._syncLegacyActiveAria();
+      this._finalizePerfMarks();
+      this._resolveRenderCycle(renderCycleId, true);
+      return;
+    }
+    this._realizedOptionStateKey = null;
     
     // Cleanup observer
     if (this._loadMoreTrigger && this._intersectionObserver) {
@@ -5856,6 +5987,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     
     // Show searching state (exclusive state)
     if (this._state.isSearching) {
+      this._realizedOptionStateKey = null;
       this._registerShadowItems([]);
       this._renderPlan = this._createLegacyRenderPlan([]);
       this._refreshVirtualizationScope(filteredIndicesForScope);
@@ -5881,11 +6013,13 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
       : this._state.searchQuery.toLowerCase().trim();
     if (this._guarded.measurementQuery !== null && this._guarded.measurementQuery !== query) {
       this._invalidateGuardedMeasurements();
+      this._realizedOptionStateKey = null;
     }
     this._guarded.setMeasurementQuery(query);
     
     // Handle Grouped Items Rendering (when no search query)
     if (this._state.groupedItems.length > 0 && !query) {
+      this._realizedOptionStateKey = null;
       this._destroyGuardedVirtualizer();
       const groupedPresentation = buildGroupedSource(
         this._state.groupedItems,
@@ -5986,6 +6120,7 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           && filteredIndices.length > 300;
 
         if (shouldIncrementalRender) {
+          this._realizedOptionStateKey = null;
           const chunkSize = 80;
           let cursor = 0;
           let maxRenderTarget = 0;
@@ -6051,6 +6186,16 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
               }
 
               this._finalizePerfMarks();
+              this._realizedOptionStateKey = this._state.groupedItems.length === 0 && !this._state.isSearching
+                ? this._computeRealizedOptionStateKey(
+                  filteredIndices,
+                  0,
+                  reuseQuery,
+                  reuseDirection,
+                  reuseGetValue,
+                  reuseGetLabel,
+                )
+                : null;
               this._resolveRenderCycle(renderCycleId, true);
             }
           };
@@ -6064,6 +6209,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
           const item = this._state.loadedItems[itemIndex];
           this._renderSingleOption(item, itemIndex, getValue, getLabel);
         });
+        // SM-202 B1: record the semantic fingerprint of the fully appended rows
+        // so an unchanged later render (e.g. close+reopen) can reuse them.
+        this._realizedOptionStateKey = this._state.groupedItems.length === 0 && !this._state.isSearching
+          ? this._computeRealizedOptionStateKey(
+            filteredIndices,
+            0,
+            reuseQuery,
+            reuseDirection,
+            reuseGetValue,
+            reuseGetLabel,
+          )
+          : null;
       }
       this._appendGuardedBottomSpacer();
     }
