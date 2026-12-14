@@ -139,11 +139,30 @@ async function loadPlaywright() {
   return pw;
 }
 
-// ---- one iteration of a workload ------------------------------------------
-async function runWorkload(page, workload, scenario) {
+// Extract the numeric primary metric for a workload result.
+function primaryMetric(workload, r) {
+  switch (workload) {
+    case 'mount': return r.setItemsMs ?? r.mountMs ?? r.renderMs;
+    case 'coldOpen': return r.settledMs;
+    case 'warmReopen': return r.settledMs;
+    case 'select': return r.selectMs;
+    case 'keyboard': return r.keyboardMs;
+    case 'remove': return r.removeMs;
+    case 'domGrowth': return r.rows;
+    default: return null;
+  }
+}
+
+/** Whether a workload needs the dropdown open before it runs. */
+function needsOpen(workload) {
+  return workload === 'warmReopen' || workload === 'select' || workload === 'keyboard' || workload === 'remove';
+}
+
+/** One measurement of a workload against the current page state. */
+async function runWorkload(page, workload) {
   switch (workload) {
     case 'mount':
-      return page.evaluate((m) => window.__sm202.mount(m), scenario.mount);
+      return page.evaluate(() => ({ renderMs: 0 })); // mount measured by its own harness call
     case 'coldOpen':
       return page.evaluate(() => window.__sm202.open({ cold: true }));
     case 'warmReopen':
@@ -156,9 +175,7 @@ async function runWorkload(page, workload, scenario) {
     case 'keyboard':
       return page.evaluate(() => window.__sm202.selectByKeyboard({ presses: 3 }));
     case 'remove':
-      return page.evaluate(() => window.__sm202.preselectMultiple(
-        window.__dataset?.length ?? 0,
-      ).then(() => window.__sm202.removeChip()));
+      return page.evaluate(() => window.__sm202.removeChip());
     case 'domGrowth':
       return page.evaluate(() => window.__sm202.domCounts());
     default:
@@ -166,17 +183,23 @@ async function runWorkload(page, workload, scenario) {
   }
 }
 
-// Extract the numeric primary metric for a workload result.
-function primaryMetric(workload, r) {
-  switch (workload) {
-    case 'mount': return r.setItemsMs ?? r.renderMs;
-    case 'coldOpen': return r.settledMs;
-    case 'warmReopen': return r.settledMs;
-    case 'select': return r.selectMs;
-    case 'keyboard': return r.keyboardMs;
-    case 'remove': return r.removeMs;
-    case 'domGrowth': return r.rows;
-    default: return null;
+/**
+ * Interaction workloads (select/keyboard/remove) mutate selection, so each
+ * iteration must reset to a clean opened state. We remount+open before every
+ * sample for those (cheap relative to the interaction boundary, and necessary
+ * for correctness), while warmReopen reuses the mounted list.
+ */
+async function resetInteraction(page, scenario, workload) {
+  await page.evaluate((m) => window.__sm202.mount(m), scenario.mount);
+  if (workload === 'remove') {
+    // Chips (part="chip-remove") live on realized options inside the open
+    // options container; open the dropdown so they exist before removing.
+    await page.evaluate(async () => {
+      await window.__sm202.preselectMultiple(window.__dataset?.length ?? 0);
+      await window.__sm202.open({ cold: true });
+    });
+  } else if (needsOpen(workload)) {
+    await page.evaluate(() => window.__sm202.open({ cold: true }));
   }
 }
 
@@ -190,32 +213,46 @@ async function runScenario(browser, page_url, scenario) {
   const results = { id: scenario.id, target: scenario.target, mount: scenario.mount, workloads: {} };
 
   for (const workload of scenario.workloads) {
-    // domGrowth is a lifecycle snapshot (captured below via domLifecycle), not
-    // a timed workload; skip it in the sampling loop.
+    // domGrowth is a lifecycle snapshot (captured below), not a timed workload.
     if (workload === 'domGrowth') continue;
     const sampling = scaleSampling(SAMPLING[workload] || { warmup: 3, iterations: 10 }, scenario.mount.size);
     const samples = [];
     const raw = [];
-    // Each iteration remounts to isolate state for mount/open workloads.
-    for (let i = 0; i < sampling.warmup + sampling.iterations; i += 1) {
-      const warm = i < sampling.warmup;
+
+    if (workload === 'mount') {
+      // mount is its own harness call; each sample is one fresh mount.
+      for (let i = 0; i < sampling.warmup + sampling.iterations; i += 1) {
+        const warm = i < sampling.warmup;
+        const r = await page.evaluate((m) => window.__sm202.mount(m), scenario.mount).catch((e) => ({ error: String(e.message || e) }));
+        if (!warm) { samples.push(primaryMetric(workload, r)); raw.push(r); }
+      }
+    } else if (workload === 'warmReopen') {
+      // Mount+open once, then loop warm close/open — no remount per sample.
       await page.evaluate((m) => window.__sm202.mount(m), scenario.mount);
-      if (workload === 'warmReopen' || workload === 'select' || workload === 'keyboard' || workload === 'remove') {
-        // pre-open for interaction workloads (select/keyboard require rows)
-        await page.evaluate(() => window.__sm202.open({ cold: true }));
+      await page.evaluate(() => window.__sm202.open({ cold: true }));
+      for (let i = 0; i < sampling.warmup + sampling.iterations; i += 1) {
+        const warm = i < sampling.warmup;
+        const r = await runWorkload(page, workload).catch((e) => ({ error: String(e.message || e) }));
+        if (!warm) { samples.push(primaryMetric(workload, r)); raw.push(r); }
       }
-      let r;
-      try {
-        r = await runWorkload(page, workload, scenario);
-      } catch (e) {
-        r = { error: String(e.message || e) };
+    } else if (workload === 'coldOpen') {
+      // Genuinely cold: fresh mount per iteration.
+      for (let i = 0; i < sampling.warmup + sampling.iterations; i += 1) {
+        const warm = i < sampling.warmup;
+        await page.evaluate((m) => window.__sm202.mount(m), scenario.mount);
+        const r = await runWorkload(page, workload).catch((e) => ({ error: String(e.message || e) }));
+        if (!warm) { samples.push(primaryMetric(workload, r)); raw.push(r); }
       }
-      const v = primaryMetric(workload, r);
-      if (!warm) {
-        samples.push(typeof v === 'number' ? v : null);
-        raw.push(r);
+    } else {
+      // select / keyboard / remove: reset to a clean opened state per iteration.
+      for (let i = 0; i < sampling.warmup + sampling.iterations; i += 1) {
+        const warm = i < sampling.warmup;
+        await resetInteraction(page, scenario, workload);
+        const r = await runWorkload(page, workload).catch((e) => ({ error: String(e.message || e) }));
+        if (!warm) { samples.push(primaryMetric(workload, r)); raw.push(r); }
       }
     }
+
     results.workloads[workload] = {
       metric: primaryMetricName(workload),
       stats: computeStats(samples),
@@ -278,6 +315,9 @@ function extraFields(workload, raw) {
   if ('changeCount' in first) out.changeCountObserved = [...new Set(ok.map((r) => r.changeCount))];
   if ('converged' in first) out.allConverged = ok.every((r) => r.converged !== false);
   if ('selectedValues' in first) out.sampleSelected = first.selectedValues;
+  if ('renderMs' in first && 'mountMs' in first) { out.renderMsSample = first.renderMs; out.mountMsSample = first.mountMs; }
+  if ('ingested' in first) out.ingested = ok.every((r) => r.ingested !== false);
+  if ('selectedAfter' in first) out.selectedAfterSample = first.selectedAfter;
   return out;
 }
 
@@ -381,11 +421,24 @@ async function main() {
     scenarios = scenarios.filter((s) => only.some((o) => s.id.includes(o)));
   }
 
+  // Incremental persistence: write the report after every scenario so a late
+  // timeout/crash never loses completed measurements.
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outFile = join(RESULTS, `${args.target}-${stamp}.json`);
+  const latestFile = join(RESULTS, `${args.target}-latest.json`);
+  const persist = async () => {
+    const json = JSON.stringify(report, null, 2);
+    await writeFile(outFile, json);
+    await writeFile(latestFile, json);
+  };
+  await persist();
+
   for (const browserName of browsers) {
     const launcher = pw[browserName];
     for (const scenario of scenarios) {
       const srv = scenario.target === 'react' ? reactSrv : nativeSrv;
       const url = `http://localhost:${srv.port}/${scenario.target === 'react' ? 'react-index.html' : 'index.html'}`;
+      const t0 = Date.now();
       console.log(`[sm202] ${browserName} :: ${scenario.id}`);
       // Fresh browser per scenario isolates a crash/leak in one size from the
       // next (large-DOM scenarios can OOM a reused context).
@@ -394,12 +447,15 @@ async function main() {
         browser = await launcher.launch();
         const res = await runScenario(browser, url, scenario);
         res.browser = browserName;
+        res.elapsedMs = Date.now() - t0;
         report.scenarios.push(res);
       } catch (e) {
         report.scenarios.push({ id: scenario.id, browser: browserName, error: String(e.message || e) });
       } finally {
         if (browser) await browser.close().catch(() => {});
       }
+      await persist();
+      console.log(`[sm202]   done (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
     }
     // CPU profile: principal native-single-1000 (its own browser).
     if (browserName === 'chromium' && scenarios.some((s) => s.id === 'native-single-1000')) {
@@ -420,10 +476,7 @@ async function main() {
   nativeSrv.server.close();
   reactSrv.server.close();
 
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outFile = join(RESULTS, `${args.target}-${stamp}.json`);
-  await writeFile(outFile, JSON.stringify(report, null, 2));
-  await writeFile(join(RESULTS, `${args.target}-latest.json`), JSON.stringify(report, null, 2));
+  await persist();
   console.log(`[sm202] wrote ${outFile}`);
 }
 

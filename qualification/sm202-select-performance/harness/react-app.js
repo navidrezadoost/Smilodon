@@ -63,7 +63,13 @@ function hostSelectElement() {
 }
 
 function makeProps({ size, multiple, virtualized, controlled }) {
-  const items = (window.__dataset ?? buildDataset(size)).map((d) => ({
+  // Rebuild (and persist) the cached dataset when missing OR a different size is
+  // requested, so remove/select workloads can reference window.__dataset.length.
+  // (Mirrors the native app.js mount() persistence fix.)
+  if (!Array.isArray(window.__dataset) || window.__dataset.length !== size) {
+    window.__dataset = buildDataset(size);
+  }
+  const items = window.__dataset.map((d) => ({
     value: d.value,
     label: d.label,
     disabled: d.disabled,
@@ -112,16 +118,35 @@ const api = {
 
     takeLongTasks();
     takeEvents();
+    // React pushes `items` into Core inside a useEffect (post-commit), so the
+    // comparable "mount / ingest" boundary is render() start -> Core has the
+    // items. Measure the full render+effect+ingest span, and report the pure
+    // render() duration separately for transparency.
+    performance.mark('mount:start');
     const { durationMs: renderMs } = measure('react-render', () => {
       root.render(h('div', null, h(Select, props)));
     });
-    // flush effects + allow the adapter to push items into Core
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 0));
+    // Flush effects and wait until Core reports the items are ingested.
+    const startPoll = performance.now();
+    let ingested = false;
+    while (performance.now() - startPoll < 10000) {
+      const el = hostSelectElement();
+      const loaded = typeof el?.loadedItems?.length === 'number' ? el.loadedItems.length : -1;
+      const rows = el ? realizedRowCount(el.shadowRoot?.querySelector('.options-container, [part="options"]')) : 0;
+      if (loaded === size || rows > 0) { ingested = true; break; }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    performance.mark('mount:end');
+    const mountM = performance.measure('react-mount', 'mount:start', 'mount:end');
+    performance.clearMarks('mount:start');
+    performance.clearMarks('mount:end');
+    performance.clearMeasures('react-mount');
     const el = hostSelectElement();
     const el2 = el?.shadowRoot?.querySelector('.options-container, [part="options"]');
     return {
-      renderMs,
+      renderMs,                 // pure root.render() call duration
+      mountMs: mountM.duration, // render + effect flush + Core ingest
+      ingested,
       ready: Boolean(el),
       datasetSize: size,
       mountedOptionsBeforeOpen: el2 ? realizedRowCount(el2) : -1,

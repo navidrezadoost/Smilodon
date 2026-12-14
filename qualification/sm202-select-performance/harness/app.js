@@ -90,7 +90,13 @@ const api = {
 
   /** Mount + ingest: setItems (ingestion/registry) and readiness to openable. */
   async mount({ size = 1000, multiple = false, virtualize = true } = {}) {
-    const data = window.__dataset ?? buildDataset(size);
+    // Rebuild when the cached dataset is missing OR a different size is asked
+    // for, so a size change never silently reuses a stale dataset.
+    let data = window.__dataset;
+    if (!Array.isArray(data) || data.length !== size) data = buildDataset(size);
+    // Persist so preselectMultiple/select workloads can reference the dataset
+    // size even when the dataset was built implicitly here.
+    window.__dataset = data;
     const el = makeSelect({ multiple, virtualize });
     changeLog = [];
     takeLongTasks();
