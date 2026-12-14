@@ -98,3 +98,30 @@ test('analyze returns A,B,C,D + budgets together', () => {
   assert.deepEqual(r.experiments.map((e) => e.id), ['A', 'B', 'C', 'D']);
   assert.ok(r.budgets);
 });
+
+// §17 — settle-CI comparison: disjoint CIs => distinguishable difference.
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+function reportWith(ms, n) {
+  const raw = [];
+  for (let i = 0; i < n; i += 1) raw.push({ durationMs: ms + (i % 5), valid: true });
+  return { scenarios: [{ browser: 'chromium', id: 'native-single-1000', workloads: { coldOpen: { raw } } }] };
+}
+
+test('settle-ci reports disjoint CIs as a distinguishable difference', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sm202-settle-'));
+  const base = join(dir, 'b.json');
+  const cand = join(dir, 'c.json');
+  const out = join(dir, 'o.json');
+  writeFileSync(base, JSON.stringify(reportWith(340, 40)));
+  writeFileSync(cand, JSON.stringify(reportWith(300, 40)));
+  const script = fileURLToPath(new URL('../settle-ci.mjs', import.meta.url));
+  execFileSync(process.execPath, [script, '--baseline', base, '--candidate', cand, '--iterations', '1000', '--out', out], { stdio: 'ignore' });
+  const r = JSON.parse(readFileSync(out, 'utf8'));
+  assert.equal(r.rows.length, 1);
+  assert.match(r.rows[0].verdict, /candidate faster/);
+});
