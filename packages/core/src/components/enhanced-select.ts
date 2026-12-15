@@ -2735,16 +2735,30 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     applyAccessibilityEffects(effects, { listbox: this._dropdown });
   }
 
-  private _syncRenderedOptionAccessibility(): void {
+  /**
+   * Sync option ARIA (`role`/`aria-selected`/`aria-disabled`) for rendered rows.
+   *
+   * SM-202 B2 — when `targets` is supplied, only those rows are scanned and
+   * synced (used by the chunked render path to sync just the chunk it appended).
+   * Without `targets` the whole options container is scanned, as before.
+   */
+  private _syncRenderedOptionAccessibility(targets?: ArrayLike<Element>): void {
     if (!this._optionsContainer || !this._engine || !this._state) return;
 
     const optionTargets = new Map<SelectKey, HTMLElement>();
-    this._optionsContainer.querySelectorAll<HTMLElement>('[data-index]').forEach((option) => {
+    const collect = (option: Element): void => {
+      if (!(option instanceof HTMLElement)) return;
+      if (!option.hasAttribute('data-index')) return;
       const index = Number(option.getAttribute('data-index'));
       if (!Number.isFinite(index)) return;
       const key = this._itemRegistry.indexToKey.get(index);
       if (key !== undefined) optionTargets.set(key, option);
-    });
+    };
+    if (targets) {
+      Array.from(targets).forEach(collect);
+    } else {
+      this._optionsContainer.querySelectorAll<HTMLElement>('[data-index]').forEach(collect);
+    }
     if (optionTargets.size === 0) return;
 
     const effects = computeAccessibilityEffects(deriveAccessibilityState(this._engine.state), {
@@ -6163,7 +6177,11 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
             if (existingBusyBucket) this._optionsContainer.insertBefore(fragment, existingBusyBucket);
             else this._optionsContainer.appendChild(fragment);
             this._appendMountedVirtualizationTargets(renderedTargets);
-            this._syncRenderedOptionAccessibility();
+            // SM-202 B2 — sync ARIA only for the rows this chunk appended. The
+            // previous code re-scanned and re-synced every mounted row on each
+            // chunk (O(N^2/chunk)); each row is still synced as soon as it is
+            // mounted, so mid-chunk observation and the final state are unchanged.
+            this._syncRenderedOptionAccessibility(renderedTargets);
             this._syncLegacyActiveAria();
 
             if (cursor < filteredIndices.length) {
