@@ -1,8 +1,8 @@
 {
   "proposal": "SM-202-B2",
-  "status": "PROPOSED",
+  "status": "RATIFIED",
   "technicalLeadDecision": "TL-H2G16-SM202-B2-001",
-  "ratificationStatus": "PENDING",
+  "ratificationStatus": "APPROVED",
   "candidateCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
   "candidateTreeHash": "dacd1260824a7700cf7a78f9513d7e1abc49d320",
   "candidatePr": 231,
@@ -71,5 +71,5 @@
       "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
     }
   ],
-  "canonicalLineage": "PR #231 (base c5e8d0e); introducing commit 9775ec6eebc681b8edf6af3fa7b7cad5e73ebede"
+  "canonicalLineage": "PR #231 merged to main at e7f0e133d4dd7eeea3b24f9a566c50930cfa60f1; introducing commit 9775ec6eebc681b8edf6af3fa7b7cad5e73ebede"
 }
