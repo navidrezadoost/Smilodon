@@ -6,8 +6,8 @@
   "requiredCandidate": "3f6a0dd1cb214725feb3321c9d99a3e597842bc4",
   "authorizedIdentitySetDigest": {
     "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
-    "count": 1093,
-    "digest": "31200dca3ba0814cdd4fddb695d2e3168e0686519c3e6301671e58475ba3f82c"
+    "count": 1099,
+    "digest": "fd2cb66fb2bb56a7344325dad067fcb480e860dfc739100e5f21b0a0f327b5f8"
   },
   "decisions": {
     "D1": {
@@ -85,6 +85,24 @@
         "legacyApprovedChanges": 51
       },
       "authorizedIdentitySetDigest": "31200dca3ba0814cdd4fddb695d2e3168e0686519c3e6301671e58475ba3f82c"
+    },
+    "TL-H2G16-SM202-B2-001": {
+      "status": "APPROVED",
+      "scope": "H2G.16 ratification of the exact 6 SM-202-B2 candidate-only identities (H2G16-SM-202-B2-DIFFERENCES-PROPOSAL.md) for PR #231 candidate 9775ec6eebc681b8edf6af3fa7b7cad5e73ebede (merged to main at e7f0e133d4dd7eeea3b24f9a566c50930cfa60f1). Bounded append only: existing 1093 records, 3 semantic-transition successors, 1 contract transition, and the certified baseline (c1e95d637ddbdda426448e8944c7bfe766e6b7fa) are preserved unchanged.",
+      "introducingCommits": [
+        "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede"
+      ],
+      "canonicalLineage": "PR #231 (merged at e7f0e13); implementation commit 9775ec6 introduced all 6 identities into main.",
+      "proposal": "docs/architecture/h2g16/H2G16-SM-202-B2-DIFFERENCES-PROPOSAL.md",
+      "proposedRecords": "docs/architecture/h2g16/H2G16-SM-202-B2-PROPOSED-RECORDS.json",
+      "expectedCounts": {
+        "historicalAdditions": 1091,
+        "semanticTransitionSuccessors": 3,
+        "contractTransitions": 1,
+        "totalRecords": 1099,
+        "legacyApprovedChanges": 51
+      },
+      "authorizedIdentitySetDigest": "fd2cb66fb2bb56a7344325dad067fcb480e860dfc739100e5f21b0a0f327b5f8"
     }
   },
   "contractTransitions": [
@@ -11057,6 +11075,66 @@
       "acceptanceCategory": "historical-addition",
       "rationale": "SM-202-B1 net-new passing Core warm-reopen option-DOM-reuse assertion. Proposed for ratification under TL-H2G16-SM202-B1-001: candidate-only identity (baselineStatus=missing) observed passing on PR #226 candidate 2db5e48; introduced by 70514b9 (PR #226 SM-202-B1 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
       "technicalLeadDecision": "TL-H2G16-SM202-B1-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: does not re-sync an already-mounted row on every later chunk",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
+      "introducingSubject": "perf(sm-202): sync option ARIA incrementally during chunked rendering",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-202-B2 net-new passing Core chunked-render accessibility-sync assertion. Proposed for ratification under TL-H2G16-SM202-B2-001: candidate-only identity (baselineStatus=missing) observed passing on PR #231 candidate 9775ec6; introduced by 9775ec6 (PR #231 SM-202-B2 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: keeps per-row ARIA write count constant as the chunk count doubles",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
+      "introducingSubject": "perf(sm-202): sync option ARIA incrementally during chunked rendering",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-202-B2 net-new passing Core chunked-render accessibility-sync assertion. Proposed for ratification under TL-H2G16-SM202-B2-001: candidate-only identity (baselineStatus=missing) observed passing on PR #231 candidate 9775ec6; introduced by 9775ec6 (PR #231 SM-202-B2 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: keeps the final option ARIA identical to the full sync (role, selected, disabled)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
+      "introducingSubject": "perf(sm-202): sync option ARIA incrementally during chunked rendering",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-202-B2 net-new passing Core chunked-render accessibility-sync assertion. Proposed for ratification under TL-H2G16-SM202-B2-001: candidate-only identity (baselineStatus=missing) observed passing on PR #231 candidate 9775ec6; introduced by 9775ec6 (PR #231 SM-202-B2 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: applies aria-selected to the selected row after a selection in the chunked list",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
+      "introducingSubject": "perf(sm-202): sync option ARIA incrementally during chunked rendering",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-202-B2 net-new passing Core chunked-render accessibility-sync assertion. Proposed for ratification under TL-H2G16-SM202-B2-001: candidate-only identity (baselineStatus=missing) observed passing on PR #231 candidate 9775ec6; introduced by 9775ec6 (PR #231 SM-202-B2 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: applies option ARIA to custom-renderer rows as each chunk mounts",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
+      "introducingSubject": "perf(sm-202): sync option ARIA incrementally during chunked rendering",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-202-B2 net-new passing Core chunked-render accessibility-sync assertion. Proposed for ratification under TL-H2G16-SM202-B2-001: candidate-only identity (baselineStatus=missing) observed passing on PR #231 candidate 9775ec6; introduced by 9775ec6 (PR #231 SM-202-B2 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: has option ARIA on the first chunk while the rest is still rendering",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede",
+      "introducingSubject": "perf(sm-202): sync option ARIA incrementally during chunked rendering",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "SM-202-B2 net-new passing Core chunked-render accessibility-sync assertion. Proposed for ratification under TL-H2G16-SM202-B2-001: candidate-only identity (baselineStatus=missing) observed passing on PR #231 candidate 9775ec6; introduced by 9775ec6 (PR #231 SM-202-B2 implementation commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-001"
     }
   ],
   "legacyApprovedChanges": [
@@ -11522,7 +11600,7 @@
   ],
   "counts": {
     "legacyApprovedChanges": 51,
-    "historicalAdditions": 1085,
+    "historicalAdditions": 1091,
     "semanticTransitionSuccessors": 3,
     "contractTransitions": 1
   }

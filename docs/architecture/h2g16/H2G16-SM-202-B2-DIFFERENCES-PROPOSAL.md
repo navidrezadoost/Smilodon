@@ -1,14 +1,23 @@
 # H.2G.16 — SM-202-B2: Governance Proposal for the 6 Candidate-Only Differences
 
-**Status: PROPOSED — TL-H2G16-SM202-B2-001 (PENDING).**
+**Status: RATIFIED — TL-H2G16-SM202-B2-001 (APPROVED).**
 
-> **What this is.** On PR #231 candidate `9775ec6` the certified-baseline comparison
-> reports 6 differences, all candidate-only `missing → passed` identities from the new
+> **Ratification (TL-H2G16-SM202-B2-001).** Technical Lead approved. PR #231 was merged into
+> `main` at `e7f0e133d4dd7eeea3b24f9a566c50930cfa60f1` (PR #230 evidence merged at
+> `890d3a7e399c6b4bd5e08f4661b9f7f5e2e1f4de`) **without** the H.2G.16 acceptance records,
+> leaving `main`'s certified-baseline comparison red (`differenceCount 6`, CI run
+> `49554023571` at `e7f0e13`). The 6 records in §2/§3 are appended to
+> `docs/architecture/h2g16/historical-acceptance-manifest.json` by this governance-only
+> change `chore/h2g16-sm202-b2-ratification` (PR targeting `main`). The assertion identities
+> and their authorized `missing → passed` transitions are unchanged from the reviewed
+> proposal. See `H2G16-SM-202-B2-DECISION.md`.
+>
+> **Original proposal (now ratified).** On PR #231 candidate `9775ec6` the
+> certified-baseline comparison reported 6 differences, all candidate-only
+> `missing → passed` identities from the new
 > `packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts` (introduced by `9775ec6`).
 > The acceptance manifest is immutable and only updated by a Technical-Lead-ratified
-> governance change, so this document records the bounded proposal (exact identities,
-> expected digest, mechanical change) **without modifying the manifest or weakening the
-> gate**. No manifest change is made in PR #231. This mirrors
+> governance change; PR #231 itself did not modify it or weaken the gate. This mirrors
 > `H2G16-SM-202-B1-DIFFERENCES-PROPOSAL.md` (TL-H2G16-SM202-B1-001).
 
 ## 1. What the gate currently reports
@@ -55,7 +64,7 @@ volume/timing, not the ARIA contract).
 5. `core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: applies option ARIA to custom-renderer rows as each chunk mounts`
 6. `core-unit :: packages/core/tests/sm202-b2-incremental-a11y-sync.spec.ts :: SM-202-B2 chunked rendering: per-chunk accessibility sync is incremental :: has option ARIA on the first chunk while the rest is still rendering`
 
-## 3. Applied acceptance (the exact mechanical change, when ratified)
+## 3. Applied acceptance (the exact mechanical change, as ratified by TL-H2G16-SM202-B2-001)
 
 Append 6 `historical-addition` records to `records[]` of
 `docs/architecture/h2g16/historical-acceptance-manifest.json` (the exact objects are in
@@ -98,11 +107,11 @@ the 6 new test titles).
 
 ## 6. Ratification record
 
-1. **Technical Lead**: **PENDING** — `TL-H2G16-SM202-B2-001`.
-2. On approval, a separate governance-only change appends the 6 records (§3) to
-   `docs/architecture/h2g16/historical-acceptance-manifest.json`, updates
-   `authorizedIdentitySetDigest` (count 1099, digest `fd2cb66f…`) and
+1. **Technical Lead**: **APPROVED** as `TL-H2G16-SM202-B2-001`.
+2. The separate governance-only change `chore/h2g16-sm202-b2-ratification` appends the 6
+   records (§3) to `docs/architecture/h2g16/historical-acceptance-manifest.json`, updates
+   `authorizedIdentitySetDigest` (count 1099, digest
+   `fd2cb66fb2bb56a7344325dad067fcb480e860dfc739100e5f21b0a0f327b5f8`) and
    `counts.historicalAdditions` (1091), and records `TL-H2G16-SM202-B2-001` in the
-   `decisions` map. Until then the certified-baseline comparison stays red on this
-   candidate **only** for these 6 new identities, exactly as it did for B1 before
-   `TL-H2G16-SM202-B1-001` was ratified.
+   `decisions` map. All 1093 prior records and the certified baseline `c1e95d6` are
+   preserved unchanged. See `H2G16-SM-202-B2-DECISION.md` for the verified result.
