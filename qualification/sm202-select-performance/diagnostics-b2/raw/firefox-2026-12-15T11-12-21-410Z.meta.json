@@ -1,0 +1,9 @@
+{
+  "browser": "firefox",
+  "version": "148.0.2",
+  "rawPath": "qualification/sm202-select-performance/diagnostics-b2/raw/firefox-2026-12-15T11-12-21-410Z.jsonl",
+  "sha256": "843ad5d3a19b91f9b3bdafc4da3834c0d7e13d1cf13e2f05878f9293ac0c17b7",
+  "sourceTreeSha": "60ea8207d5d904a5d4cec2b58cdcc106acb5622b",
+  "sourceCommitSha": "c5e8d0ed020119906fae7f470f326e395d9893e5",
+  "diagnostic": true
+}

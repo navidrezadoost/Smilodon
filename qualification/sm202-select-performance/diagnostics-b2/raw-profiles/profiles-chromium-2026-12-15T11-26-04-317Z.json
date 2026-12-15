@@ -1,0 +1,567 @@
+{
+  "browser": "chromium",
+  "version": "147.0.7727.15",
+  "sourceCommitSha": "c5e8d0ed020119906fae7f470f326e395d9893e5",
+  "samples": [
+    {
+      "cell": "native-single-1000",
+      "workload": "coldOpen",
+      "n": 3,
+      "meanElapsedMs": 296.53,
+      "meanTotalSelfMs": 321.08,
+      "topMeanSelfMs": [
+        {
+          "key": "(native) (idle)",
+          "selfMs": 212.8
+        },
+        {
+          "key": "(native) (program)",
+          "selfMs": 53.98
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:339 _render",
+          "selfMs": 14.63
+        },
+        {
+          "key": "packages/core/src/components/enhanced/popup-geometry.ts:49 createsStackingContext",
+          "selfMs": 3.94
+        },
+        {
+          "key": "(native) appendChild",
+          "selfMs": 3.77
+        },
+        {
+          "key": "(native) setAttribute",
+          "selfMs": 3.05
+        },
+        {
+          "key": "(native) remove",
+          "selfMs": 2.6
+        },
+        {
+          "key": "packages/core/src/components/enhanced/dom-realizer.ts:91 decorateBuiltInOption",
+          "selfMs": 1.87
+        },
+        {
+          "key": "packages/core/src/components/enhanced/open-selected-scroll.ts:100 schedule",
+          "selfMs": 1.42
+        },
+        {
+          "key": "(native) (garbage collector)",
+          "selfMs": 1.37
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2738 _syncRenderedOptionAccessibility",
+          "selfMs": 1.2
+        },
+        {
+          "key": "(native) rows",
+          "selfMs": 1.1
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:359",
+          "selfMs": 1.04
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:6145",
+          "selfMs": 1.04
+        },
+        {
+          "key": "(native) getAttribute",
+          "selfMs": 1.02
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:57 constructor",
+          "selfMs": 0.93
+        },
+        {
+          "key": "(native) getAnimations",
+          "selfMs": 0.77
+        },
+        {
+          "key": "(native) add",
+          "selfMs": 0.76
+        },
+        {
+          "key": "(native) focus",
+          "selfMs": 0.76
+        },
+        {
+          "key": "(native) idle/native",
+          "selfMs": 0.69
+        },
+        {
+          "key": "(native) createElement",
+          "selfMs": 0.68
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:90 _initializeStyles",
+          "selfMs": 0.6
+        },
+        {
+          "key": "(native) addEventListener",
+          "selfMs": 0.6
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:218 ...options.optionKeys.map",
+          "selfMs": 0.52
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5842 _computeRealizedOptionStateKey",
+          "selfMs": 0.43
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:79 SelectKey>",
+          "selfMs": 0.34
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:72 connectedCallback",
+          "selfMs": 0.34
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5494 _appendMountedVirtualizationTargets",
+          "selfMs": 0.26
+        },
+        {
+          "key": "(native) removeAttribute",
+          "selfMs": 0.2
+        },
+        {
+          "key": "(native) querySelectorAll",
+          "selfMs": 0.17
+        }
+      ],
+      "perSample": [
+        {
+          "elapsedMs": 506.1,
+          "totalSelfMs": 528.92
+        },
+        {
+          "elapsedMs": 195,
+          "totalSelfMs": 219.69
+        },
+        {
+          "elapsedMs": 188.5,
+          "totalSelfMs": 214.64
+        }
+      ]
+    },
+    {
+      "cell": "native-single-1000",
+      "workload": "warmReopen",
+      "n": 3,
+      "meanElapsedMs": 14.63,
+      "meanTotalSelfMs": 39.13,
+      "topMeanSelfMs": [
+        {
+          "key": "(native) (program)",
+          "selfMs": 24.17
+        },
+        {
+          "key": "packages/core/src/components/enhanced/popup-geometry.ts:49 createsStackingContext",
+          "selfMs": 10.72
+        },
+        {
+          "key": "(native) getAttribute",
+          "selfMs": 0.34
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5473 _getMountedVirtualizationKeys",
+          "selfMs": 0.26
+        },
+        {
+          "key": "(native) idle/native",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5842 _computeRealizedOptionStateKey",
+          "selfMs": 0.26
+        },
+        {
+          "key": "(native) rows",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/components/enhanced/open-selected-scroll.ts:100 schedule",
+          "selfMs": 0.17
+        },
+        {
+          "key": "(native) hasAttribute",
+          "selfMs": 0.17
+        },
+        {
+          "key": "(native) setAttribute",
+          "selfMs": 0.17
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:205 SelectKey>",
+          "selfMs": 0.17
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5888 _renderOptions",
+          "selfMs": 0.17
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:3503 _getSelectableOptions",
+          "selfMs": 0.17
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2738 _syncRenderedOptionAccessibility",
+          "selfMs": 0.17
+        },
+        {
+          "key": "(native) evaluate",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2742 this._optionsContainer.querySelectorAll<HTMLElement>",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:21 setBooleanAttribute",
+          "selfMs": 0.09
+        },
+        {
+          "key": "(native) getAnimations",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:698",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:1351 _ensureRegistryCurrent",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:1473 _dispatchActiveKey",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5917 this._state.loadedItems.forEach",
+          "selfMs": 0.09
+        },
+        {
+          "key": "(native) now",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:37 SelectKey>",
+          "selfMs": 0.09
+        },
+        {
+          "key": "(native) (idle)",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:3662 _announce",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5476 .filter",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5478 .map",
+          "selfMs": 0.09
+        },
+        {
+          "key": "packages/core/src/engine/selection-policy.ts:34 SelectKey>",
+          "selfMs": 0.09
+        },
+        {
+          "key": "(native) removeAttribute",
+          "selfMs": 0.09
+        }
+      ],
+      "perSample": [
+        {
+          "elapsedMs": 15.4,
+          "totalSelfMs": 41.11
+        },
+        {
+          "elapsedMs": 14,
+          "totalSelfMs": 38.74
+        },
+        {
+          "elapsedMs": 14.5,
+          "totalSelfMs": 37.53
+        }
+      ]
+    },
+    {
+      "cell": "native-single-10000",
+      "workload": "coldOpen",
+      "n": 3,
+      "meanElapsedMs": 2403.33,
+      "meanTotalSelfMs": 2441.59,
+      "topMeanSelfMs": [
+        {
+          "key": "(native) (program)",
+          "selfMs": 1029.55
+        },
+        {
+          "key": "(native) (idle)",
+          "selfMs": 356.83
+        },
+        {
+          "key": "(native) setAttribute",
+          "selfMs": 180.78
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:339 _render",
+          "selfMs": 132.06
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2742 this._optionsContainer.querySelectorAll<HTMLElement>",
+          "selfMs": 92.79
+        },
+        {
+          "key": "(native) getAttribute",
+          "selfMs": 81.57
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2738 _syncRenderedOptionAccessibility",
+          "selfMs": 78.77
+        },
+        {
+          "key": "(native) rows",
+          "selfMs": 76.85
+        },
+        {
+          "key": "(native) querySelectorAll",
+          "selfMs": 48.67
+        },
+        {
+          "key": "(native) appendChild",
+          "selfMs": 44.42
+        },
+        {
+          "key": "(native) (garbage collector)",
+          "selfMs": 27.29
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:218 ...options.optionKeys.map",
+          "selfMs": 25.74
+        },
+        {
+          "key": "(native) idle/native",
+          "selfMs": 25.47
+        },
+        {
+          "key": "(native) remove",
+          "selfMs": 24.44
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:79 SelectKey>",
+          "selfMs": 19.5
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5494 _appendMountedVirtualizationTargets",
+          "selfMs": 18.66
+        },
+        {
+          "key": "packages/core/src/components/enhanced/dom-realizer.ts:91 decorateBuiltInOption",
+          "selfMs": 16.2
+        },
+        {
+          "key": "(native) removeAttribute",
+          "selfMs": 14.04
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:188 SelectKey>",
+          "selfMs": 11.56
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2756",
+          "selfMs": 10.24
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:21 setBooleanAttribute",
+          "selfMs": 10.06
+        },
+        {
+          "key": "(native) querySelector",
+          "selfMs": 9.74
+        },
+        {
+          "key": "(native) addEventListener",
+          "selfMs": 8.35
+        },
+        {
+          "key": "(native) createElement",
+          "selfMs": 5.58
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:57 constructor",
+          "selfMs": 5.12
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:205 SelectKey>",
+          "selfMs": 3.07
+        },
+        {
+          "key": "packages/core/src/components/select-option.ts:359",
+          "selfMs": 3.06
+        }
+      ],
+      "perSample": [
+        {
+          "elapsedMs": 2400.2,
+          "totalSelfMs": 2436.73
+        },
+        {
+          "elapsedMs": 2387.4,
+          "totalSelfMs": 2426.63
+        },
+        {
+          "elapsedMs": 2422.4,
+          "totalSelfMs": 2461.41
+        }
+      ]
+    },
+    {
+      "cell": "native-single-10000",
+      "workload": "warmReopen",
+      "n": 3,
+      "meanElapsedMs": 143.37,
+      "meanTotalSelfMs": 192.82,
+      "topMeanSelfMs": [
+        {
+          "key": "packages/core/src/components/enhanced/popup-geometry.ts:49 createsStackingContext",
+          "selfMs": 110.31
+        },
+        {
+          "key": "(native) (program)",
+          "selfMs": 49.33
+        },
+        {
+          "key": "(native) getAttribute",
+          "selfMs": 4.29
+        },
+        {
+          "key": "(native) hasAttribute",
+          "selfMs": 3.16
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5473 _getMountedVirtualizationKeys",
+          "selfMs": 2.81
+        },
+        {
+          "key": "(native) setAttribute",
+          "selfMs": 2.64
+        },
+        {
+          "key": "(native) rows",
+          "selfMs": 2.39
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2738 _syncRenderedOptionAccessibility",
+          "selfMs": 1.63
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:3503 _getSelectableOptions",
+          "selfMs": 1.54
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5888 _renderOptions",
+          "selfMs": 1.43
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5478 .map",
+          "selfMs": 1.2
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5842 _computeRealizedOptionStateKey",
+          "selfMs": 1.13
+        },
+        {
+          "key": "(native) idle/native",
+          "selfMs": 0.76
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2742 this._optionsContainer.querySelectorAll<HTMLElement>",
+          "selfMs": 0.76
+        },
+        {
+          "key": "packages/core/src/components/enhanced/render-planning.ts:105 filteredKeys.forEach",
+          "selfMs": 0.68
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5476 .filter",
+          "selfMs": 0.6
+        },
+        {
+          "key": "packages/core/src/components/enhanced/render-planning.ts:84 buildLegacyRenderPlan",
+          "selfMs": 0.51
+        },
+        {
+          "key": "(native) querySelectorAll",
+          "selfMs": 0.5
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:218 ...options.optionKeys.map",
+          "selfMs": 0.35
+        },
+        {
+          "key": "packages/core/src/engine/accessibility.ts:205 SelectKey>",
+          "selfMs": 0.34
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5455 _deriveVirtualizationScope",
+          "selfMs": 0.34
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:108 SelectKey>",
+          "selfMs": 0.34
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:2756",
+          "selfMs": 0.26
+        },
+        {
+          "key": "(native) removeAttribute",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/components/enhanced/render-planning.ts:91 .map",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/platform/web/accessibility-effects.ts:79 SelectKey>",
+          "selfMs": 0.26
+        },
+        {
+          "key": "(native) (garbage collector)",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:5474",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:3521 .map",
+          "selfMs": 0.26
+        },
+        {
+          "key": "packages/core/src/components/enhanced-select.ts:1523 indices.map",
+          "selfMs": 0.17
+        }
+      ],
+      "perSample": [
+        {
+          "elapsedMs": 122.7,
+          "totalSelfMs": 167.48
+        },
+        {
+          "elapsedMs": 121.5,
+          "totalSelfMs": 168.58
+        },
+        {
+          "elapsedMs": 185.9,
+          "totalSelfMs": 242.4
+        }
+      ]
+    }
+  ]
+}

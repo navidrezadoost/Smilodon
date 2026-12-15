@@ -1,0 +1,89 @@
+{
+  "diagnostic": true,
+  "browser": "chromium",
+  "version": "147.0.7727.15",
+  "target": {
+    "identity": 1,
+    "x": 203.99999618530273,
+    "y": 150.8430404663086
+  },
+  "convergenceMs": 23,
+  "quiesce": {
+    "rows": 1000,
+    "settleMs": 271.90000000037253
+  },
+  "gate": {
+    "valid": true,
+    "reasons": [],
+    "selectedValues": [
+      1
+    ],
+    "changeCount": 1
+  },
+  "rowCountAfterSelect": 1000,
+  "selection": {
+    "selected": [
+      1
+    ],
+    "changeLog": null,
+    "open": true,
+    "rows": 1000
+  },
+  "reopenMs": 16.5,
+  "selectRenderCalls": [
+    {
+      "reused": false,
+      "beforeCount": 1000,
+      "afterCount": 80,
+      "keyAfter": false
+    }
+  ],
+  "reopenRenderCalls": [
+    {
+      "reused": true,
+      "beforeCount": 1000,
+      "afterCount": 1000,
+      "keyAfter": true
+    }
+  ],
+  "selectProbe": {
+    "_renderSingleOption": {
+      "count": 1000,
+      "inclusiveMs": 21.1,
+      "selfMs": 21.1
+    },
+    "_syncRenderedOptionAccessibility": {
+      "count": 13,
+      "inclusiveMs": 6.4,
+      "selfMs": 6.4
+    },
+    "_selectOption": {
+      "count": 1,
+      "inclusiveMs": 7.9,
+      "selfMs": 2.3
+    },
+    "_renderOptions": {
+      "count": 1,
+      "inclusiveMs": 5.6,
+      "selfMs": 3
+    }
+  },
+  "reopenProbe": {
+    "_renderSingleOption": {
+      "count": 0,
+      "inclusiveMs": 0,
+      "selfMs": 0
+    },
+    "_renderOptions": {
+      "count": 1,
+      "inclusiveMs": 2.2,
+      "selfMs": 0
+    },
+    "_computeRealizedOptionStateKey": {
+      "count": 1,
+      "inclusiveMs": 0.1,
+      "selfMs": 0.1
+    }
+  },
+  "errors": []
+}
