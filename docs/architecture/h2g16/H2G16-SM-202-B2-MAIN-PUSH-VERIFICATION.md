@@ -107,3 +107,29 @@ This record does not claim those failures are fixed or harmless. The prior
 This verification record is documentation only. It adds no manifest record, changes no
 count or digest, and includes no production source, test, dependency, workflow, or
 comparison-script change. Issue #202 remains open.
+
+## 6. Merge of this record and subsequent `main` push (`56e65bc`)
+
+This record itself was merged by the maintainer `navidrezadoost` as PR #233 at
+`2026-12-15T15:20:05Z` → merge commit `56e65bcb0a67c06bf8aec676e98cd269b5d08262`
+(tree `1be131bb0532352bb3081fedbcc0933ff85b617f`, parents `6a2e0dc` + `bb6629b`).
+
+`H.2G.16 Qualification Readiness` run `49574452107` (event `push`, head `56e65bc`) is
+**success** on attempt 3, all 5 jobs passed. The comparison job `152656285028` reported
+`status PASS`, `candidateCommit 56e65bc`, `candidateTreeHash 7a740756…`,
+`baselineAssertions 703` / `candidateAssertions 1808`,
+`accepted == expected == 1150`, `acceptanceManifestDigest fd2cb66f…`,
+`differenceCount 0`, `commandFailureCount 0`.
+
+Attempt 1 failed only in `Locked build, type, unit, and contract checks (Node 22)`:
+`scripts/test-react-native-native-types.mjs` runs a floating `npm install` in a
+temporary consumer, which hit `ETARGET No matching version found for
+@babel/helpers@^7.29.20`. Attempt 2 failed with the same class (`E404
+.../helpers-7.29.20.tgz is not in this registry`). The tarball became available on the
+registry a few minutes later and attempt 3 passed. This is external npm registry
+publish-lag, not related to this documentation-only change; no workflow or script was
+modified.
+
+Other main-push workflows on `56e65bc`: `Phase 4 Certification` success,
+`Deploy Smilodon Documentation` success, `CI` failure (same pre-existing E2E failures as
+§2), `Tests` pending at the time of writing.
