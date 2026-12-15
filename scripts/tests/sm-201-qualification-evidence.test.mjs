@@ -1334,3 +1334,132 @@ test('SM-201 PROVENANCE — REJECT: untrusted local-diagnostic submitted as host
     g.cleanup();
   }
 });
+
+/* ======================================================================== */
+/* TL-SM201-CI-PR228-FINAL-002 — missing mandatory hosted metadata        */
+/*                                                                          */
+/* Review found two metadata gaps that a hosted environment variable must  */
+/* NOT be able to paper over:                                               */
+/*   1. Missing GITHUB_REF was accepted as main-commit.                      */
+/*   2. Missing event.repository (payload repository identity) was accepted  */
+/*      as main-commit because GITHUB_REPOSITORY alone was trusted.          */
+/* Both are now REQUIRED hosted-provenance fields and must fail closed:      */
+/* checkoutPolicy=invalid and certification fails with an actionable reason. */
+/* Each test removes exactly ONE field and leaves all other event/checkout  */
+/* information valid, against a real two-parent merge checkout on main.      */
+/* ======================================================================== */
+
+test('SM-201 PROVENANCE — REJECT: missing GITHUB_REF fails closed (certification)', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    assert.equal(checkout.parentShas.length, 2, 'fixture must be a real 2-parent merge commit');
+
+    // Everything valid EXCEPT GITHUB_REF (removed). event.ref/after and
+    // GITHUB_REPOSITORY/GITHUB_EVENT_NAME/GITHUB_SHA are all valid and consistent.
+    const env = pushMainEnv(g.commit);
+    delete env.GITHUB_REF;
+    const event = pushMainEvent(g.commit);
+
+    // (a) Shared classifier: missing GITHUB_REF -> invalid (a valid event.ref may
+    //     not silently substitute for the required GITHUB_REF).
+    const cls = classifyCheckoutFromEventContext({
+      hosted: true,
+      eventName: env.GITHUB_EVENT_NAME,
+      ref: null,
+      repository: env.GITHUB_REPOSITORY,
+      headSha: env.GITHUB_SHA,
+      event,
+    });
+    assert.equal(cls.policy, 'invalid');
+    assert.ok(cls.reasons.some((r) => r.includes('missing GITHUB_REF')), JSON.stringify(cls.reasons));
+
+    // (b) CLI expectation derivation: invalid with actionable reasons.
+    const wf = deriveExpectedWorkflow(env, event);
+    assert.equal(wf.checkoutPolicy, 'invalid');
+    assert.ok(wf.invalidReasons.some((r) => r.includes('missing GITHUB_REF')));
+
+    // (c) Report-side classifier (Playwright config): invalid.
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: env.GITHUB_EVENT_NAME,
+        ref: null,
+        repository: env.GITHUB_REPOSITORY,
+        headSha: env.GITHUB_SHA,
+        event,
+      }),
+      'invalid',
+    );
+
+    // (d) Full validator: the CLI derives the expectation from the SAME env/event
+    //     (checkoutPolicy 'invalid'), so a report claiming main-commit (what the old
+    //     classifier produced) is rejected. (cliContext wires expectedWorkflow from
+    //     deriveExpectedWorkflow — it does not hand-build a 'main-commit' expectation.)
+    const { ctx } = cliContext({ checkout, env, event });
+    assert.equal(ctx.expectedWorkflow.checkoutPolicy, 'invalid');
+    const report = reportForCheckout(checkout, { policy: 'main-commit' });
+    expectInvalid(report, ctx, (r) => r.includes('provenance checkoutPolicy'));
+  } finally {
+    g.cleanup();
+  }
+});
+
+test('SM-201 PROVENANCE — REJECT: missing event.repository fails closed (certification)', () => {
+  const g = mergeCommitOnMain();
+  try {
+    const checkout = observeCheckout({ cwd: g.repo });
+    assert.equal(checkout.parentShas.length, 2, 'fixture must be a real 2-parent merge commit');
+
+    // Everything valid EXCEPT the payload's repository identity: event.repository
+    // is absent (and no other repository field is available in the payload).
+    // GITHUB_REPOSITORY is still the valid trusted repository value.
+    const env = pushMainEnv(g.commit);
+    const event = { ref: TRUSTED_MAIN_REF, after: g.commit }; // NO repository field
+
+    // (a) Shared classifier: absent event.repository -> invalid. A valid
+    //     GITHUB_REPOSITORY env var must NOT substitute for the event's own
+    //     repository identity.
+    const cls = classifyCheckoutFromEventContext({
+      hosted: true,
+      eventName: env.GITHUB_EVENT_NAME,
+      ref: env.GITHUB_REF,
+      repository: env.GITHUB_REPOSITORY,
+      headSha: env.GITHUB_SHA,
+      event,
+    });
+    assert.equal(cls.policy, 'invalid');
+    assert.ok(
+      cls.reasons.some((r) => r.includes('event payload is missing repository.full_name')),
+      JSON.stringify(cls.reasons),
+    );
+
+    // (b) CLI expectation derivation: invalid with actionable reasons.
+    const wf = deriveExpectedWorkflow(env, event);
+    assert.equal(wf.checkoutPolicy, 'invalid');
+    assert.ok(wf.invalidReasons.some((r) => r.includes('missing repository.full_name')));
+
+    // (c) Report-side classifier (Playwright config): invalid.
+    assert.equal(
+      inferCheckoutPolicy(checkout, {
+        hosted: true,
+        eventName: env.GITHUB_EVENT_NAME,
+        ref: env.GITHUB_REF,
+        repository: env.GITHUB_REPOSITORY,
+        headSha: env.GITHUB_SHA,
+        event,
+      }),
+      'invalid',
+    );
+
+    // (d) Full validator: the CLI derives the expectation from the SAME env/event
+    //     (checkoutPolicy 'invalid'), so a report claiming main-commit (what the old
+    //     classifier produced) is rejected.
+    const { ctx } = cliContext({ checkout, env, event });
+    assert.equal(ctx.expectedWorkflow.checkoutPolicy, 'invalid');
+    const report = reportForCheckout(checkout, { policy: 'main-commit' });
+    expectInvalid(report, ctx, (r) => r.includes('provenance checkoutPolicy'));
+  } finally {
+    g.cleanup();
+  }
+});
