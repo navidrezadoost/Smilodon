@@ -1,0 +1,9 @@
+{
+  "browser": "chromium",
+  "version": "147.0.7727.15",
+  "rawPath": "qualification/sm202-select-performance/diagnostics-b2/raw/chromium-2026-12-15T11-11-03-317Z.jsonl",
+  "sha256": "2c6063a4f85c8984d19bf79ff6e90c150392a395394569d58978c2d427b00348",
+  "sourceTreeSha": "60ea8207d5d904a5d4cec2b58cdcc106acb5622b",
+  "sourceCommitSha": "c5e8d0ed020119906fae7f470f326e395d9893e5",
+  "diagnostic": true
+}
