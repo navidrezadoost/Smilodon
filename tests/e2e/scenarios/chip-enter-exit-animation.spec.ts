@@ -195,12 +195,40 @@ test.describe('Core selected chip enter and exit motion', () => {
     expect((await ownedKeyframes(beta)).length).toBeGreaterThanOrEqual(1);
     expect(await ownedDurationsSeconds(beta)).toContain(0.12);
 
-    await chipByLabel(host, 'Alpha Pharmaceutical').locator('[part="chip-remove"]').click();
-    const exiting = host.locator('[part="chip-exiting"]');
-    await expect(exiting).toBeAttached();
+    // Remove Alpha and observe the exiting chip from the component's own render
+    // cycle. The exit is presenter-owned (WAAPI) and finishes by removing the
+    // chip, so a locator poll can miss it under load; the activation and the
+    // observation are therefore issued in the same page task.
+    const alphaRemove = chipByLabel(host, 'Alpha Pharmaceutical').locator('[part="chip-remove"]');
+    const removeHandle = await alphaRemove.elementHandle({ timeout: 5000 });
+    if (!removeHandle) throw new Error('remove control was not rendered');
+    const exitSnapshot = await removeHandle.evaluate((button: HTMLElement) => {
+      // The remove button lives inside the host's shadow root, so `closest`
+      // cannot reach the host; `getRootNode().host` is the shadow host.
+      const hostElement = (button.getRootNode() as ShadowRoot).host as HTMLElement | undefined;
+      const shadowRoot = hostElement?.shadowRoot;
+      if (!shadowRoot) return null;
+      button.click();
+      const exitingChip = shadowRoot.querySelector<HTMLElement>('[part="chip-exiting"]');
+      if (!exitingChip) return null;
+      return {
+        attached: exitingChip.isConnected,
+        part: exitingChip.getAttribute('part'),
+        animations: exitingChip.getAnimations().map((a) => ({
+          keyframes: (a.effect as KeyframeEffect | null)?.getKeyframes?.() ?? [],
+          duration: Number((a.effect as KeyframeEffect | null)?.getComputedTiming?.().duration ?? 0),
+        })),
+      };
+    });
+    await removeHandle.dispose();
+    expect(exitSnapshot).not.toBeNull();
+    expect(exitSnapshot!.attached).toBe(true);
+    expect(exitSnapshot!.part).toBe('chip-exiting');
     // Built-in badgeExit is cloned into a presenter-owned WAAPI animation.
-    expect((await ownedKeyframes(exiting)).length).toBeGreaterThanOrEqual(1);
-    await expect(exiting).toHaveCount(0, { timeout: 1000 });
+    const ownedExit = exitSnapshot!.animations.filter((animation) => animation.keyframes.length > 0);
+    expect(ownedExit.length).toBeGreaterThanOrEqual(1);
+    expect(ownedExit.map((animation) => animation.duration)).toContain(180);
+    await expect(host.locator('[part="chip-exiting"]')).toHaveCount(0, { timeout: 1000 });
   });
 
   test('immediately removes exiting nodes when motion is disabled or reduced', async ({ page }) => {

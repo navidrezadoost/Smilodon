@@ -279,6 +279,12 @@ test.describe('Selected label and search query tooltip #121 #129 @all', () => {
       const viewport = (element as HTMLElement).shadowRoot!.querySelector<HTMLElement>('.input-content')!;
       viewport.scrollLeft = 0;
     });
+    // The pointer is still parked where the chip used to be, which scrolling the viewport
+    // back to 0 puts directly over the label again. A hover that asks the mouse to move to
+    // a point it already occupies does not reliably produce a fresh pointerover on WebKit,
+    // so the label's hover handler never runs and the tooltip (hidden by the off-screen
+    // measurement refresh) stays hidden. Move away first so the re-hover is a real entry.
+    await page.mouse.move(1, 1);
     await label.hover();
     await expect(popup).toBeVisible();
     await expect(popup).toHaveText(longLabel);
