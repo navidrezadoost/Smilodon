@@ -18,16 +18,36 @@ export interface ApplyAccessibilityEffectOptions {
   applyFocus?: boolean;
 }
 
+/**
+ * SM-202 write efficiency: every attribute write below is conditional on the
+ * element's live attribute value. Setting an attribute to the value it already
+ * has still mutates the DOM (attribute-change records, custom-element
+ * `attributeChangedCallback`, style invalidation and, in the browser, the
+ * whole row accessibility subtree); removing an absent attribute is a no-op
+ * but still pays for the call. The DOM is the source of truth here — the
+ * comparison reads `getAttribute`, never a mirror of previously applied
+ * state, so an external mutation of a row is re-normalised exactly as before.
+ */
+function sameAttribute(element: HTMLElement, name: string, value: string): boolean {
+  return element.getAttribute(name) === value;
+}
+
 function setBooleanAttribute(element: HTMLElement, name: string, value: boolean): void {
-  element.setAttribute(name, String(value));
+  const next = String(value);
+  if (!sameAttribute(element, name, next)) element.setAttribute(name, next);
 }
 
 function setOptionalAttribute(element: HTMLElement, name: string, value: string | null): void {
   if (value) {
-    element.setAttribute(name, value);
-  } else {
+    if (!sameAttribute(element, name, value)) element.setAttribute(name, value);
+  } else if (element.hasAttribute(name)) {
     element.removeAttribute(name);
   }
+}
+
+/** Set a fixed attribute value only when it differs; never removes. */
+function setFixedAttribute(element: HTMLElement, name: string, value: string): void {
+  if (!sameAttribute(element, name, value)) element.setAttribute(name, value);
 }
 
 function setIdListAttribute(element: HTMLElement, name: string, ids: readonly string[]): void {
@@ -41,13 +61,13 @@ function applyCombobox<TKey extends SelectKey>(
   const combobox = targets.combobox;
   if (!combobox) return;
 
-  combobox.setAttribute('role', effect.role);
+  setFixedAttribute(combobox, 'role', effect.role);
   setBooleanAttribute(combobox, 'aria-expanded', effect.expanded);
   setBooleanAttribute(combobox, 'aria-disabled', effect.disabled);
   setBooleanAttribute(combobox, 'aria-readonly', effect.readonly);
   setBooleanAttribute(combobox, 'aria-required', effect.required);
   setBooleanAttribute(combobox, 'aria-invalid', effect.invalid);
-  combobox.setAttribute('aria-autocomplete', effect.autocomplete);
+  setFixedAttribute(combobox, 'aria-autocomplete', effect.autocomplete);
   setOptionalAttribute(combobox, 'aria-controls', effect.controlsId);
   setIdListAttribute(combobox, 'aria-labelledby', effect.labelledBy);
   setIdListAttribute(combobox, 'aria-describedby', effect.describedBy);
@@ -67,11 +87,11 @@ function applyListbox<TKey extends SelectKey>(
   const listbox = targets.listbox;
   if (!listbox) return;
 
-  listbox.setAttribute('role', effect.role);
-  if (effect.multiple) listbox.setAttribute('aria-multiselectable', 'true');
-  else listbox.removeAttribute('aria-multiselectable');
-  if (effect.busy) listbox.setAttribute('aria-busy', 'true');
-  else listbox.removeAttribute('aria-busy');
+  setFixedAttribute(listbox, 'role', effect.role);
+  if (effect.multiple) setFixedAttribute(listbox, 'aria-multiselectable', 'true');
+  else if (listbox.hasAttribute('aria-multiselectable')) listbox.removeAttribute('aria-multiselectable');
+  if (effect.busy) setFixedAttribute(listbox, 'aria-busy', 'true');
+  else if (listbox.hasAttribute('aria-busy')) listbox.removeAttribute('aria-busy');
   setIdListAttribute(listbox, 'aria-labelledby', effect.labelledBy);
   setOptionalAttribute(listbox, 'aria-label', effect.ariaLabel);
 }
@@ -83,10 +103,10 @@ function applyOption<TKey extends SelectKey>(
   const option = targets.getOptionByKey?.(effect.key);
   if (!option) return;
 
-  option.setAttribute('role', 'option');
+  setFixedAttribute(option, 'role', 'option');
   setBooleanAttribute(option, 'aria-selected', effect.selected);
-  if (effect.disabled) option.setAttribute('aria-disabled', 'true');
-  else option.removeAttribute('aria-disabled');
+  if (effect.disabled) setFixedAttribute(option, 'aria-disabled', 'true');
+  else if (option.hasAttribute('aria-disabled')) option.removeAttribute('aria-disabled');
 }
 
 function applyFocusIntent<TKey extends SelectKey>(
@@ -123,9 +143,11 @@ export function applyAccessibilityEffects<TKey extends SelectKey>(
         break;
       case 'ANNOUNCE':
         if (targets.liveRegion) {
-          targets.liveRegion.setAttribute('aria-live', effect.politeness);
-          targets.liveRegion.setAttribute('aria-atomic', 'true');
-          targets.liveRegion.textContent = effect.message;
+          setFixedAttribute(targets.liveRegion, 'aria-live', effect.politeness);
+          setFixedAttribute(targets.liveRegion, 'aria-atomic', 'true');
+          if (targets.liveRegion.textContent !== effect.message) {
+            targets.liveRegion.textContent = effect.message;
+          }
         }
         break;
       case 'FOCUS_INTENT':
