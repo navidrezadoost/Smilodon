@@ -122,7 +122,10 @@ test.describe('grouped and loading-state styling @vanilla', () => {
 
   test('preserves busy-bucket parts, loading content, empty results, and status accessibility', async ({ page }) => {
     await page.goto(demo);
-    const ids = await page.evaluate(async () => {
+    // Opening a select closes any other open select (single open popup per
+    // document), so the busy select is created and opened on its own and its
+    // assertions run before the empty select is brought into existence.
+    const busyId = await page.evaluate(async () => {
       await customElements.whenDefined('enhanced-select');
       const busy = document.createElement('enhanced-select') as any;
       busy.id = 'busy-style-audit';
@@ -132,17 +135,12 @@ test.describe('grouped and loading-state styling @vanilla', () => {
       busy.setItems([{ value: 'one', label: 'One' }]);
       busy.open();
       busy._setBusy(true);
-
-      const empty = document.createElement('enhanced-select') as any;
-      empty.id = 'empty-style-audit';
-      document.body.append(empty);
-      empty.setItems([]);
-      empty.open();
-      return { busy: busy.id, empty: empty.id };
+      return busy.id;
     });
 
-    const host = page.locator(`#${ids.busy}`);
+    const host = page.locator(`#${busyId}`);
     const bucket = host.locator('[part="loading"]');
+    await expect(host).toHaveAttribute('data-open', 'true');
     await expect(bucket).toHaveAttribute('role', 'status');
     await expect(bucket).toHaveAttribute('aria-live', 'polite');
     await expect(bucket.locator('[part="loading-spinner"]')).toBeVisible();
@@ -151,9 +149,22 @@ test.describe('grouped and loading-state styling @vanilla', () => {
     await expect.poll(() => bucket.evaluate((element) => getComputedStyle(element).gap)).toBe('6px');
 
     await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-    await expect(host.getByRole('status')).toBeVisible();
+    await expect(host).toHaveAttribute('data-open', 'true');
+    await expect(bucket).toBeVisible();
     await expect(bucket.locator('[part="loading-spinner"]')).toHaveAttribute('aria-hidden', 'true');
-    await expect(page.locator(`#${ids.empty} .empty-state`)).toContainText('No options available');
+
+    // Opening the empty select closes the busy select (single open popup per
+    // document), so it is created only after the busy-bucket assertions above
+    // have completed.
+    const emptyId = await page.evaluate(async () => {
+      const empty = document.createElement('enhanced-select') as any;
+      empty.id = 'empty-style-audit';
+      document.body.append(empty);
+      empty.setItems([]);
+      empty.open();
+      return empty.id;
+    });
+    await expect(page.locator(`#${emptyId} .empty-state`)).toContainText('No options available');
   });
 
   test('exposes the manual load-more action and keeps the automatic sentinel invisible and functional', async ({ page }) => {
@@ -178,6 +189,10 @@ test.describe('grouped and loading-state styling @vanilla', () => {
       window.IntersectionObserver = ControlledIntersectionObserver as unknown as typeof IntersectionObserver;
     });
     await page.goto(demo);
+    // Opening a select closes any other open select (single open popup per
+    // document), so each select is created, opened, and inspected on its own.
+    // Opening both before asserting left the first one mid-close-animation,
+    // which made the visibility assertions race the exit animation.
     await page.evaluate(async () => {
       await customElements.whenDefined('enhanced-select');
       const items = Array.from({ length: 20 }, (_, index) => ({ value: `${index}`, label: `Product ${index}` }));
@@ -187,7 +202,19 @@ test.describe('grouped and loading-state styling @vanilla', () => {
       manual.updateConfig({ loadMore: { enabled: true, itemsPerLoad: 2, label: 'Fetch next products' } });
       manual.setItems(items);
       manual.open();
+    });
 
+    const manual = page.locator('#load-more-style-manual');
+    const manualContainer = manual.locator('[part="load-more-container"]');
+    const button = manualContainer.locator('[part="load-more-button"]');
+    await expect(manual).toHaveAttribute('data-open', 'true');
+    await expect(manualContainer).toBeVisible();
+    await expect(button).toHaveText('Fetch next products');
+    await expect(button).toBeVisible();
+    await expect.poll(() => button.evaluate((element) => (element as HTMLButtonElement).tabIndex)).toBe(0);
+
+    await page.evaluate(async () => {
+      const items = Array.from({ length: 20 }, (_, index) => ({ value: `${index}`, label: `Product ${index}` }));
       const automatic = document.createElement('enhanced-select') as any;
       automatic.id = 'load-more-style-auto';
       document.body.append(automatic);
@@ -196,15 +223,8 @@ test.describe('grouped and loading-state styling @vanilla', () => {
       automatic.open();
     });
 
-    const manual = page.locator('#load-more-style-manual');
-    const manualContainer = manual.locator('[part="load-more-container"]');
-    const button = manualContainer.locator('[part="load-more-button"]');
-    await expect(manualContainer).toBeVisible();
-    await expect(button).toHaveText('Fetch next products');
-    await expect(button).toBeVisible();
-    await expect.poll(() => button.evaluate((element) => (element as HTMLButtonElement).tabIndex)).toBe(0);
-
     const host = page.locator('#load-more-style-auto');
+    await expect(host).toHaveAttribute('data-open', 'true');
     const container = host.locator('[part="load-more-container"]');
     const sentinel = container.locator('.infinite-scroll-sentinel');
     await expect(container).toBeVisible();
