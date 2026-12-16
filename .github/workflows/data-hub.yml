@@ -63,7 +63,11 @@ jobs:
 
   qualification-100k:
     name: "@smilodon/data-hub — integrated multi-browser 100k qualification (D1)"
-    runs-on: ubuntu-latest
+    # Pinned (not ubuntu-latest): the runner image label is a moving target and `ubuntu-latest` now
+    # resolves to Ubuntu 26.04, which the pinned Playwright release cannot install system deps for
+    # ("Cannot install dependencies for ubuntu26.04-x64"). Same pin as sm200-hosted-qualification.yml
+    # and the browser jobs in ci.yml/test.yml. Nightlies 49075378963..49732329667 failed here.
+    runs-on: ubuntu-24.04
     # Manual/nightly only: a real-browser 100k lifecycle run across three engines is heavier than
     # the PR job and not needed on every PR.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
