@@ -815,6 +815,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   private _keyboardActiveChangeGeneration = 0;
   private _tracking: TrackingSnapshot = { events: [], styles: [], limitations: [] };
   private _suppressBlurClose = false;
+  // Invalidates a pending delayed blur-close callback when focus is regained
+  // (or a newer blur supersedes it) before the 150ms delay elapses.
+  private _blurCloseGeneration = 0;
   // W1-R5B: render-cycle generations, waiters, timeouts, and supersession are
   // owned by RenderScheduler. The component reads `current` for guards.
   private _renderScheduler = new RenderScheduler();
@@ -2360,6 +2363,9 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     
     // Input focus/blur
     bindings.push({ target: this._input, type: 'focus', listener: () => {
+      // Focus returned before a pending delayed blur close fired: invalidate it
+      // so the reopen is never closed by a stale callback.
+      this._blurCloseGeneration += 1;
       this._runEngineEffects(this._engine.dispatch({ type: 'FOCUS_GAINED' }));
       this._handleOpen();
     } });
@@ -2372,19 +2378,24 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     bindings.push({ target: this._input, type: 'blur', listener: (e) => {
       this._runEngineEffects(this._engine.dispatch({ type: 'FOCUS_LOST' }));
       const related = (e as FocusEvent).relatedTarget as Node | null;
-      if (related && (this._shadow.contains(related) || this._container.contains(related))) {
+      if (this._isFocusWithinComponent(related)) {
         return;
       }
 
-      // Delay to allow option click/focus transitions
+      // Delay to allow option click/focus transitions. The blur may be
+      // superseded by a refocus/reopen before this fires; a generation token
+      // makes a stale callback a no-op (see _blurCloseGeneration).
+      const blurGeneration = ++this._blurCloseGeneration;
       this._setLifecycleTimeout(() => {
+        if (blurGeneration !== this._blurCloseGeneration) {
+          // Focus returned (or another blur superseded this callback).
+          return;
+        }
         if (this._suppressBlurClose) {
           // another pointerdown inside options is in progress; keep open
           return;
         }
-
-        const active = document.activeElement as Node | null;
-        if (active && (this._shadow.contains(active) || this._container.contains(active))) {
+        if (this._isFocusWithinComponent(this._shadow.activeElement as Node | null)) {
           return;
         }
 
@@ -3208,6 +3219,19 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
         this._config.callbacks.onSearch?.(query);
       }, 0);
     }
+  }
+
+  /**
+   * True when `node` is a focus target owned by this component. Focus inside
+   * the open shadow root is reported on `document.activeElement` as the host
+   * (never as a descendant of the shadow root), so `ShadowRoot.contains()`
+   * cannot be used to test it; `ShadowRoot.activeElement` reports the actual
+   * focused element. `_container.contains` keeps working for light-DOM
+   * descendants that render into the container in some adapters.
+   */
+  private _isFocusWithinComponent(node: Node | null): boolean {
+    if (!node) return false;
+    return this._shadow.contains(node) || this._container.contains(node);
   }
 
   private _handleKeydown(e: KeyboardEvent): void {
