@@ -23,6 +23,30 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ---
 
+## [1.25.3] - 2026-12-16
+
+Core `1.25.3` patch (React `1.16.0`, Vanilla `1.13.0`, Vue, Svelte and Solid unchanged; their Core peer ranges `^1.24.0` / `^1.23.0` accept `1.25.3`). Adds selection-change provenance for controlled React integrations, two rendering-performance corrections for large flat lists, and two focus/scroll regression fixes. All changes are additive; no existing public API, DOM contract, or default changed.
+
+### Added
+
+- **Selection-change provenance (SM-201 / SM-201 R1):** `ChangeEventDetail` now carries optional `reason` (`pointer` | `keyboard` | `programmatic` | `external-value-sync`) and `operationId` (present only when the change completes a `setSelectedValues(values, { operationId })` call). New exported types: `ChangeEventProvenance`, `SetSelectedValuesOptions`. `setSelectedValues` accepts an optional second `options` argument. Existing listeners reading only `selectedItems` / `selectedValues` / `selectedIndices` are unaffected. In `@smilodon/react` the controlled `Select` adapter now reconciles native proposals through one ownership path (deferred/rejected proposals restore the committed value without a duplicate callback or loop; async server-side restores are re-checked post-settle under a mount guard).
+
+### Performance
+
+- **Warm-reopen flat-list rendering (SM-202 B1):** a render whose semantic inputs are identical to the currently-realized option DOM (e.g. close and reopen an unchanged flat list) reuses the realized rows instead of tearing down and rebuilding them. Falls back to the full rebuild path whenever any input differs (busy/searching/grouped/guarded virtualization/load-more/infinite-scroll/max-selection/style/renderer identity).
+- **Incremental option ARIA sync during chunked rendering (SM-202 B2):** the chunked render path syncs `role` / `aria-selected` / `aria-disabled` only for the rows the chunk appended instead of re-scanning every mounted row per chunk (was O(N²/chunks); final state unchanged).
+
+### Fixed
+
+- **Popup stays open while focus remains inside the shadow input (#243):** the delayed blur-close callback tested `document.activeElement`, which for focus inside the open shadow root is the host element and never a descendant, so a keyboard-reopened popup could close ~150 ms after opening. Focus and newer blurs now advance a blur generation token so superseded callbacks are no-ops, and the guard tests the actual focused element via `shadowRoot.activeElement`. New cross-browser spec `tests/e2e/scenarios/shadow-focus-blur-lifecycle.spec.ts` (11 tests) covers the focus/blur lifecycle.
+- **Chip-removal scroll correction no longer cancelled by the native clamp (#244):** on batch removal the browser clamps `scrollLeft` to the shrunk post-removal maximum before the next frame's correction flush adopts that offset; the scroll-intent listener in `onMeasure` treated that clamp `scroll` event as manual scroll intent and cancelled the smooth correction. A clamp (offset within 1.5px of the current maximum and below the removal's expected offset) is now ignored as scroll intent.
+
+### Tests
+
+- New core specs: `packages/core/tests/change-event-provenance.spec.ts`, `sm202-b1-warm-reopen-reuse.spec.ts`, `sm202-b2-incremental-a11y-sync.spec.ts`, and the stability-002 diagnostic/investigation specs. React: `sm201-operation-identity.spec.tsx`, `sm201-r1-correlation-counterexamples.spec.tsx`, `sm202-b2-stability-002-react.spec.tsx`. E2E: `tests/e2e/scenarios/shadow-focus-blur-lifecycle.spec.ts` (new) and the made-deterministic `tests/e2e/scenarios/chip-removal-scroll.spec.ts` (page-side `scrollLeft` recorder + fake clock; new native-clamp guard test).
+
+---
+
 ## [1.24.1] - Unreleased
 
 Core `1.24.1` patch (React unchanged at `1.16.0`; React Core peer remains `^1.24.0`). Core-only production correction for a reported single-select arrow-reopen regression.
