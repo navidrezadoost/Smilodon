@@ -762,11 +762,18 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
     onMeasure: () => {
       // #142: a genuine user scroll supersedes a pending smooth correction. The
       // input-content scroll listener (owned by this coordinator) is reused here
-      // so no additional scroll listener is registered. Our own writes and the
-      // browser's native clamp land on the expected offset and are ignored.
+      // so no additional scroll listener is registered. Our own writes land on
+      // the expected offset and are ignored. The browser's native clamp lands
+      // on the current (post-removal) maximum and can deliver its scroll event
+      // before the next frame's correction flush adopts it as the expected
+      // offset (e.g. a batch removal that shrinks the range below the origin
+      // before the full reservation is in place); that clamp is part of the
+      // removal, not manual scroll intent, or it would cancel the very
+      // correction that is about to animate away from it.
       const removal = this._chipRemovalScroll;
       if (removal !== null
-        && Math.abs(this._inputContent.scrollLeft - removal.expectedOffset) >= 1.5) {
+        && Math.abs(this._inputContent.scrollLeft - removal.expectedOffset) >= 1.5
+        && !this._isNativeRemovalClamp(removal)) {
         this._noteChipRemovalScrollUserIntent();
       }
       this._chipPresenter.scheduleMeasure();
@@ -4071,6 +4078,22 @@ export class EnhancedSelect extends HTMLElement implements EnhancedSelectAcknowl
   /** Inline-end offset magnitude of the scroll host (always >= 0). */
   private _scrollRange(host: HTMLElement): number {
     return Math.max(0, host.scrollWidth - host.clientWidth);
+  }
+
+  /**
+   * #142: true when the current offset is a browser clamp of the removed range
+   * rather than a manual scroll. A clamp lands exactly on the current maximum
+   * (magnitude `_scrollRange(host)`) and always reduces the offset magnitude
+   * toward the inline start; both hold only while a removal correction is
+   * pending or animating. Used to avoid treating that clamp's scroll event as
+   * user intent, which would cancel the correction before it starts.
+   */
+  private _isNativeRemovalClamp(removal: ChipRemovalScroll): boolean {
+    const host = this._inputContent;
+    const current = host.scrollLeft;
+    const range = this._scrollRange(host);
+    if (Math.abs(Math.abs(current) - range) > 1.5) return false;
+    return Math.abs(current) < Math.abs(removal.expectedOffset) - 0.5;
   }
 
   /** Signed inline-start sign: +1 LTR, -1 RTL. */
