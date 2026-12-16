@@ -20,9 +20,11 @@ const ok = (cond, msg) => { if (!cond) { failures++; console.error('  ✗ ' + ms
 
 console.log('WP E — package verification');
 
-// 1) Publishable + versioned.
+// 1) Publishable + versioned. The package version advances with the coordinated
+// release train (1.0.0 GA, 1.0.1 train alignment, ...), so assert a concrete
+// semver version is declared instead of pinning the historic GA literal.
 ok(pkgJson.private !== true, 'package is NOT private (publishable)');
-ok(pkgJson.version === '1.0.0', 'version is 1.0.0');
+ok(typeof pkgJson.version === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkgJson.version), `version is a concrete semver (${pkgJson.version})`);
 
 // 2) Artifacts exist per `files`.
 for (const f of ['dist/index.mjs', 'dist/index.cjs', 'dist/types/index.d.ts', 'dist/worker.mjs']) {

@@ -8734,4 +8734,3 @@ The supplied package manifests declare the MIT license. Consult the repository's
   <p><strong>Smilodon — One select runtime. Many ecosystems.</strong></p>
   <p><a href="https://navidrezadoost.github.io/Smilodon/">Documentation</a> · <a href="https://github.com/navidrezadoost/Smilodon">GitHub</a> · <a href="mailto:navidrezadoost07@gmail.com">Support</a> · <a href="#contents">Back to top</a></p>
 </div>
-
