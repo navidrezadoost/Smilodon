@@ -28,9 +28,9 @@ Source for `@smilodon/react`, `@smilodon/vue`, `@smilodon/solid`, `@smilodon/ang
 
 ## Governance (H.2G.16)
 
-The release branch carries the ratified SM-202 B3 governance commit separately from the release commit:
+The release branch carries the ratified SM-202 B3 governance commit separately from the release commit, followed by one small CI-unblock commit: the Data Hub WP E smoke check (`packages/data-hub/qualification/verify-package.mjs`) now asserts a concrete semver version instead of the literal `1.0.0`, and the `docs-site/content-source/README.md` mirror keeps its committed EOF shape (no extra trailing blank line). Neither changes runtime behaviour or a published artifact.
 
-- Decision `TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001`: the five PR #248 acceptance identities are added to the historical acceptance manifest.
+- Decision `TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001` (governance commit): the five PR #248 acceptance identities are added to the historical acceptance manifest.
 - Manifest: 1118 → **1123** records (historical additions 1110 → **1115**; legacy 51; semantic-transition successors 3; contract transitions 1); accepted/expected **1174/1174**; differences **0**; authorized identity-set digest **`9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e`**.
 - Record: [H2G16-SM-202-B3-ARIA-WRITE-EFFICIENCY-DECISION.md](../architecture/h2g16/H2G16-SM-202-B3-ARIA-WRITE-EFFICIENCY-DECISION.md).
 
