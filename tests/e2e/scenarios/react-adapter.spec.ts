@@ -2,6 +2,80 @@ import { expect, test } from '@playwright/test';
 
 const fixtureUrl = 'http://localhost:5173/react-certification.html';
 
+// The acknowledged manual load-more control is replaced by the busy bucket in the same
+// synchronous render pass that sets `isBusy` in response to its activation. Playwright's
+// locator.click()/focus() re-resolve the locator and wait for actionability across that
+// replacement, so under load (notably WebKit) they can race the detach and retry against a
+// vanished button. Resolve the element once and dispatch the activation inside one evaluate
+// so the event is delivered to the element the test actually observed. Wait until the
+// previous completion's busy-bucket min-display hold has finished first: when that hold
+// expires the deferred hide callback re-renders the options and recreates the button, and
+// a handle resolved before that rebuild would be detached by the time it is clicked.
+async function activateLoadMoreByClick(
+  button: import('@playwright/test').Locator,
+  page: import('@playwright/test').Page,
+): Promise<void> {
+  await expect(page.locator('enhanced-select').locator('.busy-bucket')).toHaveCount(0);
+  const handle = await button.elementHandle({ timeout: 5000 });
+  if (!handle) throw new Error('load-more button handle is unavailable');
+  try {
+    await handle.evaluate((element) => {
+      if (!(element instanceof HTMLElement)) throw new Error('load-more trigger is not an HTMLElement');
+      element.click();
+    });
+  } finally {
+    await handle.dispose();
+  }
+}
+
+// Keyboard activation of the manual load-more control. The component rebuilds the options
+// view (and therefore recreates the `.load-more-button` node) on a *deferred* render that
+// fires once the configured busy-bucket `minDisplayTime` hold elapses after a request
+// completes (`BusyPresentationOwner.sync` schedules the hide timer, whose callback calls
+// `_renderOptions`). If focus+Enter lands while that render is about to swap the button,
+// the focused node is detached and the real Enter is delivered to whatever now holds focus
+// (the search input), toggling an option instead of requesting a page. Wait first until no
+// busy bucket is rendered (the min-display hold has completed and its rebuild render has
+// run), then focus and press Enter only after confirming the button actually owns focus in
+// the shadow tree. Every attempt still uses a real (trusted) Enter key — synthetic
+// KeyboardEvents do not activate a native button.
+async function activateLoadMoreByKeyboard(
+  button: import('@playwright/test').Locator,
+  page: import('@playwright/test').Page,
+  loadMoreCount: () => Promise<number>,
+  expectedCount: number,
+): Promise<void> {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    // The busy bucket is only rendered while `_busyPresentation.visible`; it is removed by
+    // the deferred rebuild render, so its absence means that render has already happened.
+    await expect(page.locator('enhanced-select').locator('.busy-bucket')).toHaveCount(0);
+    const handle = await button.elementHandle({ timeout: 5000 });
+    if (!handle) throw new Error('load-more button handle is unavailable');
+    try {
+      const focused = await handle.evaluate((element) => {
+        if (!(element instanceof HTMLElement)) throw new Error('load-more trigger is not an HTMLElement');
+        element.focus();
+        const root = element.getRootNode();
+        return root instanceof ShadowRoot ? root.activeElement === element : document.activeElement === element;
+      });
+      if (focused) {
+        // Only press Enter when the button itself owns focus; otherwise the key would go
+        // to the search input and toggle the active option.
+        await page.keyboard.press('Enter');
+      }
+    } finally {
+      await handle.dispose();
+    }
+    if ((await loadMoreCount()) >= expectedCount) return;
+    if (Date.now() > deadline) {
+      throw new Error(`keyboard activation of the load-more trigger did not request page ${expectedCount}`);
+    }
+    // Give the component a frame to process the key before re-checking.
+    await page.waitForTimeout(20);
+  }
+}
+
 async function waitForReactReady(page: import('@playwright/test').Page) {
   const params = new URL(page.url()).searchParams;
   if (params.get('scenario') === 'issue-121-tooltip') {
@@ -792,7 +866,7 @@ test('keeps acknowledged pages and latest-chip scroll through fresh equivalent R
 
   const cumulative = [...firstPage];
   for (let pageNumber = 2; pageNumber <= 3; pageNumber += 1) {
-    await host.locator('.load-more-button').click();
+    await activateLoadMoreByClick(host.locator('.load-more-button'), page);
     await expect.poll(async () => (await events()).filter((event) => event.type === 'loadMore').length)
       .toBe(pageNumber - 1);
     const pageRequest = await requestFrom('loadMore', pageNumber - 2);
@@ -835,6 +909,25 @@ test('keeps acknowledged pages and latest-chip scroll through fresh equivalent R
 });
 
 test('keeps later-page custom React content through controlled selection and equivalent source rerenders @react-adapter', async ({ page }) => {
+  // This test drives every page through the manual load-more control (`completeDataRequest`
+  // per page), so the automatic sentinel must not request a page on its own. With acknowledged
+  // page mode + infiniteScroll the 6-row first page fills most of the dropdown, so the sentinel
+  // enters the scroller viewport as soon as the dropdown opens and the contract (§Sentinel
+  // rearm: "A successful record-bearing page may use the normal sentinel policy to fill the
+  // viewport") legitimately auto-triggers a loadMore request that replaces the button with the
+  // busy bucket. Stub the observer as a no-op (same pattern as the issue-107 test above) so the
+  // button is the only trigger; every functional assertion below stays unchanged.
+  await page.addInitScript(() => {
+    window.IntersectionObserver = class implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = '0px';
+      readonly thresholds: readonly number[] = [];
+      observe(_target: Element): void {}
+      unobserve(_target: Element): void {}
+      disconnect(): void {}
+      takeRecords(): IntersectionObserverEntry[] { return []; }
+    };
+  });
   await page.goto(`${fixtureUrl}?scenario=issue-112`);
   await waitForReactReady(page);
   const host = page.locator('enhanced-select');
@@ -885,8 +978,12 @@ test('keeps later-page custom React content through controlled selection and equ
     // itself to exist before focusing it instead of assuming it is already
     // present. This is the actual precondition for `.focus()`.
     await expect(loadMore).toBeAttached();
-    await loadMore.focus();
-    await page.keyboard.press('Enter');
+    await activateLoadMoreByKeyboard(
+      loadMore,
+      page,
+      async () => (await events()).filter((event) => event.type === 'loadMore').length,
+      pageNumber - 1,
+    );
     await expect.poll(async () => (await events()).filter((event) => event.type === 'loadMore').length)
       .toBe(pageNumber - 1);
     const request = await requestFrom('loadMore', pageNumber - 2);
@@ -905,6 +1002,14 @@ test('keeps later-page custom React content through controlled selection and equ
     await waitForRenderedItems(pageNumber * 6);
   }
 
+  // The final page's acknowledged completion starts a busy-bucket min-display hold
+  // (`busyBucket.minDisplayTime`, 200 ms by default). When that hold elapses the deferred
+  // hide callback re-renders the options and recreates every option row. A pointer click
+  // dispatched while that rebuild is in flight lands on a row that is detached before the
+  // click event is delivered, so the selection proposal is silently lost (and the
+  // controlled assertion below sees only the original selection). Wait for the busy
+  // presentation to finish tearing down before clicking the next option.
+  await expect(host.locator('.busy-bucket')).toHaveCount(0);
   await page.evaluate(() => window.__smilodonReactCertification?.open());
   await host.locator('[data-value="issue112-8"]').click();
   await expect(page.locator('#issue112-selected')).toHaveText('issue112-1,issue112-8');

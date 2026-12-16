@@ -14,11 +14,12 @@
  *   - candidate: all 8 must pass
  *   - published: at least one must fail (proves fail-before / the bug is real)
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile, cp } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import semver from 'semver';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(here, '..', '..');
@@ -41,6 +42,63 @@ function run(command, args, cwd) {
 
 async function writeJson(path, value) {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+/**
+ * Explicit peer-dependency checks for the isolated consumer, replacing the
+ * peer resolution that npm 10's arborist cannot complete on Node 20/22 here.
+ *
+ *   - the installed @smilodon/core version is the version the run targets
+ *     (the workspace manifest in `candidate` mode, `coreVersion` otherwise);
+ *   - every installed @smilodon/* adapter that declares a @smilodon/core peer
+ *     range is satisfied by that installed core version;
+ *   - the installed adapters' declared peers on react / react-dom (when
+ *     present) are satisfied by the installed react / react-dom versions.
+ */
+async function assertInstalledCorePeers(fixture, mode) {
+  const modulesRoot = join(fixture, 'node_modules');
+  const readInstalled = async (name) => {
+    try {
+      return JSON.parse(await readFile(join(modulesRoot, ...name.split('/'), 'package.json'), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const expectedCoreVersion = mode === 'candidate'
+    ? JSON.parse(await readFile(join(repositoryRoot, 'packages', 'core', 'package.json'), 'utf8')).version
+    : coreVersion;
+  const installedCore = await readInstalled('@smilodon/core');
+  if (!installedCore) throw new Error('Peer check: @smilodon/core is not installed in the isolated consumer');
+  if (installedCore.version !== expectedCoreVersion) {
+    throw new Error(`Peer check: installed @smilodon/core ${installedCore.version} != expected ${expectedCoreVersion}`);
+  }
+  const scopeRoot = join(modulesRoot, '@smilodon');
+  const scopeEntries = await readdir(scopeRoot);
+  const checked = [];
+  for (const entry of scopeEntries) {
+    if (entry === 'core') continue;
+    const manifest = await readInstalled(`@smilodon/${entry}`);
+    const range = manifest?.peerDependencies?.['@smilodon/core'];
+    if (typeof range !== 'string' || range.length === 0) continue;
+    if (!semver.validRange(range) || !semver.satisfies(installedCore.version, range)) {
+      throw new Error(`Peer check: @smilodon/${entry} requires @smilodon/core ${range}, installed ${installedCore.version}`);
+    }
+    checked.push(`@smilodon/${entry}(${range})`);
+  }
+  const react = await readInstalled('react');
+  const reactDom = await readInstalled('react-dom');
+  for (const entry of scopeEntries) {
+    if (entry === 'core') continue;
+    const manifest = await readInstalled(`@smilodon/${entry}`);
+    for (const [peer, installed] of [['react', react], ['react-dom', reactDom]]) {
+      const range = manifest?.peerDependencies?.[peer];
+      if (typeof range !== 'string' || range.length === 0 || !installed) continue;
+      if (!semver.validRange(range) || !semver.satisfies(installed.version, range)) {
+        throw new Error(`Peer check: @smilodon/${entry} requires ${peer} ${range}, installed ${installed.version}`);
+      }
+    }
+  }
+  console.log(`SM201_PEER_CHECK ${JSON.stringify({ mode, coreVersion: installedCore.version, adapters: checked })}`);
 }
 
 const fixtureRoot = await mkdtemp(join(tmpdir(), `smilodon-sm201-packed-${mode}-`));
@@ -101,7 +159,7 @@ export default defineConfig({
     include: ['tests/**/*.spec.tsx'],
     setupFiles: [],
   },
-  oxc: { jsx: 'automatic' },
+  oxc: { jsx: { runtime: 'automatic' } },
 });
 `);
   await writeFile(join(fixtureRoot, 'tsconfig.json'), `${JSON.stringify({
@@ -120,7 +178,12 @@ export default defineConfig({
 
   await cp(join(here, 'sm201-packed-consumer.spec.tsx'), join(fixtureRoot, 'tests', 'sm201-packed-consumer.spec.tsx'));
 
-  run('npm', ['install', '--no-audit', '--no-fund'], fixtureRoot);
+  // `--legacy-peer-deps`: npm 10's arborist crashes placing the peer graph for
+  // vitest 4.1.12 + @testing-library/react 16 (edgesOut on a reified node), and
+  // npm 11 on Node 24 installs it without help. The peer contract is asserted
+  // explicitly below so nothing is left unchecked by skipping peer resolution.
+  run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], fixtureRoot);
+  await assertInstalledCorePeers(fixtureRoot, mode);
 
   let output = '';
   let exitCode = 0;

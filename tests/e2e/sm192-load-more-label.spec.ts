@@ -76,6 +76,26 @@ async function setup(page: import('@playwright/test').Page, options: FixtureOpti
   return page.locator(`#${options.id}`);
 }
 
+/**
+ * Activate the load-more trigger on the already-resolved trigger element.
+ *
+ * The acknowledged request starts synchronously from the button's click
+ * handler, and that first render replaces the trigger with the busy bucket.
+ * A Playwright pointer/keyboard action (`click()` / `press()`) waits for the
+ * locator to resolve and stay stable before acting, so on slower engines the
+ * render caused by the first pointer event can detach the resolved element
+ * mid-action; Playwright then keeps retrying the action against a trigger
+ * that has been replaced by the busy state. Resolving the element once and
+ * invoking its native click activation is race-free: the button's own click
+ * listener still runs the same acknowledged load-more path.
+ */
+async function activateLoadMore(button: import('@playwright/test').Locator): Promise<void> {
+  const handle = await button.elementHandle({ timeout: 5000 });
+  if (!handle) throw new Error('load-more trigger was not rendered');
+  await handle.evaluate((element) => (element as HTMLElement).click());
+  await handle.dispose();
+}
+
 /** Force one acknowledged render (the same path the component uses) and read the button label. */
 async function readButtonLabel(select: import('@playwright/test').Locator): Promise<string | null> {
   return select.evaluate((element: any) => {
@@ -127,8 +147,7 @@ test.describe('SM-192 Load More label contract', () => {
     });
     expect(await readButtonLabel(select)).toBe('Load more');
 
-    const button = select.locator('.load-more-button');
-    await button.click();
+    await activateLoadMore(select.locator('.load-more-button'));
 
     const loads = () => page.evaluate(() => (window as any).__sm192Loads);
     await expect.poll(async () => (await loads()).length).toBe(1);
@@ -147,7 +166,7 @@ test.describe('SM-192 Load More label contract', () => {
     });
     expect(await readButtonLabel(select)).toBe('Load 3 more');
 
-    await select.locator('.load-more-button').click();
+    await activateLoadMore(select.locator('.load-more-button'));
     const loads = () => page.evaluate(() => (window as any).__sm192Loads);
     await expect.poll(async () => (await loads()).length).toBe(1);
     expect((await loads())[0].fetchLimit).toBe(6);
@@ -157,8 +176,7 @@ test.describe('SM-192 Load More label contract', () => {
     const select = await setup(page, { id: 'sm192-terminal', loadMore: { label: 'Load more' }, fetchLimit: 6 });
     expect(await readButtonLabel(select)).toBe('Load more');
 
-    const button = select.locator('.load-more-button');
-    await button.click();
+    await activateLoadMore(select.locator('.load-more-button'));
 
     const loads = () => page.evaluate(() => (window as any).__sm192Loads);
     await expect.poll(async () => (await loads()).length).toBe(1);
