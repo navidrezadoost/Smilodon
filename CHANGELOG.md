@@ -23,6 +23,28 @@ Historical Angular-related changelog entries below are preserved for reference o
 
 ---
 
+## [1.25.4] - 2026-12-16
+
+Coordinated release train: Core `1.25.4`, React `1.16.1`, Vanilla `1.13.1`, Vue `1.13.1`, Solid `1.13.1`, Angular `1.13.1`, Svelte `2.3.1`, React Native `1.10.1`, Data Hub `1.0.1`, Data Hub React `1.0.1`, Data Hub Vanilla `1.0.1`.
+
+Relative to the previously published artifacts, Core `1.25.4` contains one production change over `1.25.3` (SM-202 B3, below). The adapter, Data Hub and binding patches are coordinated compatibility/version-alignment bumps published alongside Core `1.25.4`: their source is unchanged since the last published release and they declare no new runtime behavior. Existing declared peer ranges accept the new versions unchanged (React `@smilodon/core ^1.24.0`; Vue/Svelte/Solid/Vanilla `^1.23.0`; Angular `^1.13.0`; React Native `^1.10.0`; Data Hub React `@smilodon/data-hub ^1.0.0` + `@smilodon/react ^1.16.0`; Data Hub Vanilla `@smilodon/data-hub ^1.0.0` + `@smilodon/vanilla ^1.13.0`). All changes are additive; no existing public API, DOM contract, or default changed.
+
+### Performance
+
+- **Redundant ARIA DOM-write elimination (SM-202 B3, new in Core `1.25.4`):** the web accessibility-effects pass previously called `setAttribute`/`removeAttribute` for every mounted option, the combobox, the listbox and the live region on every apply even when the live DOM already held the target value — for example, a 10 000-row legacy-full open performed 30 000 no-op option attribute mutations. Each write is now conditioned on the element's actual live attribute value (`getAttribute`/`hasAttribute`), never on a cached mirror, so an externally drifted row is still re-normalised on the next apply and the final DOM state is unchanged. Option/combobox/listbox ARIA attributes that already hold the target value are not re-written, and the live-region text is only written when the announcement changes. Covered by `packages/core/tests/web-accessibility-effects.spec.ts`. The five acceptance identities are recorded in the H.2G.16 historical acceptance manifest under decision `TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001` (manifest: 1123 records; digest `9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e`).
+
+### Tests
+
+- **E2E lifecycle and loading reliability (test-only, included in this train):** the adapter E2E scenarios now observe per-frame lifecycle state instead of sampling after the event (React adapter and multi-select final-chip placeholder specs, PR #247), and the group-loading popup close race is removed from the group-loading spec (PR #246). These changes touch `tests/e2e/` only; no package runtime code changed.
+
+### Coordinated package versions
+
+- **Core `1.25.4`** — includes the SM-202 B3 change above over `1.25.3`. Everything recorded under `[1.25.3]` below (SM-201 / SM-201 R1 selection-change provenance and React controlled-ownership reconciliation, SM-202 B1 warm-reopen flat-list row reuse, SM-202 B2 incremental option ARIA sync, #243 shadow-focus/blur lifecycle, #244 chip-removal scroll correction) was already released in `1.25.3` and is repeated here only for continuity of the train.
+- **React `1.16.1`, Vanilla `1.13.1`, Vue `1.13.1`, Solid `1.13.1`, Angular `1.13.1`, Svelte `2.3.1`, React Native `1.10.1`** — patch version alignment for the Core `1.25.4` train. No runtime source change since their last published versions; peer ranges unchanged and satisfied by Core `1.25.4`.
+- **Data Hub `1.0.1`, Data Hub React `1.0.1`, Data Hub Vanilla `1.0.1`** — patch version alignment for the train. No runtime source change; `@smilodon/data-hub` now declares the public npm registry destination (`publishConfig`) explicitly, matching the other published packages. Peer ranges unchanged.
+
+---
+
 ## [1.25.3] - 2026-12-16
 
 Core `1.25.3` patch (React `1.16.0`, Vanilla `1.13.0`, Vue, Svelte and Solid unchanged; their Core peer ranges `^1.24.0` / `^1.23.0` accept `1.25.3`). Adds selection-change provenance for controlled React integrations, two rendering-performance corrections for large flat lists, and two focus/scroll regression fixes. All changes are additive; no existing public API, DOM contract, or default changed.

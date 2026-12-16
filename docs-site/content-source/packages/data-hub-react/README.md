@@ -3,7 +3,7 @@
 Optional React binding that backs a Smilodon React `<Select>` (from `@smilodon/react`) with
 `@smilodon/data-hub`: gated, cursor-paged reads with normalized prefix search over an IndexedDB
 dataset. All reads go through the gated `ScopedHub`; this package imports no Core internals and
-never bypasses the access gate. Published (`1.0.0`), opt-in.
+never bypasses the access gate. Published (`1.0.1`; `1.0.0` GA, `1.0.1` coordinated 1.25.4 train alignment), opt-in.
 
 ## Install
 

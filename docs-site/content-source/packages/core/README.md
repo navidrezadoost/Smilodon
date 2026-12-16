@@ -8,7 +8,7 @@
 
 # @smilodon/core — Consumer manual
 
-**Source snapshot:** `1.25.2` (from the supplied `packages/core/package.json`). This is a source-based manual, not a live npm registry report. The dynamic npm badge may show a different published version. Examples are either focused snippets, self-contained application examples, or explicitly labeled simulations. The new examples have been statically reviewed against source and declarations, not executed in each consumer runtime.
+**Source snapshot:** `1.25.4` (from the supplied `packages/core/package.json`). This is a source-based manual, not a live npm registry report. The dynamic npm badge may show a different published version. Examples are either focused snippets, self-contained application examples, or explicitly labeled simulations. The new examples have been statically reviewed against source and declarations, not executed in each consumer runtime.
 
 > **Important:** API existence, implementation, automated qualification, and manual accessibility certification are distinct. Read the capability and limitation sections before making production guarantees.
 
@@ -38,7 +38,7 @@
 | Property | Supplied package metadata |
 | --- | --- |
 | Package | `@smilodon/core` |
-| Source version | `1.25.2` |
+| Source version | `1.25.4` |
 | License | `MIT` |
 | Repository directory | `packages/core` |
 | Runtime entry | `./dist/index.js` |
@@ -2821,7 +2821,7 @@ The optional `@smilodon/data-hub` (1.0.0 in the supplied archive) is an IndexedD
 | B — paged adapter | Data Hub React or Vanilla binding owns legacy paging | `useDataHubSelect` / `attachDataHubSelect` |
 | C — sparse | Application builds a viewport host and injects a provider | `DataHubSparseProvider`, `SparseViewportController` |
 
-Only React and Vanilla have dedicated GA Data Hub adapters in the supplied packages. Do not invent a Vue/Solid/Svelte/Angular/React Native binding. Core 1.25.0 release evidence establishes the additive sparse entry; the supplied Core manifest is 1.25.2. Older documentation saying the sparse entry is unpublished predates that release. A separate `@smilodon/core/data-provider` types-only contract exists; do not confuse its `ViewportDataSource` with the richer `@smilodon/core/sparse` contract.
+Only React and Vanilla have dedicated GA Data Hub adapters in the supplied packages. Do not invent a Vue/Solid/Svelte/Angular/React Native binding. Core 1.25.0 release evidence establishes the additive sparse entry; the supplied Core manifest is 1.25.4. Older documentation saying the sparse entry is unpublished predates that release. A separate `@smilodon/core/data-provider` types-only contract exists; do not confuse its `ViewportDataSource` with the richer `@smilodon/core/sparse` contract.
 
 **Security lifecycle:** a gate revocation must fail closed, not become an empty successful list. On scope change discard old application rows, requests, selection as appropriate, provider snapshots and caches before displaying a new tenant. Re-arm a revoked gate only under the documented epoch policy. This is data-layer access control, not a substitute for server authorization.
 
@@ -4825,7 +4825,7 @@ export declare function renderTemplate(container: HTMLElement, items: unknown[],
 
 ## Production checklist and troubleshooting
 
-The supplied Core manifest is `1.25.2`; the `CORE-1.25.1-CLOSURE-REPORT.md` evidence in the archive applies to `1.25.1`. Do not automatically extend its release qualification to this newer source snapshot. Registry publication and a fresh qualification run are outside the evidence of this manual.
+The supplied Core manifest is `1.25.4`; the `CORE-1.25.1-CLOSURE-REPORT.md` evidence in the archive applies to `1.25.1`. Do not automatically extend its release qualification to this newer source snapshot. Registry publication and a fresh qualification run are outside the evidence of this manual.
 
 
 - **Rendering:** `virtualize` / `virtualized` is legacy chunked rendering for large flat lists. It is not bounded viewport DOM. The separate `@smilodon/core/sparse` entry provides opt-in viewport primitives, not an adapter prop or a switch on `EnhancedSelect`.

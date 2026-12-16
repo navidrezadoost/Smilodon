@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/data-hub-react",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "React binding: back a Smilodon React Select with @smilodon/data-hub (gated, cursor-paged, prefix search).",
   "type": "module",
   "main": "./dist/index.cjs",

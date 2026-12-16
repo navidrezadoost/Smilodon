@@ -1,7 +1,7 @@
 # @smilodon/data-hub-vanilla
 
 **Reference binding (P03)** — backs a Smilodon Select element with
-[`@smilodon/data-hub`](../data-hub). Framework-free, opt-in, published (`1.0.0`).
+[`@smilodon/data-hub`](../data-hub). Framework-free, opt-in, published (`1.0.1`; `1.0.0` GA, `1.0.1` coordinated 1.25.4 train alignment).
 
 Install: `npm install @smilodon/data-hub-vanilla @smilodon/data-hub @smilodon/vanilla`.
 Peer dependencies: `@smilodon/data-hub` (`^1.0.0`), `@smilodon/vanilla` (`^1.13.0`).
