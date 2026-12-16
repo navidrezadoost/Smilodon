@@ -1,0 +1,229 @@
+{
+  "_proposal": "SM-202-B2-STABILITY-002 (PR #235 diagnostic specs)",
+  "schema": "h2g16-proposed-records/v1",
+  "status": "PROPOSED",
+  "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001",
+  "ratificationStatus": "PENDING_TECHNICAL_LEAD",
+  "certifiedBaseline": "c1e95d637ddbdda426448e8944c7bfe766e6b7fa",
+  "candidateCommit": "22539e1b1346e5014764ad48ade72746917622e3",
+  "candidateTreeHash": "476eb03ed56500b67f7558473b5975048045335d",
+  "candidatePr": 235,
+  "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+  "canonicalLineage": "PR #235 merged at 22539e1; introducing commit 25b2c27 (diagnostic specs, not H2G.16-ratified)",
+  "recordCount_toAppend": 19,
+  "manifestRecordsBefore": 1099,
+  "manifestRecordsAfter": 1118,
+  "authorizedIdentitySetDigestBefore": "fd2cb66fb2bb56a7344325dad067fcb480e860dfc739100e5f21b0a0f327b5f8",
+  "proposedAuthorizedIdentitySetDigest": {
+    "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
+    "count": 1118,
+    "digest": "f4f8d950330fc70fdf8ce79e2ef0358f75f3f44796d132d0441fd020ce67b73a"
+  },
+  "proposedCounts_historicalAdditions": 1110,
+  "countsBefore": {
+    "legacyApprovedChanges": 51,
+    "historicalAdditions": 1091,
+    "semanticTransitionSuccessors": 3,
+    "contractTransitions": 1
+  },
+  "countsAfter": {
+    "legacyApprovedChanges": 51,
+    "historicalAdditions": 1110,
+    "semanticTransitionSuccessors": 3,
+    "contractTransitions": 1
+  },
+  "acceptedCandidateChangeCountBefore": 1150,
+  "acceptedCandidateChangeCountAfter": 1169,
+  "records_toAppend": [
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-dynamic.spec.ts :: TL-SM202-B2-STABILITY-002 Step C \u2014 dynamic disabled-state update mid-chunk via supported setItems :: records the mechanism: supported setItems mid-chunk starts a new render cycle (chunk 1 mounts synchronously, remaining chunks frame-scheduled)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-dynamic.spec.ts :: TL-SM202-B2-STABILITY-002 Step C \u2014 dynamic disabled-state update mid-chunk via supported setItems :: mounted row toggled disabled mid-chunk: ARIA updated at the next boundary, click blocked, no selection change",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-dynamic.spec.ts :: TL-SM202-B2-STABILITY-002 Step C \u2014 dynamic disabled-state update mid-chunk via supported setItems :: later-chunk row toggled disabled mid-chunk: disabled state is applied when the row mounts; click blocked",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-dynamic.spec.ts :: TL-SM202-B2-STABILITY-002 Step C \u2014 dynamic disabled-state update mid-chunk via supported setItems :: config-driven disabled-state transition mid-chunk via updateConfig (disabledOptionBehavior.selectable) starts a new cycle and stays consistent",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-dynamic.spec.ts :: TL-SM202-B2-STABILITY-002 Step C \u2014 dynamic disabled-state update mid-chunk via supported setItems :: enabled row without aria-disabled is toggled disabled mid-chunk in the same cycle (custom renderer rows follow the same contract)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-experiment.spec.ts :: TL-SM202-B2-STABILITY-002 Step A \u2014 external ARIA drift, pre-B2 vs post-B2 :: records the mutated row after exactly one later chunk and at completion",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-002-experiment.spec.ts :: TL-SM202-B2-STABILITY-002 Step A \u2014 external ARIA drift, pre-B2 vs post-B2 :: records the same sequence with a role-only mutation and an aria-selected-only mutation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 1: every inter-chunk boundary is consistent; terminal equals the full-sync reference",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 2: selection made in chunk 1 while chunks 2..N are pending; supersession stays consistent",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 3: setItems replacement during an in-flight chunked render",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 4: search query change during an in-flight chunked render",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 5: close + reopen during an in-flight chunked render",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 6: mapped active option is consistent at every boundary (aria-activedescendant + aria-selected)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 7: disabled state from items is consistent at every boundary",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 8 (CORRECTED, TL-SM202-B2-STABILITY-002): external ARIA drift on a chunk-1 row persists post-B2; pre-B2 re-normalized it; drift requires unsupported direct DOM mutation",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 9: setItems reorder with identical identities mid-chunk",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 10: disconnect mid-chunk cancels pending frames and leaves no rows or tasks",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 11: waitFor on a superseded render cycle resolves false and the watermark stays monotonic",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/sm202-b2-stability-investigation.spec.ts :: TL-SM202-B2-STABILITY-001 intermediate-state consistency :: Scenario 12: deferred open-selected scroll runs after chunking without disturbing row ARIA",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "25b2c275fa8281e1af1aa5b0ea08efa567a53469",
+      "introducingSubject": "test(sm202): add TL-SM202-B2-STABILITY-002 diagnostic specs (not H2G.16-ratified)",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only \u2014 no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    }
+  ]
+}
