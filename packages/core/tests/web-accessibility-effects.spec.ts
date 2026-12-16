@@ -211,6 +211,99 @@ describe('web accessibility effect applier', () => {
     ], {})).not.toThrow();
   });
 
+  it('does not re-write option ARIA attributes that already hold the target value', () => {
+    const option = document.createElement('div');
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    const setSpy = vi.spyOn(option, 'setAttribute');
+    const removeSpy = vi.spyOn(option, 'removeAttribute');
+
+    applyAccessibilityEffects([{
+      type: 'SYNC_OPTION_ARIA', key: 'item-a', selected: false, disabled: false, active: false,
+    }], { getOptionByKey: () => option });
+
+    expect(setSpy).not.toHaveBeenCalled();
+    expect(removeSpy).not.toHaveBeenCalled();
+    expect(option.getAttribute('role')).toBe('option');
+    expect(option.getAttribute('aria-selected')).toBe('false');
+    expect(option.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('writes only the option ARIA attribute whose value actually changes', () => {
+    const option = document.createElement('div');
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    const setSpy = vi.spyOn(option, 'setAttribute');
+
+    applyAccessibilityEffects([{
+      type: 'SYNC_OPTION_ARIA', key: 'item-a', selected: true, disabled: true, active: false,
+    }], { getOptionByKey: () => option });
+
+    expect(setSpy.mock.calls).toEqual([['aria-selected', 'true'], ['aria-disabled', 'true']]);
+  });
+
+  it('re-normalises an externally drifted option row (live DOM is the comparison source)', () => {
+    const option = document.createElement('div');
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    // An unsupported external mutation (see the SM-202 stability investigation)
+    option.setAttribute('aria-selected', 'true');
+    option.removeAttribute('role');
+    option.setAttribute('aria-disabled', 'true');
+
+    applyAccessibilityEffects([{
+      type: 'SYNC_OPTION_ARIA', key: 'item-a', selected: false, disabled: false, active: false,
+    }], { getOptionByKey: () => option });
+
+    expect(option.getAttribute('role')).toBe('option');
+    expect(option.getAttribute('aria-selected')).toBe('false');
+    expect(option.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('does not re-write unchanged combobox and listbox ARIA attributes', () => {
+    const combobox = document.createElement('input');
+    const listbox = document.createElement('div');
+
+    applyAccessibilityEffects([comboboxEffect()], { combobox });
+    applyAccessibilityEffects([{
+      type: 'SYNC_LISTBOX_ARIA', role: 'listbox', multiple: false, busy: false, labelledBy: [], ariaLabel: null,
+    }], { listbox });
+
+    const comboSets = vi.spyOn(combobox, 'setAttribute');
+    const comboRemoves = vi.spyOn(combobox, 'removeAttribute');
+    const listSets = vi.spyOn(listbox, 'setAttribute');
+    const listRemoves = vi.spyOn(listbox, 'removeAttribute');
+
+    applyAccessibilityEffects([comboboxEffect()], { combobox });
+    applyAccessibilityEffects([{
+      type: 'SYNC_LISTBOX_ARIA', role: 'listbox', multiple: false, busy: false, labelledBy: [], ariaLabel: null,
+    }], { listbox });
+
+    expect(comboSets).not.toHaveBeenCalled();
+    expect(comboRemoves).not.toHaveBeenCalled();
+    expect(listSets).not.toHaveBeenCalled();
+    expect(listRemoves).not.toHaveBeenCalled();
+  });
+
+  it('only rewrites the live region text when the announcement changes', () => {
+    const liveRegion = document.createElement('div');
+
+    applyAccessibilityEffects([{
+      type: 'ANNOUNCE', politeness: 'polite', message: 'Same message',
+    }], { liveRegion });
+    const setSpy = vi.spyOn(liveRegion, 'setAttribute');
+    liveRegion.textContent = '';
+    // Restore the announced text without going through the effect, then re-announce.
+    liveRegion.textContent = 'Same message';
+
+    applyAccessibilityEffects([{
+      type: 'ANNOUNCE', politeness: 'polite', message: 'Same message',
+    }], { liveRegion });
+
+    expect(setSpy).not.toHaveBeenCalled();
+    expect(liveRegion.textContent).toBe('Same message');
+  });
+
   it('keeps DOM type references in the web platform, not the engine', () => {
     const root = resolve(process.cwd(), 'packages/core/src');
     const engineSource = readFileSync(resolve(root, 'engine/accessibility.ts'), 'utf8');
