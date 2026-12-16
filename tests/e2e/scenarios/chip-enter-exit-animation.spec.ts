@@ -420,25 +420,37 @@ test.describe('Core chip animation portable lifecycle (ANIM-01..16)', () => {
       enhanced-select::part(chip-exiting) { animation: anim03Exit 500ms linear both; }
     `);
     await settle(host);
-    await chipByLabel(host, 'Alpha Pharmaceutical').locator('[part="chip-remove"]').click();
-    const exiting = host.locator('[part="chip-exiting"]');
-    await expect(exiting).toHaveCount(1);
-    // The presenter-owned exit animation starts on the next frame after it is
-    // created; wait a frame so currentTime has a real, advancing base.
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const readTime = () => exiting.evaluate((chip: HTMLElement) => {
-      const a = chip.getAnimations().find((x) => {
-        const kf = (x.effect as KeyframeEffect | null)?.getKeyframes?.() ?? [];
+    // Activate the remove control, wait two frames for the presenter-owned exit
+    // animation to have a real advancing base, and sample its currentTime twice
+    // — all inside ONE page task. Issuing those steps as separate protocol round
+    // trips lets scheduler latency on a loaded engine (WebKit) consume the
+    // 500 ms animation window before the second sample, at which point the
+    // exiting chip is already removed and the read returns -1.
+    const progress = await host.evaluate(async (element: any) => {
+      const shadow = element.shadowRoot as ShadowRoot;
+      const remove = shadow.querySelector('[part="chip"] [part="chip-remove"]') as HTMLButtonElement | null;
+      if (!remove) return null;
+      remove.click();
+      const exiting = shadow.querySelector<HTMLElement>('[part="chip-exiting"]');
+      if (!exiting) return null;
+      const owned = () => exiting.getAnimations().find((a) => {
+        const kf = (a.effect as KeyframeEffect | null)?.getKeyframes?.() ?? [];
         return kf.length > 0;
       });
-      return a ? Number(a.currentTime ?? 0) : -1;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const read = () => {
+        const a = owned();
+        return a ? Number(a.currentTime ?? 0) : -1;
+      };
+      const t0 = read();
+      await new Promise((r) => setTimeout(r, 160));
+      const t1 = read();
+      return { t0, t1 };
     });
-    const t0 = await readTime();
-    await page.waitForTimeout(160);
-    const t1 = await readTime();
-    expect(t0).toBeGreaterThanOrEqual(0);
-    expect(t1).toBeGreaterThan(t0);
-    await expect(exiting).toHaveCount(0, { timeout: 2000 });
+    expect(progress).not.toBeNull();
+    expect(progress!.t0).toBeGreaterThanOrEqual(0);
+    expect(progress!.t1).toBeGreaterThan(progress!.t0);
+    await expect(host.locator('[part="chip-exiting"]')).toHaveCount(0, { timeout: 2000 });
   });
 
   test('ANIM-04 completion removes the exiting node', async ({ page }) => {
