@@ -673,27 +673,128 @@ test.describe('React adapter browser certification @react-adapter', () => {
     expect(await host.locator('[slot="loading-icon"]').count()).toBe(1);
     expect(await host.locator('[slot="loading-content"]').count()).toBe(1);
 
+    // The busy bucket outlives the logical request by the configured
+    // `busyBucket.minDisplayTime` hold (1000 ms, counted from the load-more
+    // dispatch). The second page's projection is fast, so DOM assertions made
+    // one Playwright round trip at a time after `complete()` race the hold's
+    // expiry: under CI load each locator poll took 30–100 ms and the deferred
+    // hide render removed the bucket between two assertions. Instead, record
+    // the presentation state once per animation frame in-page while the hold
+    // resolves, then assert on the recorded frames: every frame that still
+    // shows the bucket must show it in its retained replace-mode shape, and at
+    // least one frame must show the acknowledged state (rows projected,
+    // `aria-busy` cleared, bucket still mounted).
+    type Frame = {
+      bucket: boolean;
+      ariaBusy: string | null;
+      optionCount: number;
+      replaceClass: boolean;
+      loadingContentText: string;
+      loadingIconSlotted: boolean;
+      spinnerHidden: boolean;
+      loadingMessageVisible: boolean;
+      contentHidden: boolean;
+    };
     const nextPage = Array.from({ length: 360 }, (_, index) => ({
       value: `page-two-${index}`,
       label: `Page two option ${index}`,
     }));
-    expect(await page.evaluate(({ request, items }) => window.__smilodonReactCertification?.complete({
-      requestId: request.requestId,
-      queryGeneration: request.queryGeneration,
-      status: 'exhausted',
-      items,
-      hasMore: false,
-    }), { request: loadRequest, items: nextPage })).toBe('accepted');
+    const frames: Frame[] = await page.evaluate(async ({ request, items }) => {
+      const selection = document.querySelector('enhanced-select') as HTMLElement;
+      const shadow = selection.shadowRoot!;
+      const read = (): Frame => {
+        const listboxEl = shadow.querySelector('[role="listbox"]');
+        const bucketEl = shadow.querySelector('.busy-bucket');
+        const contentSlot = bucketEl?.querySelector('slot[name="loading-content"]') as HTMLSlotElement | null;
+        const iconSlot = bucketEl?.querySelector('slot[name="loading-icon"]') as HTMLSlotElement | null;
+        const spinner = bucketEl?.querySelector('.busy-icon [part="loading-spinner"]') as HTMLElement | null;
+        const message = (bucketEl?.querySelector('.busy-message') ?? null) as HTMLElement | null;
+        const content = (bucketEl?.querySelector('.busy-content') ?? null) as HTMLElement | null;
+        return {
+          bucket: bucketEl !== null,
+          ariaBusy: listboxEl?.getAttribute('aria-busy') ?? null,
+          optionCount: shadow.querySelectorAll('[part="option"]').length,
+          replaceClass: Boolean(bucketEl?.classList.contains('busy-bucket--replace')),
+          // The custom `loadingContent` is assigned to the busy-content slot
+          // from the host's light DOM.
+          loadingContentText: (contentSlot?.assignedNodes({ flatten: true }) ?? [])
+            .map((node) => node.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim(),
+          loadingIconSlotted: (iconSlot?.assignedNodes({ flatten: true }) ?? []).length > 0,
+          spinnerHidden: !spinner?.getClientRects().length,
+          loadingMessageVisible: Boolean(message?.getClientRects().length),
+          contentHidden: !content || content.hasAttribute('hidden'),
+        };
+      };
+      const accepted = window.__smilodonReactCertification!.complete({
+        requestId: request.requestId,
+        queryGeneration: request.queryGeneration,
+        status: 'exhausted',
+        items,
+        hasMore: false,
+      });
+      if (accepted !== 'accepted') return [];
+      const recorded: Frame[] = [read()];
+      const startedAt = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          try {
+            const frame = read();
+            recorded.push(frame);
+            // Settled: the hold expired, the bucket is gone and the projected
+            // rows are present.
+            if (!frame.bucket && frame.optionCount > 300) { resolve(); return; }
+            if (performance.now() - startedAt > 6000) { resolve(); return; }
+          } catch {
+            // A read racing a DOM detach should not fail the run; the frame
+            // loop settles on the timeout and the assertions below report the
+            // last recorded state.
+            resolve();
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      return recorded;
+    }, { request: loadRequest, items: nextPage });
 
+    // The projection was acknowledged: all rows landed while `aria-busy` was
+    // cleared and the bucket was still mounted for the remainder of the hold.
+    const acknowledged = frames.find((frame) => frame.bucket && frame.ariaBusy === null);
+    expect(acknowledged).toBeDefined();
+    expect(acknowledged!.optionCount).toBeGreaterThan(300);
+    expect(acknowledged!.replaceClass).toBe(true);
+    expect(acknowledged!.loadingContentText).toContain('Loading another page');
+    expect(acknowledged!.contentHidden).toBe(false);
+    expect(acknowledged!.spinnerHidden).toBe(true);
+    // Replace mode paints the icon and fallback message rows away with CSS
+    // rather than toggling `hidden`; neither row has a layout box.
+    expect(acknowledged!.loadingMessageVisible).toBe(false);
+    expect(acknowledged!.loadingIconSlotted).toBe(true);
+
+    // Every frame that still showed the bucket did so in the retained
+    // replace-mode presentation.
+    const withBucket = frames.filter((frame) => frame.bucket);
+    expect(withBucket.length).toBeGreaterThan(0);
+    expect(withBucket.some((frame) => frame.ariaBusy === 'true')).toBe(true);
+    for (const frame of withBucket) {
+      expect(frame.replaceClass).toBe(true);
+      expect(frame.loadingContentText).toContain('Loading another page');
+      expect(frame.contentHidden).toBe(false);
+      expect(frame.spinnerHidden).toBe(true);
+      expect(frame.loadingMessageVisible).toBe(false);
+    }
+
+    // And the deferred hide finally removed the bucket while keeping the rows.
+    const finalFrame = frames[frames.length - 1];
+    expect(finalFrame.bucket).toBe(false);
+    expect(finalFrame.optionCount).toBeGreaterThan(300);
+
+    // Re-assert the live end state after the hold has elapsed.
     await expect.poll(() => page.evaluate(() => window.__smilodonReactCertification?.state()?.busy))
       .toBe(false);
     await expect.poll(async () => host.locator('[part="option"]').count()).toBeGreaterThan(300);
     await expect(listbox).not.toHaveAttribute('aria-busy', 'true');
-    await expect(bucket).toBeVisible();
-    await expect(host.locator('.busy-bucket')).toHaveCount(1);
-    await expect(host.locator('[slot="loading-content"]')).toContainText('Loading another page');
-    await expect(bucket.locator('[part="loading-spinner"]')).toBeHidden();
-
     await expect(bucket).toHaveCount(0, { timeout: 2000 });
   });
 

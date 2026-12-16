@@ -134,22 +134,76 @@ test.describe('final multi-select chip placeholder lifecycle', () => {
       chips[1].dataset.testExit = 'long';
     });
 
-    await host.evaluate(async (element: any) => element.setSelectedValues([]));
-    const exits = host.locator('[part="chip-exiting"]');
-    await expect(exits).toHaveCount(2);
-    const during = await capture(host);
-    console.log('multiple final-chip exits', JSON.stringify(during));
-    expect(during.placeholderText).toBe('');
+    // The two exits start in the same task with very different durations
+    // (160 ms and 900 ms). Polling the count from the test races the short
+    // exit under CI load: by the time the first poll is served the short chip
+    // may already be finished and only one exiting chip is ever observed. The
+    // placeholder decision is therefore sampled in-page, once per animation
+    // frame, from the task that starts the exits until the last chip leaves.
+    type Sample = {
+      placeholderText: string;
+      domChipCount: number;
+      exitingChipCount: number;
+      scrollLeft: number;
+    };
+    const samples: Sample[] = await host.evaluate(async (element: any) => {
+      const root = element.shadowRoot as ShadowRoot;
+      const input = root.querySelector('input.select-input') as HTMLInputElement;
+      const content = root.querySelector('.input-content') as HTMLElement;
+      const read = () => {
+        const chips = Array.from(root.querySelectorAll('.selection-badge')) as HTMLElement[];
+        return {
+          placeholderText: input.placeholder,
+          domChipCount: chips.length,
+          exitingChipCount: chips.filter((chip) => chip.dataset.motion === 'exiting').length,
+          scrollLeft: content.scrollLeft,
+        };
+      };
+      const recorded: Sample[] = [];
+      await element.setSelectedValues([]);
+      recorded.push(read());
+      const startedAt = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          const sample = read();
+          const previous = recorded[recorded.length - 1];
+          if (
+            sample.placeholderText !== previous.placeholderText
+            || sample.domChipCount !== previous.domChipCount
+            || sample.exitingChipCount !== previous.exitingChipCount
+          ) recorded.push(sample);
+          if (sample.exitingChipCount === 0 && sample.domChipCount === 0) { resolve(); return; }
+          if (performance.now() - startedAt > 3000) { resolve(); return; }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      return recorded;
+    });
 
-    await expect(exits).toHaveCount(1, { timeout: 600 });
-    const oneExitRemains = await capture(host);
-    console.log('one final-chip exit remains', JSON.stringify(oneExitRemains));
-    expect(oneExitRemains.placeholderText).toBe('');
-
-    await expect(exits).toHaveCount(0, { timeout: 1500 });
-    const after = await capture(host);
-    expect(after.placeholderText).toBe('Choose a product');
-    expect(after.scrollLeft).toBe(0);
+    // Both chips exit together: the start sample sees two exits and the
+    // placeholder suppressed.
+    expect(samples[0]).toMatchObject({ domChipCount: 2, exitingChipCount: 2, placeholderText: '' });
+    // The short chip leaves first: at least one sample observes exactly one
+    // exiting chip still pending, with the placeholder still suppressed.
+    const oneExitRemains = samples.find((sample) => sample.exitingChipCount === 1);
+    expect(oneExitRemains).toBeDefined();
+    expect(oneExitRemains!.domChipCount).toBe(1);
+    // The placeholder is never restored while an exiting chip is mounted.
+    for (const sample of samples) {
+      if (sample.exitingChipCount > 0) expect(sample.placeholderText).toBe('');
+    }
+    // The placeholder is restored only once every chip has left.
+    const restored = samples.find((sample) => sample.placeholderText === 'Choose a product');
+    expect(restored).toBeDefined();
+    expect(restored!.exitingChipCount).toBe(0);
+    expect(restored!.domChipCount).toBe(0);
+    expect(restored!.scrollLeft).toBe(0);
+    expect(samples[samples.length - 1]).toMatchObject({
+      domChipCount: 0,
+      exitingChipCount: 0,
+      placeholderText: 'Choose a product',
+    });
   });
 
   for (const mode of ['wrap', 'vertical'] as const) {
