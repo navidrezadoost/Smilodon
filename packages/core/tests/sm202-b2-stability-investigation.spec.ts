@@ -93,7 +93,9 @@ function computeReference(select: EnhancedSelect): {
     controlsId: anySelect._dropdown?.id || null,
     optionKeys: [...byKey.keys()],
   }).filter((effect) => effect.type === 'SYNC_OPTION_ARIA');
-  applyAccessibilityEffects(effects, { getOptionByKey: (key) => byKey.get(key) ?? null });
+  applyAccessibilityEffects(effects, {
+    getOptionByKey: (key) => byKey.get(String(key)) ?? null,
+  });
 
   const rowsByIndex = new Map<number, RowState>();
   for (const record of registry.records) {

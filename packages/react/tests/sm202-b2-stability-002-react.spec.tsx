@@ -32,17 +32,28 @@ function expectedRowAria(index: number, selectedValue: string): { role: string; 
   return { role: "option", selected: String(`value-${index}` === selectedValue) };
 }
 
-function element(container: HTMLElement): any {
-  const el = container.querySelector("enhanced-select") as any;
-  if (!el) throw new Error("enhanced-select not rendered");
-  return el;
+/**
+ * The subset of the real `enhanced-select` host element this diagnostic uses.
+ * Typing it (instead of `any`) keeps shadow-root queries generic-typeable and
+ * makes the host contract explicit without touching production code.
+ */
+interface EnhancedSelectHost extends HTMLElement {
+  readonly shadowRoot: ShadowRoot;
+  getSelectedValues(): unknown[];
+  open(): void;
 }
 
-function optionRows(el: any): HTMLElement[] {
+function element(container: HTMLElement): EnhancedSelectHost {
+  const el = container.querySelector("enhanced-select");
+  if (!el) throw new Error("enhanced-select not rendered");
+  return el as EnhancedSelectHost;
+}
+
+function optionRows(el: EnhancedSelectHost): HTMLElement[] {
   return Array.from(el.shadowRoot.querySelectorAll<HTMLElement>("[data-index]"));
 }
 
-function rowAt(el: any, index: number): HTMLElement | null {
+function rowAt(el: EnhancedSelectHost, index: number): HTMLElement | null {
   return el.shadowRoot.querySelector<HTMLElement>(`[data-index="${index}"]`);
 }
 
@@ -54,7 +65,7 @@ function ariaOf(row: HTMLElement): { role: string | null; selected: string | nul
   };
 }
 
-function selectedRows(el: any): number[] {
+function selectedRows(el: EnhancedSelectHost): number[] {
   return optionRows(el)
     .filter((r) => r.getAttribute("aria-selected") === "true")
     .map((r) => Number(r.getAttribute("data-index")));
@@ -132,7 +143,7 @@ describe("TL-SM202-B2-STABILITY-002 Step B — controlled React during incomplet
     return sizes;
   }
 
-  function clickMountedRow(el: any, index: number): void {
+  function clickMountedRow(el: EnhancedSelectHost, index: number): void {
     const row = rowAt(el, index);
     if (!row) throw new Error(`row ${index} is not mounted`);
     act(() => {
@@ -140,7 +151,7 @@ describe("TL-SM202-B2-STABILITY-002 Step B — controlled React during incomplet
     });
   }
 
-  function assertAllMountedRowsMatchOracle(el: any, selectedValue: string, label: string): void {
+  function assertAllMountedRowsMatchOracle(el: EnhancedSelectHost, selectedValue: string, label: string): void {
     for (const row of optionRows(el)) {
       const index = Number(row.getAttribute("data-index"));
       const expected = expectedRowAria(index, selectedValue);
@@ -226,8 +237,13 @@ describe("TL-SM202-B2-STABILITY-002 Step B — controlled React during incomplet
     expect(selectedRows(el)).toEqual([10]);
     assertAllMountedRowsMatchOracle(el, "value-10", "terminal");
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(rowAt(el, 4).getAttribute("aria-disabled")).toBe("true");
-    expect(rowAt(el, 5).hasAttribute("aria-disabled")).toBe(false);
+    const disabledRow = rowAt(el, 4);
+    const enabledRow = rowAt(el, 5);
+    if (!disabledRow || !enabledRow) {
+      throw new Error("expected rows 4 and 5 to be mounted after completion");
+    }
+    expect(disabledRow.getAttribute("aria-disabled")).toBe("true");
+    expect(enabledRow.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("REJECTED controlled update during incomplete rendering: previous external value retained, unaccepted choice not kept, Core and React projections agree", async () => {
