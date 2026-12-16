@@ -6,8 +6,8 @@
   "requiredCandidate": "3f6a0dd1cb214725feb3321c9d99a3e597842bc4",
   "authorizedIdentitySetDigest": {
     "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
-    "count": 1118,
-    "digest": "f4f8d950330fc70fdf8ce79e2ef0358f75f3f44796d132d0441fd020ce67b73a"
+    "count": 1123,
+    "digest": "9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e"
   },
   "decisions": {
     "D1": {
@@ -121,6 +121,24 @@
         "legacyApprovedChanges": 51
       },
       "authorizedIdentitySetDigest": "f4f8d950330fc70fdf8ce79e2ef0358f75f3f44796d132d0441fd020ce67b73a"
+    },
+    "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001": {
+      "status": "APPROVED",
+      "scope": "Exactly 5 candidate-only passing Core assertions from PR #248 (web accessibility effect applier): redundant ARIA DOM-write elimination, live-DOM comparison source, combobox/listbox unchanged-attribute preservation, live-region text change-only announcement. Exact historical additions only; no failing, skipped, removed, changed-outcome, or superseded test identities. Does not authorize a release or resolve Issues #202/#203.",
+      "introducingCommits": [
+        "9c4b06a7e2740b97690517a5fc89a59a01772d6a"
+      ],
+      "canonicalLineage": "PR #248 merged at 74bfbddc (introduction 9c4b06a); PR #249 recorded the proposal (merged ac276ecd); ratified by TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001 under TL-SMILODON-FULL-NPM-RELEASE-001.",
+      "proposal": "docs/architecture/h2g16/H2G16-SM-202-B3-ARIA-WRITE-EFFICIENCY-DIFFERENCES-PROPOSAL.md",
+      "proposedRecords": "docs/architecture/h2g16/H2G16-SM-202-B3-ARIA-WRITE-EFFICIENCY-PROPOSED-RECORDS.json",
+      "expectedCounts": {
+        "historicalAdditions": 1115,
+        "semanticTransitionSuccessors": 3,
+        "contractTransitions": 1,
+        "totalRecords": 1123,
+        "legacyApprovedChanges": 51
+      },
+      "authorizedIdentitySetDigest": "9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e"
     }
   },
   "contractTransitions": [
@@ -11343,6 +11361,56 @@
       "acceptanceCategory": "historical-addition",
       "rationale": "PR #235 net-new passing Core diagnostic assertion (TL-SM202-B2-STABILITY-002 investigation). PROPOSED for ratification under TL-H2G16-SM202-B2-STABILITY-002-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 22539e1; introduced by 25b2c27 (PR #235). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
       "technicalLeadDecision": "TL-H2G16-SM202-B2-STABILITY-002-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/web-accessibility-effects.spec.ts :: web accessibility effect applier :: does not re-write option ARIA attributes that already hold the target value",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9c4b06a7e2740b97690517a5fc89a59a01772d6a",
+      "introducingSubject": "perf(core): write option/combobox/listbox ARIA attributes only when the live DOM value differs",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #248 SM-202 post-release hardening workstream B net-new passing Core assertion (web accessibility effect applier). PROPOSED for ratification under TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 9c4b06a (PR #248); introduced by 9c4b06a (perf(core) ARIA write-efficiency commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/web-accessibility-effects.spec.ts :: web accessibility effect applier :: writes only the option ARIA attribute whose value actually changes",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9c4b06a7e2740b97690517a5fc89a59a01772d6a",
+      "introducingSubject": "perf(core): write option/combobox/listbox ARIA attributes only when the live DOM value differs",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #248 SM-202 post-release hardening workstream B net-new passing Core assertion (web accessibility effect applier). PROPOSED for ratification under TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 9c4b06a (PR #248); introduced by 9c4b06a (perf(core) ARIA write-efficiency commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/web-accessibility-effects.spec.ts :: web accessibility effect applier :: re-normalises an externally drifted option row (live DOM is the comparison source)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9c4b06a7e2740b97690517a5fc89a59a01772d6a",
+      "introducingSubject": "perf(core): write option/combobox/listbox ARIA attributes only when the live DOM value differs",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #248 SM-202 post-release hardening workstream B net-new passing Core assertion (web accessibility effect applier). PROPOSED for ratification under TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 9c4b06a (PR #248); introduced by 9c4b06a (perf(core) ARIA write-efficiency commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/web-accessibility-effects.spec.ts :: web accessibility effect applier :: does not re-write unchanged combobox and listbox ARIA attributes",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9c4b06a7e2740b97690517a5fc89a59a01772d6a",
+      "introducingSubject": "perf(core): write option/combobox/listbox ARIA attributes only when the live DOM value differs",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #248 SM-202 post-release hardening workstream B net-new passing Core assertion (web accessibility effect applier). PROPOSED for ratification under TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 9c4b06a (PR #248); introduced by 9c4b06a (perf(core) ARIA write-efficiency commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/web-accessibility-effects.spec.ts :: web accessibility effect applier :: only rewrites the live region text when the announcement changes",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "9c4b06a7e2740b97690517a5fc89a59a01772d6a",
+      "introducingSubject": "perf(core): write option/combobox/listbox ARIA attributes only when the live DOM value differs",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "PR #248 SM-202 post-release hardening workstream B net-new passing Core assertion (web accessibility effect applier). PROPOSED for ratification under TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 9c4b06a (PR #248); introduced by 9c4b06a (perf(core) ARIA write-efficiency commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
+      "technicalLeadDecision": "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001"
     }
   ],
   "legacyApprovedChanges": [
@@ -11808,7 +11876,7 @@
   ],
   "counts": {
     "legacyApprovedChanges": 51,
-    "historicalAdditions": 1110,
+    "historicalAdditions": 1115,
     "semanticTransitionSuccessors": 3,
     "contractTransitions": 1
   }
