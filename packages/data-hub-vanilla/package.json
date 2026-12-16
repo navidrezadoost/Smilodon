@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/data-hub-vanilla",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Vanilla binding: back a Smilodon Select element with @smilodon/data-hub (gated, cursor-paged, prefix search). Framework-free.",
   "type": "module",
   "main": "./dist/index.cjs",

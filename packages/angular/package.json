@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/angular",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "Angular adapter for @smilodon/core (browser-deferred custom-element host)",
   "type": "module",
   "files": [

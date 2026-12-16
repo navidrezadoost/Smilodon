@@ -2,7 +2,7 @@
 
 Vanilla JavaScript/TypeScript helpers for Smilodon Select. Part of the [Smilodon](https://github.com/navidrezadoost/smilodon) UI toolkit.
 
-> **Next release candidate:** Vanilla `1.13.0` pairs with Core `1.23.0` and exposes `disabledOptionBehavior.closeOnClick`; see the [release record](../../docs/releases/WEB-1.23.0-RELEASE.md). Current published versions remain Vanilla `1.12.0` and Core `1.22.0`.
+> **Current release train:** Vanilla `1.13.1` is published in the coordinated 1.25.4 train with Core `1.25.4` (version alignment only; the Vanilla source is unchanged since `1.13.0`). See the [coordinated 1.25.4 release record](../../docs/releases/COORDINATED-1.25.4-RELEASE.md); `1.13.0` introduced `disabledOptionBehavior.closeOnClick` and Core `1.23.0` pairing ([release record](../../docs/releases/WEB-1.23.0-RELEASE.md)).
 
 > **Vanilla 1.12.0 / Core 1.20.0:** Includes selected-first option ordering and configurable selected-option positioning when the dropdown opens. See [selected-option configuration](#selected-option-order-and-open-positioning) and the [release qualification](../../docs/releases/WEB-1.20.0-RELEASE.md).
 

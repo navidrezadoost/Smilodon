@@ -8,10 +8,10 @@ access-gate layer for Smilodon Select (SMILODON-V2).
 **windowed (virtualized)** viewport. It has **zero `@smilodon/*` runtime dependencies** and never
 imports or modifies Core — Core behavior is unchanged whether or not this package is present.
 
-- Version: **1.0.0** (GA)
+- Version: **1.0.1** (GA; coordinated 1.25.4 train alignment over `1.0.0`)
 - Formats: ESM (`dist/index.mjs`) + CJS (`dist/index.cjs`) + bundled module worker (`dist/worker.mjs`) + TypeScript types
 - Runtime: browsers with IndexedDB (Node ≥ 18 for tooling/tests via `fake-indexeddb`)
-- Adapters: `@smilodon/data-hub-react` (`1.0.0`), `@smilodon/data-hub-vanilla` (`1.0.0`)
+- Adapters: `@smilodon/data-hub-react` (`1.0.1`), `@smilodon/data-hub-vanilla` (`1.0.1`)
 
 > **This README is the single authoritative consumer manual.** Everything you need to build against
 > `@smilodon/data-hub` — configuration, the wire protocol, the five sync policies, lifecycle recipes,

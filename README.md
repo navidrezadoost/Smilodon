@@ -15,7 +15,7 @@
   <p><a href="https://navidrezadoost.github.io/Smilodon/"><strong>Documentation &amp; live examples</strong></a> · <a href="#03-installation-and-first-select">Quick start</a> · <a href="#06-framework-adapters">Frameworks</a> · <a href="#10-data-hub">Data Hub</a> · <a href="#19-support-and-contributing">Support</a></p>
 </div>
 
-> **Documentation baseline:** supplied source snapshot and repository release records through the Core 1.25.1 closure report dated 2026-12-08. Core source is 1.25.2. Dynamic badges display registry data independently of this document. The source version is not a claim that a version is published; the documented qualification of a historical artifact is not a new certification of this snapshot.
+> **Documentation baseline:** supplied source snapshot and repository release records through the coordinated 1.25.4 release train dated 2026-12-16 (Core `1.25.4`; adapters and Data Hub aligned). Core source is 1.25.4. Dynamic badges display registry data independently of this document. The source version is not a claim that a version is published; the documented qualification of a historical artifact is not a new certification of this snapshot.
 
 ## Contents
 
@@ -107,17 +107,17 @@ The supplied workspace contains **11 packages**: one Core, seven UI adapters/hel
 
 | Package / manual | Source version | Role | Publication evidence |
 | --- | ---: | --- | --- |
-| [`@smilodon/core`](packages/core/README.md) | `1.25.2` | Shared browser runtime + optional sparse subpath | 1.25.1 published in closure report; 1.25.2 source only in supplied evidence |
-| [`@smilodon/react`](packages/react/README.md) | `1.16.0` | React component and imperative handle | 1.16.0 published in web 1.24 release |
-| [`@smilodon/vue`](packages/vue/README.md) | `1.13.0` | Vue 3 component and v-model binding | 1.13.0 published in web 1.23 release |
-| [`@smilodon/svelte`](packages/svelte/README.md) | `2.3.0` | Svelte 5 component and snippets | 2.3.0 published in web 1.23 release; Svelte 5 only |
-| [`@smilodon/solid`](packages/solid/README.md) | `1.13.0` | Solid signal/JSX adapter | 1.13.0 published in web 1.23 release |
-| [`@smilodon/angular`](packages/angular/README.md) | `1.13.0` | Angular 21 standalone component and forms bridge | 1.13.0 publication-ready with limitations; supplied preflight did not publish |
-| [`@smilodon/vanilla`](packages/vanilla/README.md) | `1.13.0` | Direct-DOM helper API | 1.13.0 published in web 1.23 release |
-| [`@smilodon/react-native`](packages/react-native/README.md) | `1.10.0` | WebView/native bridge and separate browser path | 1.10.0 recorded; native device qualification incomplete |
-| [`@smilodon/data-hub`](packages/data-hub/README.md) | `1.0.0` | Gated IndexedDB, search, transport, sync and sparse data provider | 1.0.0 GA publication recorded |
-| [`@smilodon/data-hub-react`](packages/data-hub-react/README.md) | `1.0.0` | React legacy paged hook | 1.0.0 GA publication recorded |
-| [`@smilodon/data-hub-vanilla`](packages/data-hub-vanilla/README.md) | `1.0.0` | Vanilla legacy paged binding | 1.0.0 GA publication recorded |
+| [`@smilodon/core`](packages/core/README.md) | `1.25.4` | Shared browser runtime + optional sparse subpath | 1.25.4 published (coordinated 1.25.4 train); 1.25.3 published; 1.25.1 published in closure report |
+| [`@smilodon/react`](packages/react/README.md) | `1.16.1` | React component and imperative handle | 1.16.1 published (coordinated 1.25.4 train); 1.16.0 published in web 1.24 release |
+| [`@smilodon/vue`](packages/vue/README.md) | `1.13.1` | Vue 3 component and v-model binding | 1.13.1 published (coordinated 1.25.4 train); 1.13.0 published in web 1.23 release |
+| [`@smilodon/svelte`](packages/svelte/README.md) | `2.3.1` | Svelte 5 component and snippets | 2.3.1 published (coordinated 1.25.4 train); 2.3.0 published in web 1.23 release; Svelte 5 only |
+| [`@smilodon/solid`](packages/solid/README.md) | `1.13.1` | Solid signal/JSX adapter | 1.13.1 published (coordinated 1.25.4 train); 1.13.0 published in web 1.23 release |
+| [`@smilodon/angular`](packages/angular/README.md) | `1.13.1` | Angular 21 standalone component and forms bridge | 1.13.1 published (coordinated 1.25.4 train); 1.13.0 publication-ready with limitations; supplied preflight did not publish |
+| [`@smilodon/vanilla`](packages/vanilla/README.md) | `1.13.1` | Direct-DOM helper API | 1.13.1 published (coordinated 1.25.4 train); 1.13.0 published in web 1.23 release |
+| [`@smilodon/react-native`](packages/react-native/README.md) | `1.10.1` | WebView/native bridge and separate browser path | 1.10.1 published (coordinated 1.25.4 train); 1.10.0 recorded; native device qualification incomplete |
+| [`@smilodon/data-hub`](packages/data-hub/README.md) | `1.0.1` | Gated IndexedDB, search, transport, sync and sparse data provider | 1.0.1 published (coordinated 1.25.4 train); 1.0.0 GA publication recorded |
+| [`@smilodon/data-hub-react`](packages/data-hub-react/README.md) | `1.0.1` | React legacy paged hook | 1.0.1 published (coordinated 1.25.4 train); 1.0.0 GA publication recorded |
+| [`@smilodon/data-hub-vanilla`](packages/data-hub-vanilla/README.md) | `1.0.1` | Vanilla legacy paged binding | 1.0.1 published (coordinated 1.25.4 train); 1.0.0 GA publication recorded |
 
 
 ### Release chronology and how to read it
@@ -135,7 +135,8 @@ The supplied workspace contains **11 packages**: one Core, seven UI adapters/hel
 | [Core 1.25.0](docs/releases/CORE-1.25.0-GITHUB-RELEASE.md) | Additive sparse/data-provider/native-types subpaths |
 | [Data Hub 1.0.0 GA](docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md) | Published GA artifacts; consult final publication status, not superseded prepublication text |
 | [Core 1.25.1 closure](docs/releases/CORE-1.25.1-CLOSURE-REPORT.md) | Trim whitespace consistently for option-render filtering; release artifact identity |
-| [Core source API](docs/API-REFERENCE.md) | Source 1.25.2: acknowledged clear-search semantics and load-more label controls; no 1.25.2 publication record supplied |
+| [Coordinated 1.25.4 train](docs/releases/COORDINATED-1.25.4-RELEASE.md) | SM-202 B3 redundant ARIA DOM-write elimination (Core 1.25.4); coordinated adapter/Data Hub version alignment; release artifact identity |
+| [Core source API](docs/API-REFERENCE.md) | Source 1.25.4: acknowledged clear-search semantics and load-more label controls; the 1.25.4 train record is the publication record |
 | [Angular packed preflight](docs/architecture/baseline/w1-p2/Angular-Wave2-S5P2-PUBLICATION-PREFLIGHT.md) | Conditional go for Angular 1.13.0; publish decision distinct |
 
 The original root README described Angular as unsupported and sparse windowing as unavailable publicly. Those statements need qualification: an Angular adapter exists in the source with a documented publication-readiness process, and `@smilodon/core/sparse` is a released independent entry point. The legacy `EnhancedSelect` viewport path is still not the new sparse path.
@@ -147,7 +148,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/core` manifest
 
-- **Source:** `1.25.2`
+- **Source:** `1.25.4`
 - **Engines:** `node: >=18`, `npm: >=9`
 - **Peers:** None declared
 - **Runtime dependencies:** None declared
@@ -179,7 +180,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/react` manifest
 
-- **Source:** `1.16.0`
+- **Source:** `1.16.1`
 - **Engines:** 
 - **Peers:** `@smilodon/core: ^1.24.0`, `react: >=16.8.0`, `react-dom: >=16.8.0`
 - **Runtime dependencies:** None declared
@@ -200,7 +201,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/vue` manifest
 
-- **Source:** `1.13.0`
+- **Source:** `1.13.1`
 - **Engines:** `node: >=18`, `npm: >=9`
 - **Peers:** `@smilodon/core: ^1.23.0`, `vue: ^3.0.0`
 - **Runtime dependencies:** None declared
@@ -220,7 +221,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/svelte` manifest
 
-- **Source:** `2.3.0`
+- **Source:** `2.3.1`
 - **Engines:** `node: >=18`, `npm: >=9`
 - **Peers:** `@smilodon/core: ^1.23.0`, `svelte: ^5.0.0`
 - **Runtime dependencies:** None declared
@@ -241,7 +242,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/solid` manifest
 
-- **Source:** `1.13.0`
+- **Source:** `1.13.1`
 - **Engines:** 
 - **Peers:** `@smilodon/core: ^1.23.0`, `solid-js: ^1.9.0`
 - **Runtime dependencies:** None declared
@@ -261,7 +262,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/angular` manifest
 
-- **Source:** `1.13.0`
+- **Source:** `1.13.1`
 - **Engines:** `node: ^20.19.0 || ^22.12.0 || ^24.0.0`, `npm: >=9`
 - **Peers:** `@angular/core: >=21.0.0 <22.0.0`, `@angular/forms: >=21.0.0 <22.0.0`, `@smilodon/core: ^1.13.0`
 - **Runtime dependencies:** `tslib: ^2.3.0`
@@ -284,7 +285,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/vanilla` manifest
 
-- **Source:** `1.13.0`
+- **Source:** `1.13.1`
 - **Engines:** `node: >=18`, `npm: >=9`
 - **Peers:** `@smilodon/core: ^1.23.0`
 - **Runtime dependencies:** None declared
@@ -304,7 +305,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/react-native` manifest
 
-- **Source:** `1.10.0`
+- **Source:** `1.10.1`
 - **Engines:** 
 - **Peers:** `@smilodon/core: ^1.10.0`, `react: >=18.2.0`, `react-native: >=0.74.0`, `react-native-webview: >=13.12.0`
 - **Runtime dependencies:** None declared
@@ -325,7 +326,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/data-hub` manifest
 
-- **Source:** `1.0.0`
+- **Source:** `1.0.1`
 - **Engines:** `node: >=18`
 - **Peers:** None declared
 - **Runtime dependencies:** None declared
@@ -350,7 +351,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/data-hub-react` manifest
 
-- **Source:** `1.0.0`
+- **Source:** `1.0.1`
 - **Engines:** `node: >=18`
 - **Peers:** `@smilodon/data-hub: ^1.0.0`, `@smilodon/react: ^1.16.0`, `react: >=16.8.0`
 - **Runtime dependencies:** None declared
@@ -370,7 +371,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 #### `@smilodon/data-hub-vanilla` manifest
 
-- **Source:** `1.0.0`
+- **Source:** `1.0.1`
 - **Engines:** `node: >=18`
 - **Peers:** `@smilodon/data-hub: ^1.0.0`, `@smilodon/vanilla: ^1.13.0`
 - **Runtime dependencies:** None declared
@@ -392,7 +393,7 @@ The following inventory is generated from the supplied package manifests. It des
 
 - React's declared peer range allows React 16.8, but the supplied adapter imports `react-dom/client`. Prefer React 18+ with matching React DOM for the actual runtime; older peer claims need separate validation.
 - Angular is ESM-only; use Angular 21, the manifest's Node range, and a packed artifact until publication is verified. AOT and hydration evidence are scoped to the qualified fixture.
-- Svelte 2.3.0 targets Svelte 5; runtime props and shipped TypeScript declarations are not identical for every advanced setting.
+- Svelte 2.3.1 targets Svelte 5; runtime props and shipped TypeScript declarations are not identical for every advanced setting.
 - React Native web and native entry points are different. Do not import browser-only APIs into a native bundle. Native Android/iOS device qualification remains incomplete.
 - Core's `/native-types` and `/data-provider` exports are type-only. Do not treat them as runtime imports.
 - Data Hub uses browser IndexedDB; Node tooling tests use a substitute and are not an equivalent production storage environment.
@@ -418,11 +419,11 @@ npm install @smilodon/data-hub-react
 npm install @smilodon/data-hub-vanilla
 ```
 
-For Angular, obtain the approved `smilodon-angular-1.13.0.tgz` from your build/release process and install it with the Angular 21 peers. The supplied preflight reports that the candidate was not published. Do not assume a registry installation succeeds solely because a manifest exists.
+For Angular, install `@smilodon/angular` with the Angular 21 peers, or obtain the approved `smilodon-angular-1.13.1.tgz` from your build/release process and install it locally. The 1.13.1 patch is published to npm in the coordinated 1.25.4 train; the earlier 1.13.0 preflight candidate was not published. AOT and hydration evidence are scoped to the qualified fixture.
 
 ```sh
-# Example: local artifact, not a claim of registry availability
-npm install ./smilodon-angular-1.13.0.tgz @smilodon/core
+# Example: local artifact from your build/release process
+npm install ./smilodon-angular-1.13.1.tgz @smilodon/core
 ```
 
 ### Your first browser select
@@ -1603,7 +1604,7 @@ Keep the consumer in a client component. If a runtime/SSR issue occurs in your f
 
 ### Vue 3 and Nuxt
 
-**Package:** [`@smilodon/vue`](packages/vue/README.md). 1.13.0 published in web 1.23 release.
+**Package:** [`@smilodon/vue`](packages/vue/README.md). 1.13.1 published in the coordinated 1.25.4 train; 1.13.0 published in web 1.23 release.
 
 
 #### Vue quick start
@@ -1691,7 +1692,7 @@ The slot changes presentation only; it does not own request or selection state. 
 
 ### Angular 21
 
-**Package:** [`@smilodon/angular`](packages/angular/README.md). 1.13.0 publication-ready with limitations; supplied preflight did not publish.
+**Package:** [`@smilodon/angular`](packages/angular/README.md). 1.13.1 published in the coordinated 1.25.4 train; 1.13.0 publication-ready with limitations (supplied preflight did not publish).
 
 
 #### Angular quick start
@@ -1864,7 +1865,7 @@ Angular does not publish React-like `SelectHandle`, renderer inputs or loading s
 
 ### Svelte 5 and SvelteKit
 
-**Package:** [`@smilodon/svelte`](packages/svelte/README.md). 2.3.0 published in web 1.23 release; Svelte 5 only.
+**Package:** [`@smilodon/svelte`](packages/svelte/README.md). 2.3.1 published in the coordinated 1.25.4 train; 2.3.0 published in web 1.23 release; Svelte 5 only.
 
 
 #### Svelte quick start
@@ -1953,7 +1954,7 @@ The supplied `src/Select.svelte` declares `clearable`, `clearSelectionOnClear`, 
 
 ### SolidJS
 
-**Package:** [`@smilodon/solid`](packages/solid/README.md). 1.13.0 published in web 1.23 release.
+**Package:** [`@smilodon/solid`](packages/solid/README.md). 1.13.1 published in the coordinated 1.25.4 train; 1.13.0 published in web 1.23 release.
 
 
 #### Solid quick start
@@ -2036,7 +2037,7 @@ export function StatusField() {
 
 ### React Native and React Native Web
 
-**Package:** [`@smilodon/react-native`](packages/react-native/README.md). 1.10.0 recorded; native device qualification incomplete.
+**Package:** [`@smilodon/react-native`](packages/react-native/README.md). 1.10.1 published in the coordinated 1.25.4 train; 1.10.0 recorded; native device qualification incomplete.
 
 
 #### React Native quick start
@@ -6243,7 +6244,7 @@ The optional `@smilodon/data-hub` (1.0.0 in the supplied archive) is an IndexedD
 | B — paged adapter | Data Hub React or Vanilla binding owns legacy paging | `useDataHubSelect` / `attachDataHubSelect` |
 | C — sparse | Application builds a viewport host and injects a provider | `DataHubSparseProvider`, `SparseViewportController` |
 
-Only React and Vanilla have dedicated GA Data Hub adapters in the supplied packages. Do not invent a Vue/Solid/Svelte/Angular/React Native binding. Core 1.25.0 release evidence establishes the additive sparse entry; the supplied Core manifest is 1.25.2. Older documentation saying the sparse entry is unpublished predates that release. A separate `@smilodon/core/data-provider` types-only contract exists; do not confuse its `ViewportDataSource` with the richer `@smilodon/core/sparse` contract.
+Only React and Vanilla have dedicated GA Data Hub adapters in the supplied packages. Do not invent a Vue/Solid/Svelte/Angular/React Native binding. Core 1.25.0 release evidence establishes the additive sparse entry; the supplied Core manifest is 1.25.4. Older documentation saying the sparse entry is unpublished predates that release. A separate `@smilodon/core/data-provider` types-only contract exists; do not confuse its `ViewportDataSource` with the richer `@smilodon/core/sparse` contract.
 
 **Security lifecycle:** a gate revocation must fail closed, not become an empty successful list. On scope change discard old application rows, requests, selection as appropriate, provider snapshots and caches before displaying a new tenant. Re-arm a revoked gate only under the documented epoch policy. This is data-layer access control, not a substitute for server authorization.
 
@@ -8671,6 +8672,7 @@ The root README is the system-level entry point. Package manuals remain the deta
 | [CORE-1.25.1-CANDIDATE-REPORT.md](docs/releases/CORE-1.25.1-CANDIDATE-REPORT.md) | Smilodon Core 1.25.1 — Candidate Qualification Report |
 | [CORE-1.25.1-CLOSURE-REPORT.md](docs/releases/CORE-1.25.1-CLOSURE-REPORT.md) | Smilodon Core 1.25.1 — Release Closure Report |
 | [CORE-1.25.1-INVENTORY-COMPARISON.md](docs/releases/CORE-1.25.1-INVENTORY-COMPARISON.md) | Core archive inventory comparison — registry 1.25.0 vs qualified 1.25.1 |
+| [COORDINATED-1.25.4-RELEASE.md](docs/releases/COORDINATED-1.25.4-RELEASE.md) | Coordinated Release Train — 1.25.4 (Core 1.25.4 and aligned adapters / Data Hub) |
 | [DATA-HUB-1.0.0-GA-RELEASE.md](docs/releases/DATA-HUB-1.0.0-GA-RELEASE.md) | Data Hub Release Candidate — @smilodon/data-hub 1.0.0 (GA) |
 | [DATA-HUB-1.0.0-GITHUB-RELEASE.md](docs/releases/DATA-HUB-1.0.0-GITHUB-RELEASE.md) | Smilodon Data Hub 1.0.0 — General Availability |
 | [DATA-HUB-1.0.0-PUBLICATION-PLAN.md](docs/releases/DATA-HUB-1.0.0-PUBLICATION-PLAN.md) | Data Hub 1.0.0 — Publication Plan (PUBLISHED — EXECUTED) |
