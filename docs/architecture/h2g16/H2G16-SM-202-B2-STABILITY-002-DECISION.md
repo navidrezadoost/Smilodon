@@ -1,10 +1,10 @@
 # H.2G.16 — SM-202-B2-STABILITY-002: Technical Lead Decision
 
-**Decision ID:** `TL-H2G16-SM202-B2-STABILITY-002-001`  
-**Status:** **APPROVED — exact 19 passing historical additions**  
-**Date:** 2026-12-16  
-**Decision authority:** Technical Lead decision recorded by ChatGPT under the repository owner's explicit delegation in the project conversation. This is an auditable delegated decision, not a cryptographic human signature.  
-**Base:** `463f0bd64a564f894288ec675d952b44f06a279a` (main, before ratification)  
+**Decision ID:** `TL-H2G16-SM202-B2-STABILITY-002-001`
+**Status:** **APPROVED — exact 19 passing historical additions**
+**Date:** 2026-12-16
+**Decision authority:** Technical Lead decision recorded by ChatGPT under the repository owner's explicit delegation in the project conversation. This is an auditable delegated decision, not a cryptographic human signature.
+**Base:** `463f0bd64a564f894288ec675d952b44f06a279a` (main, before ratification)
 **Related issue:** #239
 
 ## 1. Decision
