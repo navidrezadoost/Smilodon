@@ -437,7 +437,7 @@ import '@smilodon/core';
 
 React Native uses a separate native WebView bridge and a browser-based React Native Web path; it does not use one shared browser runtime across both platforms.
 
-**Note:** Angular support has been discontinued as of December 2025.
+**Note:** The December 2025 “Angular support has been discontinued” notice is superseded: `@smilodon/angular` is present in source and published on npm (Angular 21 only, with documented limitations).
 
 See the [main documentation](https://github.com/navidrezadoost/smilodon#readme) for framework-specific examples.
 
