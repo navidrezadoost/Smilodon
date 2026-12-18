@@ -5594,7 +5594,7 @@ different contract**: it is an **application-owned rendering-host** — you own 
 sparse binding for every existing Select adapter; it only applies where you build the scroll host and
 the viewport around `DataHubSparseProvider`.
 
-> **Scope.** Angular is **discontinued** (no supported adapter). React Native is **outside the supported
+> **Scope.** `@smilodon/angular` is present and published (Angular 21 only; its historical December 2025 discontinuation notice is superseded — see the [1.25.4 release record](docs/releases/COORDINATED-1.25.4-RELEASE.md)), but it has no Data Hub adapter. React Native is **outside the supported
 > IndexedDB runtime scope** (it does not provide a browser IndexedDB + DOM worker environment). Both are
 > intentionally omitted.
 
@@ -6086,7 +6086,7 @@ Every `DataHubErrorCode` is documented in [§9.11 ](#911-error-reference). Mappi
 | Vue 3 (SFC) | [§10.2.4](#1024-vue-3-mode-a-sfc) | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
 | Svelte 5 (component) | [§10.2.5](#1025-svelte-5-mode-a-actual-component) | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
 | SolidJS (TSX) | [§10.2.6](#1026-solidjs-mode-a-actual-tsx) | use Mode A | [§6.7 ](#67-sparse-viewport-provider-mode-c) |
-| Angular | **discontinued** | n/a | n/a |
+| Angular | no Data Hub adapter (see §Scope note above) | n/a | n/a |
 | React Native | out of scope (no browser IndexedDB/DOM worker) | n/a | n/a |
 
 The shared Data Hub initialization every app uses is

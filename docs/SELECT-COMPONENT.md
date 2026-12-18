@@ -18,7 +18,7 @@ A configurable, framework-agnostic select component with single and multi-select
 ✅ **Search/Filter**: Optional searchable dropdown
 ✅ **Callbacks**: Rich event system with user-defined callbacks
 
-**Note:** Angular support has been discontinued. Use React, Vue, Svelte, or Vanilla JavaScript.
+**Note:** The earlier “Angular support has been discontinued” notice is superseded: `@smilodon/angular` is present in source and published on npm (Angular 21 only, with documented limitations). React, Vue, Svelte, and Vanilla JavaScript remain the primary documented frameworks.
 
 ## Installation
 

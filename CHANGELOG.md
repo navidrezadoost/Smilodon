@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## ⚠️ IMPORTANT NOTICE
 
-**Angular support has been discontinued as of December 2025.** The `@smilodon/angular` package is no longer maintained or supported. Smilodon now focuses exclusively on React, Vue, Svelte, and Vanilla JavaScript implementations. All Angular-related code, documentation, and packages have been removed from the repository.
+**Angular support was announced as discontinued in December 2025 (see the historical [1.3.0] entry).** That announcement is superseded by the current state of the repository: `@smilodon/angular` is present in source (`packages/angular`, a standalone Angular 21 adapter) and is published on npm (latest `1.13.1`, in the coordinated 1.25.4 train; previously `1.13.0`). The earlier "removed from the repository" and "deprecated on npm" statements are historical and no longer describe the project.
 
-Historical Angular-related changelog entries below are preserved for reference only.
+This reconciliation records the package's actual state; it is **not** a renewed support or maintenance commitment. The package's maintenance status is unchanged and is not upgraded by this note. Its documented limitations (Angular 21 only; AOT/hydration evidence scoped to the qualified fixture) still apply — see `packages/angular/README.md` and the [coordinated 1.25.4 release record](docs/releases/COORDINATED-1.25.4-RELEASE.md#angular-deprecation-notice).
+
+Historical Angular-related changelog entries below (including the historical [1.3.0] removal entry) are preserved as written for reference only and do not describe the current repository state.
 
 ---
 
@@ -1506,9 +1508,11 @@ enhanced-select {
 
 ## [1.3.0] - 2026-01-01
 
+> Historical entry, superseded: see the notice at the top of this file. Angular was later re-introduced (Angular Wave 2) and `@smilodon/angular` is present in source and published on npm.
+
 ### 🗑️ Removed
 
-- **Angular Support Completely Discontinued**
+- **Angular Support Completely Discontinued** *(historical; superseded — see notice at the top)*
   - Removed entire `packages/angular/` directory and all related code
   - Deleted `angular-enhanced-select.ts` component from core
   - Removed Angular playground files and documentation
