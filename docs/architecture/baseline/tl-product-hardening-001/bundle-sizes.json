@@ -1,0 +1,612 @@
+{
+  "generatedAt": "2026-12-19T17:40:57.057Z",
+  "methodology": {
+    "gzip": "zlib.gzipSync(level=9) over the exact dist file bytes",
+    "brotli": "zlib.brotliCompressSync(default quality) over the exact dist file bytes",
+    "scope": "built dist runtime files per package (type declaration trees excluded)",
+    "command": "npm run build && node scripts/measure-bundle-sizes.mjs"
+  },
+  "packages": [
+    {
+      "name": "@smilodon/angular",
+      "version": "1.13.1",
+      "dependencies": {
+        "tslib": "^2.3.0"
+      },
+      "peerDependencies": {
+        "@angular/core": ">=21.0.0 <22.0.0",
+        "@angular/forms": ">=21.0.0 <22.0.0",
+        "@smilodon/core": "^1.13.0"
+      },
+      "entrypoints": [
+        "dist/fesm2022/smilodon-angular.mjs",
+        "dist/types/smilodon-angular.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/angular/dist/fesm2022/smilodon-angular.mjs",
+          "bytes": 66991,
+          "gzip": 19870,
+          "brotli": 16868
+        },
+        {
+          "file": "packages/angular/dist/fesm2022/smilodon-angular.mjs.map",
+          "bytes": 93805,
+          "gzip": 26812,
+          "brotli": 22829
+        },
+        {
+          "file": "packages/angular/dist/package.json",
+          "bytes": 1801,
+          "gzip": 712,
+          "brotli": 631
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/core",
+      "version": "1.25.4",
+      "dependencies": {},
+      "peerDependencies": {},
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.js",
+        "dist/sparse.cjs",
+        "dist/sparse.js",
+        "dist/types/src/data-provider.d.ts",
+        "dist/types/src/index.d.ts",
+        "dist/types/src/native-types.d.ts",
+        "dist/types/src/sparse/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/core/dist/index.cjs",
+          "bytes": 802985,
+          "gzip": 169810,
+          "brotli": 132756
+        },
+        {
+          "file": "packages/core/dist/index.cjs.map",
+          "bytes": 1396078,
+          "gzip": 288195,
+          "brotli": 229021
+        },
+        {
+          "file": "packages/core/dist/index.js",
+          "bytes": 800841,
+          "gzip": 169356,
+          "brotli": 132394
+        },
+        {
+          "file": "packages/core/dist/index.js.map",
+          "bytes": 1396017,
+          "gzip": 288190,
+          "brotli": 228972
+        },
+        {
+          "file": "packages/core/dist/index.min.js",
+          "bytes": 402635,
+          "gzip": 88728,
+          "brotli": 71308
+        },
+        {
+          "file": "packages/core/dist/index.min.js.map",
+          "bytes": 1233964,
+          "gzip": 318235,
+          "brotli": 258391
+        },
+        {
+          "file": "packages/core/dist/index.umd.js",
+          "bytes": 868264,
+          "gzip": 172479,
+          "brotli": 134267
+        },
+        {
+          "file": "packages/core/dist/index.umd.js.map",
+          "bytes": 1397800,
+          "gzip": 288291,
+          "brotli": 229233
+        },
+        {
+          "file": "packages/core/dist/index.umd.min.js",
+          "bytes": 404929,
+          "gzip": 89190,
+          "brotli": 71678
+        },
+        {
+          "file": "packages/core/dist/index.umd.min.js.map",
+          "bytes": 1234256,
+          "gzip": 318351,
+          "brotli": 258527
+        },
+        {
+          "file": "packages/core/dist/sparse.cjs",
+          "bytes": 48722,
+          "gzip": 12640,
+          "brotli": 10963
+        },
+        {
+          "file": "packages/core/dist/sparse.cjs.map",
+          "bytes": 111254,
+          "gzip": 27166,
+          "brotli": 23649
+        },
+        {
+          "file": "packages/core/dist/sparse.js",
+          "bytes": 48118,
+          "gzip": 12541,
+          "brotli": 10877
+        },
+        {
+          "file": "packages/core/dist/sparse.js.map",
+          "bytes": 111232,
+          "gzip": 27163,
+          "brotli": 23641
+        },
+        {
+          "file": "packages/core/dist/worker-entry.js",
+          "bytes": 3400,
+          "gzip": 1373,
+          "brotli": 1154
+        },
+        {
+          "file": "packages/core/dist/worker-entry.js.map",
+          "bytes": 6741,
+          "gzip": 2331,
+          "brotli": 1981
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/data-hub",
+      "version": "1.0.1",
+      "dependencies": {},
+      "peerDependencies": {},
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.mjs",
+        "dist/types/index.d.ts",
+        "dist/worker.mjs"
+      ],
+      "files": [
+        {
+          "file": "packages/data-hub/dist/index.cjs",
+          "bytes": 277508,
+          "gzip": 67064,
+          "brotli": 55748
+        },
+        {
+          "file": "packages/data-hub/dist/index.cjs.map",
+          "bytes": 733231,
+          "gzip": 183102,
+          "brotli": 150154
+        },
+        {
+          "file": "packages/data-hub/dist/index.mjs",
+          "bytes": 269817,
+          "gzip": 65067,
+          "brotli": 53901
+        },
+        {
+          "file": "packages/data-hub/dist/index.mjs.map",
+          "bytes": 725041,
+          "gzip": 182388,
+          "brotli": 149891
+        },
+        {
+          "file": "packages/data-hub/dist/worker.mjs",
+          "bytes": 98253,
+          "gzip": 23411,
+          "brotli": 20067
+        },
+        {
+          "file": "packages/data-hub/dist/worker.mjs.map",
+          "bytes": 265637,
+          "gzip": 66666,
+          "brotli": 56641
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/data-hub-react",
+      "version": "1.0.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/data-hub": "^1.0.0",
+        "@smilodon/react": "^1.16.0",
+        "react": ">=16.8.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.mjs",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/data-hub-react/dist/index.cjs",
+          "bytes": 8159,
+          "gzip": 2384,
+          "brotli": 2118
+        },
+        {
+          "file": "packages/data-hub-react/dist/index.cjs.map",
+          "bytes": 24310,
+          "gzip": 7291,
+          "brotli": 6396
+        },
+        {
+          "file": "packages/data-hub-react/dist/index.mjs",
+          "bytes": 6871,
+          "gzip": 2031,
+          "brotli": 1825
+        },
+        {
+          "file": "packages/data-hub-react/dist/index.mjs.map",
+          "bytes": 23044,
+          "gzip": 7013,
+          "brotli": 6125
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/data-hub-vanilla",
+      "version": "1.0.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/data-hub": "^1.0.0",
+        "@smilodon/vanilla": "^1.13.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.mjs",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/data-hub-vanilla/dist/index.cjs",
+          "bytes": 5593,
+          "gzip": 1829,
+          "brotli": 1634
+        },
+        {
+          "file": "packages/data-hub-vanilla/dist/index.cjs.map",
+          "bytes": 18795,
+          "gzip": 6251,
+          "brotli": 5433
+        },
+        {
+          "file": "packages/data-hub-vanilla/dist/index.mjs",
+          "bytes": 4902,
+          "gzip": 1529,
+          "brotli": 1382
+        },
+        {
+          "file": "packages/data-hub-vanilla/dist/index.mjs.map",
+          "bytes": 18046,
+          "gzip": 6167,
+          "brotli": 5354
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/react",
+      "version": "1.16.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/core": "^1.24.0",
+        "react": ">=16.8.0",
+        "react-dom": ">=16.8.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.js",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/react/dist/index.cjs",
+          "bytes": 52092,
+          "gzip": 10600,
+          "brotli": 9277
+        },
+        {
+          "file": "packages/react/dist/index.cjs.map",
+          "bytes": 103098,
+          "gzip": 25223,
+          "brotli": 21812
+        },
+        {
+          "file": "packages/react/dist/index.js",
+          "bytes": 50126,
+          "gzip": 10113,
+          "brotli": 8856
+        },
+        {
+          "file": "packages/react/dist/index.js.map",
+          "bytes": 102267,
+          "gzip": 24981,
+          "brotli": 21587
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/react-native",
+      "version": "1.10.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/core": "^1.10.0",
+        "react": ">=18.2.0",
+        "react-native": ">=0.74.0",
+        "react-native-webview": ">=13.12.0"
+      },
+      "entrypoints": [
+        "dist/index.d.ts",
+        "dist/index.js",
+        "dist/index.native.js"
+      ],
+      "files": [
+        {
+          "file": "packages/react-native/dist/Select.d.ts.map",
+          "bytes": 3583,
+          "gzip": 804,
+          "brotli": 748
+        },
+        {
+          "file": "packages/react-native/dist/Select.js",
+          "bytes": 13388,
+          "gzip": 3269,
+          "brotli": 2743
+        },
+        {
+          "file": "packages/react-native/dist/Select.js.map",
+          "bytes": 7420,
+          "gzip": 1905,
+          "brotli": 1762
+        },
+        {
+          "file": "packages/react-native/dist/Select.web.d.ts.map",
+          "bytes": 3848,
+          "gzip": 864,
+          "brotli": 817
+        },
+        {
+          "file": "packages/react-native/dist/Select.web.js",
+          "bytes": 10374,
+          "gzip": 2386,
+          "brotli": 2064
+        },
+        {
+          "file": "packages/react-native/dist/Select.web.js.map",
+          "bytes": 9436,
+          "gzip": 1960,
+          "brotli": 1804
+        },
+        {
+          "file": "packages/react-native/dist/generated/coreBundle.d.ts.map",
+          "bytes": 185,
+          "gzip": 162,
+          "brotli": 140
+        },
+        {
+          "file": "packages/react-native/dist/generated/coreBundle.js",
+          "bytes": 412450,
+          "gzip": 89974,
+          "brotli": 72245
+        },
+        {
+          "file": "packages/react-native/dist/generated/coreBundle.js.map",
+          "bytes": 183,
+          "gzip": 158,
+          "brotli": 135
+        },
+        {
+          "file": "packages/react-native/dist/index.d.ts.map",
+          "bytes": 561,
+          "gzip": 275,
+          "brotli": 253
+        },
+        {
+          "file": "packages/react-native/dist/index.js",
+          "bytes": 113,
+          "gzip": 106,
+          "brotli": 89
+        },
+        {
+          "file": "packages/react-native/dist/index.js.map",
+          "bytes": 186,
+          "gzip": 148,
+          "brotli": 132
+        },
+        {
+          "file": "packages/react-native/dist/index.native.d.ts.map",
+          "bytes": 427,
+          "gzip": 252,
+          "brotli": 224
+        },
+        {
+          "file": "packages/react-native/dist/index.native.js",
+          "bytes": 116,
+          "gzip": 109,
+          "brotli": 89
+        },
+        {
+          "file": "packages/react-native/dist/index.native.js.map",
+          "bytes": 198,
+          "gzip": 153,
+          "brotli": 135
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/solid",
+      "version": "1.13.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/core": "^1.23.0",
+        "solid-js": "^1.9.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.js",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/solid/dist/index.cjs",
+          "bytes": 22481,
+          "gzip": 4796,
+          "brotli": 4177
+        },
+        {
+          "file": "packages/solid/dist/index.cjs.map",
+          "bytes": 39068,
+          "gzip": 10371,
+          "brotli": 9141
+        },
+        {
+          "file": "packages/solid/dist/index.js",
+          "bytes": 20853,
+          "gzip": 4272,
+          "brotli": 3717
+        },
+        {
+          "file": "packages/solid/dist/index.js.map",
+          "bytes": 38842,
+          "gzip": 10341,
+          "brotli": 9103
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/svelte",
+      "version": "2.3.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/core": "^1.23.0",
+        "svelte": "^5.0.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.mjs",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/svelte/dist/index.cjs",
+          "bytes": 16820,
+          "gzip": 4326,
+          "brotli": 3698
+        },
+        {
+          "file": "packages/svelte/dist/index.cjs.map",
+          "bytes": 33369,
+          "gzip": 8444,
+          "brotli": 7285
+        },
+        {
+          "file": "packages/svelte/dist/index.mjs",
+          "bytes": 31881,
+          "gzip": 5414,
+          "brotli": 4600
+        },
+        {
+          "file": "packages/svelte/dist/index.mjs.map",
+          "bytes": 33853,
+          "gzip": 7522,
+          "brotli": 6517
+        },
+        {
+          "file": "packages/svelte/dist/svelte.css",
+          "bytes": 0,
+          "gzip": 20,
+          "brotli": 1
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/vanilla",
+      "version": "1.13.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/core": "^1.23.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.mjs",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/vanilla/dist/index.cjs",
+          "bytes": 5739,
+          "gzip": 1685,
+          "brotli": 1465
+        },
+        {
+          "file": "packages/vanilla/dist/index.cjs.map",
+          "bytes": 21904,
+          "gzip": 5521,
+          "brotli": 4763
+        },
+        {
+          "file": "packages/vanilla/dist/index.mjs",
+          "bytes": 9258,
+          "gzip": 1959,
+          "brotli": 1684
+        },
+        {
+          "file": "packages/vanilla/dist/index.mjs.map",
+          "bytes": 20456,
+          "gzip": 4517,
+          "brotli": 3911
+        }
+      ]
+    },
+    {
+      "name": "@smilodon/vue",
+      "version": "1.13.1",
+      "dependencies": {},
+      "peerDependencies": {
+        "@smilodon/core": "^1.23.0",
+        "vue": "^3.0.0"
+      },
+      "entrypoints": [
+        "dist/index.cjs",
+        "dist/index.js",
+        "dist/types/index.d.ts"
+      ],
+      "files": [
+        {
+          "file": "packages/vue/dist/index.cjs",
+          "bytes": 24710,
+          "gzip": 5280,
+          "brotli": 4624
+        },
+        {
+          "file": "packages/vue/dist/index.cjs.map",
+          "bytes": 39162,
+          "gzip": 9921,
+          "brotli": 8648
+        },
+        {
+          "file": "packages/vue/dist/index.js",
+          "bytes": 23228,
+          "gzip": 4775,
+          "brotli": 4186
+        },
+        {
+          "file": "packages/vue/dist/index.js.map",
+          "bytes": 38707,
+          "gzip": 9797,
+          "brotli": 8508
+        },
+        {
+          "file": "packages/vue/dist/vue.css",
+          "bytes": 64,
+          "gzip": 77,
+          "brotli": 57
+        }
+      ]
+    }
+  ]
+}

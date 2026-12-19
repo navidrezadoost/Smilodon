@@ -1,7 +1,7 @@
 {
   "name": "@smilodon/monorepo",
   "version": "1.25.4",
-  "description": "Smilodon monorepo: high-performance select components for React, React Native, Vue, Svelte, SolidJS, and Web Components.",
+  "description": "Smilodon monorepo: framework-independent select runtime with typed adapters (React, Vue, Svelte, Solid, Angular, Vanilla, React Native) and optional data infrastructure.",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -63,7 +63,10 @@
     "playwright:install": "playwright install",
     "ws:version:core": "npm version patch -w @smilodon/core",
     "ws:publish:core": "npm publish --workspace @smilodon/core",
-    "ws:release:core": "npm run ws:version:core && npm run ws:publish:core"
+    "ws:release:core": "npm run ws:version:core && npm run ws:publish:core",
+    "sbom:generate": "node scripts/generate-sbom.mjs",
+    "size:measure": "node scripts/measure-bundle-sizes.mjs",
+    "test:external-consumers": "node scripts/external-consumer-apps.mjs"
   },
   "repository": {
     "type": "git",

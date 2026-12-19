@@ -1,0 +1,66 @@
+{
+  "directive": "TL-SMILODON-PRODUCT-HARDENING-001",
+  "workstream": "G — external consumer apps",
+  "registry": "npm (published versions)",
+  "versions": {
+    "@smilodon/core": "1.25.4",
+    "@smilodon/react": "1.16.1",
+    "@smilodon/data-hub": "1.0.1",
+    "@smilodon/data-hub-react": "1.0.1"
+  },
+  "results": [
+    {
+      "scenario": "vanilla-core",
+      "status": "PASS",
+      "bundleBytes": 631436,
+      "detail": {
+        "tag": "enhanced-select",
+        "hasSetItems": true,
+        "hasSetSelectedValues": true,
+        "values": [
+          "banana"
+        ],
+        "lastChange": {
+          "selectedItems": [
+            {
+              "value": "banana",
+              "label": "Banana"
+            }
+          ],
+          "selectedValues": [
+            "banana"
+          ],
+          "selectedIndices": [
+            1
+          ],
+          "reason": "external-value-sync"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "scenario": "react-select",
+      "status": "PASS",
+      "bundleBytes": 1927184,
+      "detail": {
+        "rootChildren": 1,
+        "hasSelect": true,
+        "onChange": "two"
+      },
+      "consoleErrors": []
+    },
+    {
+      "scenario": "data-hub-react",
+      "status": "PASS",
+      "bundleBytes": 2208906,
+      "detail": {
+        "dataHubExports": 158,
+        "dataHubReactExports": 4,
+        "rootChildren": 1,
+        "hasSelect": true
+      },
+      "consoleErrors": []
+    }
+  ],
+  "passed": true
+}
