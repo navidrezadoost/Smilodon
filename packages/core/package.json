@@ -1,7 +1,7 @@
 {
   "name": "@smilodon/core",
   "version": "1.25.4",
-  "description": "High-performance native select component with extreme-scale virtualization - React, Vue, Svelte, Vanilla JS",
+  "description": "Framework-independent select runtime with typed adapters and optional sparse data infrastructure",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

@@ -1538,8 +1538,8 @@ Requires browsers with native Web Components support (custom elements v1).
 
 ## Bundle Size
 
-- **Runtime**: 6.6 KB gzipped (ESM)
-- **Full Package**: 365 KB (includes 5 formats + source maps + types)
+- **Runtime**: measured, not a fixed claim. Run `node scripts/measure-bundle-sizes.mjs` (or `npm run size:measure`); the current measurement is recorded in `docs/architecture/baseline/tl-product-hardening-001/BUNDLE-SIZES.md`. The previously published "6.6 KB gzipped" figure does not describe the current build.
+- **Full Package**: includes multiple formats + source maps + types (measure the packed tarball for your install).
 - **Tree-shakeable**: Import only what you need
 
 ## TypeScript

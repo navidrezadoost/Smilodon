@@ -322,7 +322,7 @@ function findIndexByOffset(targetOffset: number): number {
   - [ ] TTI (Time to Interactive) within target
   - [ ] Scroll FPS stable at 60 FPS for 1K dataset
   - [ ] Heap snapshot shows no memory leaks
-  - [ ] Bundle gzipped size under gate (6.6 KB core)
+  - [ ] Bundle gzipped size recorded (run `node scripts/measure-bundle-sizes.mjs`; the historical "6.6 KB core" target is not a current measurement)
 - [ ] **Accessibility** automated checks (axe-core)
 - [ ] **CSP** static analyzer passes
 
@@ -581,11 +581,9 @@ function onScrollEnd() {
 
 ## Further Reading
 
-- [Virtualizer Implementation](../packages/core/src/virtualizer.ts)
-- [Fenwick Tree Implementation](../packages/core/src/data-structures/fenwick-tree.ts)
-- [Positioner Implementation](../packages/core/src/positioning/positioner.ts)
+- [Virtualizer Implementation](../packages/core/src/utils/virtualizer.ts)
+- [Fenwick Tree Implementation](../packages/core/src/utils/fenwick-tree.ts)
 - [Performance Guide](./PERFORMANCE.md)
-- [Phase 6: Advanced Performance](../.azure/phase6-complete.md)
 
 ---
 

@@ -16,24 +16,26 @@
 
 ## Overview
 
-Smilodon is an enterprise-grade select component library built with Web Components, designed to handle extreme-scale datasets (1M+ items) while maintaining 60 FPS performance and WCAG 2.1 AAA accessibility compliance.
+Smilodon is a framework-independent select runtime with typed adapters and optional sparse data infrastructure. It is designed to work with large datasets through explicit, opt-in strategies (paging, acknowledged loading, sparse viewports, and the legacy virtualizer); it does not make an unconditional frame-rate or conformance claim, and accessibility conformance depends on the host application's implementation, markup, and testing.
+
+> **Historical document caveat.** Several sections below predate the current architecture and contain legacy examples and unverified figures. For current evidence see [Phase 4 certification](./docs/architecture/PHASE-4-CERTIFICATION.md), [known limitations](./docs/KNOWN-LIMITATIONS.md), and the measured bundle sizes in [`docs/architecture/baseline/tl-product-hardening-001/bundle-sizes.json`](./docs/architecture/baseline/tl-product-hardening-001/bundle-sizes.json).
 
 ### Design Principles
 
-1. **Performance First**: Virtual scrolling, efficient algorithms, minimal re-renders
-2. **Framework Agnostic**: Core built with Web Components, wrappers for frameworks
-3. **Accessibility**: WCAG 2.1 AAA compliance, full keyboard navigation, screen reader support
-4. **Security**: CSP-compliant, XSS-safe, shadow DOM isolation
-5. **Developer Experience**: Simple API, TypeScript support, comprehensive docs
+1. **Performance first**: Virtual scrolling, efficient algorithms, minimal re-renders
+2. **Framework agnostic**: Core built with Web Components, wrappers for frameworks
+3. **Accessibility**: Keyboard navigation, ARIA/semantics, and documented host integration responsibilities
+4. **Security**: CSP-safe runtime, XSS-aware rendering, shadow DOM isolation
+5. **Developer experience**: Typed API, adapters, and documentation
 6. **Maintainability**: High cohesion, low coupling, extensive testing
 
 ### Key Metrics
 
-- **Bundle Size**: 6.6KB gzipped (core)
-- **Performance**: 60 FPS with 1M items
-- **Accessibility**: WCAG 2.1 AAA compliant
-- **Test Coverage**: 97% (188/193 tests passing)
-- **Browser Support**: Chrome 90+, Firefox 88+, Safari 14+
+- **Bundle size**: measured per build by `node scripts/measure-bundle-sizes.mjs`; the old "6.6KB gzipped (core)" figure does not describe the current build (see the bundle-size report)
+- **Performance**: not a fixed guarantee — measure in your environment; viewport virtualization is documented separately
+- **Accessibility**: not automatically certified — see [WCAG compliance notes](./docs/compliance/WCAG-COMPLIANCE.md) (historical, not a current conformance certification)
+- **Test surface**: see CI and `npm test`; historical coverage percentages in this file are not current
+- **Browser baseline**: verify against your own targets; see package `engines`/CI matrix
 
 ---
 
@@ -619,7 +621,7 @@ User Action → Event Handler → State Update → Render → DOM Update
 
 - **Constant DOM nodes**: Only render visible items (~10-30 items)
 - **O(1) render**: Independent of total dataset size
-- **Smooth scrolling**: 60 FPS maintained
+- **Viewport-bounded DOM**: smooth scrolling depends on host integration and content (not a fixed guarantee)
 
 #### 2. RequestAnimationFrame
 
@@ -640,23 +642,21 @@ handleScroll() {
 
 #### 3. Web Workers
 
+The current `WorkerManager` is CSP-safe: it uses a statically bundled Module
+Worker and only dispatches the static `search` operation off the main thread.
+Callback operations (`filter`, `sort`, `transform`) run on the main thread.
+
 ```typescript
 // Main thread
 const worker = new WorkerManager();
 
-worker.execute("sortItems", items).then((sorted) => {
-  this.setItems(sorted);
-});
+// Static, CSP-safe operation (worker used when available)
+const hits = await worker.search(items, 'query', false);
 
-// Worker thread
-self.addEventListener("message", (e) => {
-  if (e.data.type === "sortItems") {
-    const sorted = e.data.payload.sort((a, b) =>
-      a.label.localeCompare(b.label),
-    );
-    self.postMessage({ type: "result", payload: sorted });
-  }
-});
+// Callback operations run on the main thread
+const sorted = await worker.sort(items, (a, b) =>
+  a.label.localeCompare(b.label),
+);
 ```
 
 #### 4. Memoization
@@ -686,7 +686,9 @@ const getOptionHeight = memoize((index: number) => {
 
 ### Performance Metrics
 
-**Benchmarks (Intel i7-11700K @ 3.6GHz, 32GB RAM):**
+**Historical, unverified benchmark table.** These figures were not reproduced
+by the current harness and are retained only as a planning record; do not use
+them as measured results.
 
 | Dataset | Initial Render | Memory | FPS | Selection |
 | ------- | -------------- | ------ | --- | --------- |
@@ -696,12 +698,12 @@ const getOptionHeight = memoize((index: number) => {
 | 100,000 | 94ms           | 12 MB  | 60  | 12ms      |
 | 1M      | 187ms          | 18 MB  | 59  | 16ms      |
 
-**Key Insights:**
+**Qualitative design notes (not measurements):**
 
-- Linear memory scaling
-- Constant rendering time (virtual scrolling)
-- Selection time grows logarithmically (Fenwick Tree)
-- 60 FPS maintained across all datasets
+- Memory growth is expected to be dominated by the stored dataset
+- Viewport virtualization bounds the number of mounted option nodes
+- Fenwick Tree operations are O(log n) in theory
+- Actual frame rate depends on host integration, rendered content, and hardware
 
 ---
 
@@ -830,11 +832,9 @@ See [TESTING-ARCHITECTURE.md](./docs/TESTING-ARCHITECTURE.md) for complete testi
 
 ### Test Coverage
 
-- **Unit Tests**: 76/76 (100%)
-- **Integration**: 45/45 (100%)
-- **Contract**: 45/45 (100%)
-- **E2E**: 17/22 (77%)
-- **Total**: 188/193 (97%)
+This document no longer tracks live test counts or percentages. Historical counts
+in earlier revisions were not maintained and have been removed. For the current
+suite, run `npm test` / CI; see [TESTING-ARCHITECTURE.md](./docs/TESTING-ARCHITECTURE.md).
 
 ---
 
@@ -844,13 +844,13 @@ See [TESTING-ARCHITECTURE.md](./docs/TESTING-ARCHITECTURE.md) for complete testi
 
 ```
 npm registry
-├── @smilodon/core@1.10.0 (core runtime)
-├── @smilodon/react@1.10.0 (framework adapter)
-├── @smilodon/vue@1.10.0 (framework adapter)
-├── @smilodon/svelte@1.10.0 (framework adapter)
-├── @smilodon/solid@1.10.0 (framework adapter)
-├── @smilodon/react-native@1.10.0 (native bridge + web fallback)
-└── @smilodon/vanilla@1.10.0 (DOM helper layer)
+├── @smilodon/core@<current package version> (core runtime)
+├── @smilodon/react@<current package version> (framework adapter)
+├── @smilodon/vue@<current package version> (framework adapter)
+├── @smilodon/svelte@<current package version> (framework adapter)
+├── @smilodon/solid@<current package version> (framework adapter)
+├── @smilodon/react-native@<current package version> (native bridge + web fallback)
+└── @smilodon/vanilla@<current package version> (DOM helper layer)
 ```
 
 ### CDN Strategy
@@ -859,13 +859,13 @@ npm registry
 <!-- Core component -->
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/npm/@smilodon/core@1.10.0/dist/index.js"
+  src="https://cdn.jsdelivr.net/npm/@smilodon/core@<current package version>/dist/index.js"
 ></script>
 
 <!-- Framework wrappers -->
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/npm/@smilodon/react@1.10.0/dist/index.js"
+  src="https://cdn.jsdelivr.net/npm/@smilodon/react@<current package version>/dist/index.js"
 ></script>
 ```
 
@@ -940,6 +940,6 @@ jobs:
 
 ---
 
-**Last Updated**: October 3, 2026
-**Version**: 1.10.0
+**Last Updated**: see repository history
+**Version**: see package.json (this file is a historical architecture note)
 **Maintainer**: Navid Rezadoost
