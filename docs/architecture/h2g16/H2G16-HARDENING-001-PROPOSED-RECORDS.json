@@ -1,0 +1,181 @@
+{
+  "_proposal": "TL-SMILODON-PRODUCT-HARDENING-001 (PR #252 Workstreams B and C unit tests)",
+  "schema": "h2g16-proposed-records/v1",
+  "status": "RATIFIED",
+  "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001",
+  "ratificationStatus": "APPROVED_TECHNICAL_LEAD",
+  "certifiedBaseline": "c1e95d637ddbdda426448e8944c7bfe766e6b7fa",
+  "candidatePr": 252,
+  "introducingCommits": ["f3c6b3e88f8693f45e19984f8eb1eb5204cd7194", "09d1a05"],
+  "recordCount_toAppend": 14,
+  "records_retired": 5,
+  "manifestRecordsBefore": 1123,
+  "manifestRecordsAfter": 1132,
+  "authorizedIdentitySetDigestBefore": "9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e",
+  "authorizedIdentitySetDigestAfter": {
+    "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
+    "count": 1132,
+    "digest": "1850184a51174a20331d7af59fca36fd68c1d79f20c1e6f3cec8a4b1ba2894f6"
+  },
+  "countsBefore": {
+    "legacyApprovedChanges": 51,
+    "historicalAdditions": 1115,
+    "semanticTransitionSuccessors": 3,
+    "contractTransitions": 1
+  },
+  "countsAfter": {
+    "legacyApprovedChanges": 51,
+    "historicalAdditions": 1124,
+    "semanticTransitionSuccessors": 8,
+    "contractTransitions": 3
+  },
+  "records_added": [
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves prefix sums when growing",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves remaining prefix sums when shrinking",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves existing values and supports updates after growing",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: supports range sums after growth and shrinkage",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: matches a freshly built tree after resize (grow and shrink) across a randomized sequence",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: lowerBound stays consistent with sums after resize",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: lowerBound reflects values added after growth",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: is a no-op when size is unchanged",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: handles boundary conditions: grow from empty, shrink to empty, and shrink to zero",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: rejects negative sizes",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: never calls eval or the Function constructor while running typed operations",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: rejects serialised callback payloads passed to execute() instead of evaluating them",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: falls back to main-thread execution when worker creation is blocked (strict CSP)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: getWorkerManager returns a singleton instance",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    }
+  ],
+  "records_removed": [
+    "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: DEFECT (expected fail): add into a grown slot after resize is lost",
+    "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: is a no-op when size is unchanged",
+    "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: lowerBound stays consistent with sums after resize",
+    "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves prefix sums when growing",
+    "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves remaining prefix sums when shrinking"
+  ]
+}
