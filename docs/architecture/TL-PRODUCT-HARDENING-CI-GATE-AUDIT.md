@@ -81,9 +81,11 @@ Run on the hardening branch (Node v24.13.1, npm 11.8.0):
 - `packages/core` vitest: `p00-fenwick-resize.spec.ts` (10), `virtualizer.spec.ts` (55),
   `stress.spec.ts` (15) — passed.
 - `packages/core/tests/worker-manager-csp.spec.ts` — 4 passed.
-- `tests/e2e/worker-csp` Chromium run (6 passed) via
+- `tests/e2e/worker-csp` Chromium run (6 passed) via the dedicated config
+  `npm run test:e2e:worker-csp` with
   `SMILODON_CHROME_PATH=/usr/bin/google-chrome-stable`, output redirected to `/tmp` because
-  `test-results/` is root-owned in this environment.
+  `test-results/` is root-owned in this environment. The suite is self-gating: under the generic
+  root `playwright test` run (no strict-CSP fixture server/base URL) it skips instead of failing.
 - `node scripts/measure-bundle-sizes.mjs` — produced `bundle-sizes.json`.
 - `node scripts/generate-sbom.mjs` — produced refreshed `sbom.json`.
 - `docs-site` content build (`build-content.py`) was **not** run — `bs4` is not installed in this

@@ -87,8 +87,8 @@ function Select({ items }) {
 }
 ```
 
-**Lines of code**: 7  
-**Bundle size**: not measured here — see the bundle-size report note above  
+**Lines of code**: 7
+**Bundle size**: not measured here — see the bundle-size report note above
 **Performance**: viewport-bounded rendering for the viewport-virtualization path (O(1) DOM nodes); see [known limitations](./KNOWN-LIMITATIONS.md)
 
 ### Migration Steps
@@ -234,7 +234,7 @@ function MySelect() {
 }
 ```
 
-**Bundle size**: not measured here — see the bundle-size report note above  
+**Bundle size**: not measured here — see the bundle-size report note above
 **Performance**: scales with the mount strategy you choose; see [algorithm reference](./ALGORITHMS.md) and [known limitations](./KNOWN-LIMITATIONS.md)
 
 ### Migration Steps

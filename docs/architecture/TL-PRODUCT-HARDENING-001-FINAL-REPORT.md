@@ -323,9 +323,13 @@ Notes:
 
 ## 5. Residual Risks and Open Items
 
-1. **PR not opened yet:** the branch is rebased onto `origin/main` `f4da43f` (5 ahead,
-   0 behind) with Core version `1.25.4`; a PR must be opened and CI run before
-   merge. No npm publication.
+1. **PR #252 open, hosted CI run reviewed** (base `origin/main` `f4da43f`, Core `1.25.4`).
+   First run: 34 checks green; three branch-caused failures fixed on the branch —
+   whitespace in `docs/MIGRATION.md`, the H.2G.16 acceptance manifest update
+   (`H2G16-HARDENING-001-DIFFERENCES-PROPOSAL.md`), and the strict-CSP e2e suite
+   self-gating under the generic root `playwright test` run. One pre-existing,
+   environment-flaky failure (`Controlled React Native emulator comparison`) failed
+   in all 30 latest runs of that workflow regardless of branch. No npm publication.
 2. **Docs-site content JSON not rebuilt** (`docs-site/content/*.json`) due to
    missing `bs4`; rebuild before deploying docs. Several secondary
    content-source pages still contain historical metric strings.
