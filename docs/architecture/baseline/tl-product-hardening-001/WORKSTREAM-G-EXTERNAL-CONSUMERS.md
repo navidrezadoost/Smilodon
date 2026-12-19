@@ -36,7 +36,7 @@ All three scenarios produced **zero console errors**.
 ## Notes and caveats
 
 1. **Version drift (recorded in the branch audit).** This clone's branch base has Core `1.25.2`;
-   the registry publishes `1.25.4`, and `main` is at `1.25.3`. The scenario intentionally exercises
+   the registry publishes `1.25.4`, and `origin/main` is at `1.25.4`. The scenario intentionally exercises
    *what is published*, not the working tree. The hardening changes on this branch are source/docs
    changes not yet released, so they are not part of the published package tested here.
 2. **Why esbuild + Chrome, not Node.** `@smilodon/core` requires a DOM (`HTMLElement`) at import
