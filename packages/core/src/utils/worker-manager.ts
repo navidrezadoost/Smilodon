@@ -1,6 +1,22 @@
 /**
  * Web Worker protocol types for off-main-thread processing.
- * Supports heavy transforms, fuzzy search, and data processing.
+ *
+ * Security model (TL-SMILODON-PRODUCT-HARDENING-001, Workstream B):
+ *   - No dynamic code evaluation (`eval`, `new Function`) and no Blob workers
+ *     are used anywhere in this module or its worker entry.
+ *   - The worker is a statically bundled Module Worker (`dist/worker-entry.js`)
+ *     loaded with `new Worker(new URL('./worker-entry.js', import.meta.url),
+ *     { type: 'module' })`. It dispatches only statically-written operations
+ *     (currently `search`).
+ *   - Callback-based operations (`transform`, `filter`, `sort`) cannot be
+ *     represented in a Worker without serialising executable source text, so
+ *     they always execute on the main thread using the real function reference.
+ *     They therefore remain fully functional under a strict CSP.
+ *   - The legacy low-level `execute()` API accepts serialised operation
+ *     payloads. Serialised callback payloads (`transform`/`filter`/`sort`) are
+ *     NOT evaluated: under the hardened contract they are rejected with a
+ *     descriptive error. Callers that need those operations should use the
+ *     typed `transform`/`filter`/`sort` methods instead.
  */
 
 export interface WorkerRequest {
@@ -19,7 +35,7 @@ export interface WorkerResponse<T = unknown> {
 
 export interface TransformRequest {
   items: unknown[];
-  transformer: string; // serialized function
+  transformer: string; // serialised function — unsupported under strict CSP
 }
 
 export interface SearchRequest {
@@ -31,24 +47,61 @@ export interface SearchRequest {
 
 export interface FilterRequest {
   items: unknown[];
-  predicate: string; // serialized function
+  predicate: string; // serialised function — unsupported under strict CSP
 }
 
 export interface SortRequest {
   items: unknown[];
-  comparator: string; // serialized function
+  comparator: string; // serialised function — unsupported under strict CSP
+}
+
+/** Result shape returned by `search`. */
+export interface SearchResult<T = unknown> {
+  item: T;
+  index: number;
+  score?: number;
+}
+
+// Operations that the statically bundled worker can execute without dynamic
+// code evaluation. Callback operations are deliberately excluded.
+const STATIC_WORKER_OPERATIONS = new Set<WorkerRequest['type']>(['search']);
+
+/**
+ * Resolve the URL of the static worker entry relative to this module.
+ *
+ * In an ESM build this points at the sibling `worker-entry.js` asset emitted
+ * by the bundler next to `index.js`. Non-ESM outputs (CJS/UMD) have no
+ * `import.meta.url`; those gracefully return `null` and rely on main-thread
+ * execution.
+ */
+function resolveWorkerUrl(): URL | null {
+  try {
+    // `import.meta.url` is only defined in ES module outputs.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const meta = (import.meta as any);
+    if (meta && typeof meta.url === 'string' && meta.url.length > 0) {
+      return new URL('./worker-entry.js', meta.url);
+    }
+  } catch {
+    /* not an ES module context */
+  }
+  return null;
 }
 
 /**
  * Worker manager for handling off-main-thread processing.
- * Automatically falls back if workers not available or blocked by COOP/COEP.
+ *
+ * Creates a static Module Worker when the environment allows it. If worker
+ * creation is unavailable or blocked (for example by a strict CSP
+ * `worker-src 'self'` that rejects the asset, or a missing Worker global),
+ * operations transparently run on the main thread with no dynamic evaluation.
  */
 export class WorkerManager {
   private worker: Worker | null = null;
   private pending = new Map<string, {
-    resolve: (data: any) => void;
+    resolve: (data: unknown) => void;
     reject: (error: Error) => void;
-    timeout: number;
+    timeout: ReturnType<typeof setTimeout>;
   }>();
   private supportsWorkers = false;
   private supportsSharedArrayBuffer = false;
@@ -68,134 +121,26 @@ export class WorkerManager {
   }
 
   /**
-   * Initialize worker (inline blob URL for simplicity)
+   * Initialize the statically bundled Module Worker when available.
+   * Never throws: any failure leaves `worker` null and callers fall back to
+   * main-thread execution.
    */
   private initWorker(): void {
     if (!this.supportsWorkers) return;
 
+    const workerUrl = resolveWorkerUrl();
+    if (!workerUrl) return;
+
     try {
-      const workerCode = this.generateWorkerCode();
-      const blob = new Blob([workerCode], { type: 'application/javascript' });
-      const url = URL.createObjectURL(blob);
-      
-      this.worker = new Worker(url);
+      this.worker = new Worker(workerUrl, { type: 'module' });
       this.worker.onmessage = this.handleMessage.bind(this);
       this.worker.onerror = this.handleError.bind(this);
-      
-      // Cleanup blob URL after worker loads
-      URL.revokeObjectURL(url);
     } catch (err) {
+      // Worker creation can be blocked by CSP (`worker-src`), by a
+      // non-navigable document, or by an unsupported URL. Fall back quietly.
       console.warn('Worker initialization failed, falling back to main thread', err);
       this.worker = null;
     }
-  }
-
-  /**
-   * Generate worker code as string
-   */
-  private generateWorkerCode(): string {
-    return `
-      // Worker code
-      self.onmessage = function(e) {
-        const start = performance.now();
-        const { id, type, payload } = e.data;
-        
-        // Lookup object for O(1) operation dispatch
-        const operations = {
-          'transform': handleTransform,
-          'search': handleSearch,
-          'filter': handleFilter,
-          'sort': handleSort,
-        };
-        
-        try {
-          const handler = operations[type];
-          if (!handler) {
-            throw new Error('Unknown operation: ' + type);
-          }
-          
-          const result = handler(payload);
-          const duration = performance.now() - start;
-          
-          self.postMessage({
-            id,
-            success: true,
-            data: result,
-            duration,
-          });
-        } catch (error) {
-          self.postMessage({
-            id,
-            success: false,
-            error: error.message,
-          });
-        }
-      };
-      
-      function handleTransform({ items, transformer }) {
-        const fn = new Function('item', 'index', 'return (' + transformer + ')(item, index)');
-        return items.map((item, i) => fn(item, i));
-      }
-      
-      function handleSearch({ items, query, fuzzy, maxResults }) {
-        const lowerQuery = query.toLowerCase();
-        const results = [];
-        
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          const text = String(item).toLowerCase();
-          
-          if (fuzzy) {
-            if (fuzzyMatch(text, lowerQuery)) {
-              results.push({ item, index: i, score: fuzzyScore(text, lowerQuery) });
-            }
-          } else {
-            if (text.includes(lowerQuery)) {
-              results.push({ item, index: i });
-            }
-          }
-          
-          if (maxResults && results.length >= maxResults) break;
-        }
-        
-        if (fuzzy) {
-          results.sort((a, b) => b.score - a.score);
-        }
-        
-        return results;
-      }
-      
-      function handleFilter({ items, predicate }) {
-        const fn = new Function('item', 'index', 'return (' + predicate + ')(item, index)');
-        return items.filter((item, i) => fn(item, i));
-      }
-      
-      function handleSort({ items, comparator }) {
-        const fn = new Function('a', 'b', 'return (' + comparator + ')(a, b)');
-        return [...items].sort(fn);
-      }
-      
-      // Simple fuzzy matching (Levenshtein-inspired)
-      function fuzzyMatch(text, query) {
-        let qi = 0;
-        for (let ti = 0; ti < text.length && qi < query.length; ti++) {
-          if (text[ti] === query[qi]) qi++;
-        }
-        return qi === query.length;
-      }
-      
-      function fuzzyScore(text, query) {
-        let score = 0;
-        let qi = 0;
-        for (let ti = 0; ti < text.length && qi < query.length; ti++) {
-          if (text[ti] === query[qi]) {
-            score += 100 - ti; // Earlier matches score higher
-            qi++;
-          }
-        }
-        return score;
-      }
-    `;
   }
 
   /**
@@ -204,12 +149,12 @@ export class WorkerManager {
   private handleMessage(e: MessageEvent<WorkerResponse>): void {
     const { id, success, data, error } = e.data;
     const pending = this.pending.get(id);
-    
+
     if (!pending) return;
-    
+
     clearTimeout(pending.timeout);
     this.pending.delete(id);
-    
+
     if (success) {
       pending.resolve(data);
     } else {
@@ -223,7 +168,7 @@ export class WorkerManager {
   private handleError(err: ErrorEvent): void {
     console.error('Worker error:', err);
     // Reject all pending requests
-    for (const [id, pending] of this.pending) {
+    for (const [, pending] of this.pending) {
       clearTimeout(pending.timeout);
       pending.reject(new Error('Worker crashed'));
     }
@@ -231,138 +176,116 @@ export class WorkerManager {
   }
 
   /**
-   * Execute operation (worker or fallback)
+   * Execute a statically supported operation in the worker, falling back to the
+   * main thread if no worker is available.
    */
   async execute<T = unknown>(
     type: WorkerRequest['type'],
     payload: unknown,
     timeout = 5000
   ): Promise<T> {
-    // Fallback to main thread if no worker
+    if (!STATIC_WORKER_OPERATIONS.has(type)) {
+      throw new Error(
+        `WorkerManager.execute does not support '${type}' under the CSP-safe contract: ` +
+          `serialised callbacks are not evaluated. Use the typed transform/filter/sort methods.`
+      );
+    }
+
     if (!this.worker) {
       return this.executeFallback<T>(type, payload);
     }
 
     const id = `req_${this.nextId++}`;
-    
-    return new Promise((resolve, reject) => {
+
+    return new Promise<T>((resolve, reject) => {
       const timeoutId = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('Worker timeout'));
-      }, timeout) as unknown as number;
+      }, timeout);
 
-      this.pending.set(id, { resolve, reject, timeout: timeoutId });
+      this.pending.set(id, {
+        resolve: resolve as (data: unknown) => void,
+        reject,
+        timeout: timeoutId,
+      });
 
       this.worker!.postMessage({ id, type, payload });
     });
   }
 
   /**
-   * Operation handlers for fallback execution
+   * Main-thread handlers for operations that can run without dynamic code.
    */
-  private readonly _fallbackOperations: Record<string, <T>(payload: any) => T> = {
-    'transform': <T>(payload: any): T => {
-      const { items, transformer } = payload as TransformRequest;
-      const fn = new Function('item', 'index', `return (${transformer})(item, index)`);
-      return items.map((item, i) => fn(item, i)) as T;
-    },
-    'search': <T>(payload: any): T => {
-      const { items, query, fuzzy } = payload as SearchRequest;
-      const lowerQuery = query.toLowerCase();
-      const results: { item: any; index: number }[] = [];
-      
-      // Use for-loop instead of forEach for better performance (no closure allocation)
-      for (let index = 0; index < items.length; index++) {
-        const item = items[index];
-        
-        // PERF: Check for label/value properties first before converting entire object
-        const itemAny = item as any;
-        const itemText = itemAny?.label ?? itemAny?.value ?? item;
-        const itemStr = String(itemText).toLowerCase();
-        
-        if (fuzzy) {
-          // Simple fuzzy match - check if all query chars appear in order
-          let queryIndex = 0;
-          for (let i = 0; i < itemStr.length && queryIndex < lowerQuery.length; i++) {
-            if (itemStr[i] === lowerQuery[queryIndex]) {
-              queryIndex++;
-            }
-          }
-          if (queryIndex === lowerQuery.length) {
-            results.push({ item, index });
-          }
-        } else {
-          // Exact substring match
-          if (itemStr.includes(lowerQuery)) {
-            results.push({ item, index });
-          }
-        }
-      }
-      
-      return results as T;
-    },
-    'filter': <T>(payload: any): T => {
-      const { items, predicate } = payload as FilterRequest;
-      const fn = new Function('item', 'index', `return (${predicate})(item, index)`);
-      return items.filter((item, i) => fn(item, i)) as T;
-    },
-    'sort': <T>(payload: any): T => {
-      const { items, comparator } = payload as SortRequest;
-      const fn = new Function('a', 'b', `return (${comparator})(a, b)`) as (a: any, b: any) => number;
-      return [...items].sort(fn) as T;
-    },
-  };
+  private searchOnMainThread<T>(payload: SearchRequest): SearchResult<T>[] {
+    const { items, query, fuzzy, maxResults } = payload;
+    const lowerQuery = query.toLowerCase();
+    const results: SearchResult<T>[] = [];
 
-  /**
-   * Fallback to main thread execution
-   */
-  private async executeFallback<T>(type: string, payload: any): Promise<T> {
-    const handler = this._fallbackOperations[type];
-    if (!handler) {
-      throw new Error(`Unknown operation: ${type}`);
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      const itemAny = item as { label?: unknown; value?: unknown } | null;
+      const itemStr = String(itemAny?.label ?? itemAny?.value ?? item).toLowerCase();
+
+      if (fuzzy) {
+        let queryIndex = 0;
+        for (let i = 0; i < itemStr.length && queryIndex < lowerQuery.length; i++) {
+          if (itemStr[i] === lowerQuery[queryIndex]) queryIndex++;
+        }
+        if (queryIndex === lowerQuery.length) {
+          results.push({ item: item as T, index });
+        }
+      } else if (itemStr.includes(lowerQuery)) {
+        results.push({ item: item as T, index });
+      }
+
+      if (maxResults && results.length >= maxResults) break;
     }
-    return handler<T>(payload);
+
+    return results;
   }
 
   /**
-   * Transform items with custom function
+   * Fallback to main thread execution (no dynamic code evaluation).
+   */
+  private async executeFallback<T>(type: string, payload: unknown): Promise<T> {
+    if (type === 'search') {
+      return this.searchOnMainThread<T>(payload as SearchRequest) as unknown as T;
+    }
+    throw new Error(`Unknown worker operation: ${type}`);
+  }
+
+  /**
+   * Transform items with a real function reference on the main thread.
+   * Callbacks cannot be sent to a worker without serialising executable source,
+   * which the CSP-safe contract forbids.
    */
   async transform<T, R>(items: T[], transformer: (item: T, index: number) => R): Promise<R[]> {
-    return this.execute<R[]>('transform', {
-      items,
-      transformer: transformer.toString(),
-    });
+    return items.map((item, index) => transformer(item, index));
   }
 
   /**
-   * Search items with optional fuzzy matching
+   * Search items, using the static worker when available.
    */
-  async search<T>(items: T[], query: string, fuzzy = false): Promise<{ item: T; index: number }[]> {
-    return this.execute('search', { items, query, fuzzy });
+  async search<T>(items: T[], query: string, fuzzy = false): Promise<SearchResult<T>[]> {
+    return this.execute<SearchResult<T>[]>('search', { items, query, fuzzy });
   }
 
   /**
-   * Filter items with predicate
+   * Filter items with a real predicate reference on the main thread.
    */
   async filter<T>(items: T[], predicate: (item: T, index: number) => boolean): Promise<T[]> {
-    return this.execute<T[]>('filter', {
-      items,
-      predicate: predicate.toString(),
-    });
+    return items.filter((item, index) => predicate(item, index));
   }
 
   /**
-   * Sort items with comparator
+   * Sort items with a real comparator reference on the main thread.
    */
   async sort<T>(items: T[], comparator: (a: T, b: T) => number): Promise<T[]> {
-    return this.execute<T[]>('sort', {
-      items,
-      comparator: comparator.toString(),
-    });
+    return [...items].sort(comparator);
   }
 
   /**
-   * Check if workers are supported
+   * Check if a worker is available and initialized
    */
   get hasWorkerSupport(): boolean {
     return this.supportsWorkers && this.worker !== null;
@@ -381,12 +304,12 @@ export class WorkerManager {
   destroy(): void {
     if (this.worker) {
       // Reject all pending
-      for (const [id, pending] of this.pending) {
+      for (const [, pending] of this.pending) {
         clearTimeout(pending.timeout);
         pending.reject(new Error('Worker terminated'));
       }
       this.pending.clear();
-      
+
       this.worker.terminate();
       this.worker = null;
     }
