@@ -1,66 +1,29 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "serialNumber": "urn:uuid:902a7941-e85d-d78c-43bc-c2523d4baa26",
   "version": 1,
   "metadata": {
-    "timestamp": "2025-12-07T12:00:00Z",
+    "timestamp": "2026-12-19T17:40:43.344Z",
     "tools": [
       {
         "vendor": "Smilodon",
-        "name": "SBOM Generator",
-        "version": "1.0.0"
+        "name": "scripts/generate-sbom.mjs",
+        "version": "1.0.0",
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "https://github.com/navidrezadoost/Smilodon"
+          }
+        ]
       }
     ],
     "component": {
-      "type": "library",
-      "bom-ref": "pkg:npm/smilodon@1.0.0",
-      "supplier": {
-        "name": "Smilodon",
-        "url": ["https://github.com/navidrezadoost/smilodon"]
-      },
-      "author": "Smilodon Team",
-      "publisher": "NPM",
-      "group": "smilodon",
-      "name": "core",
-      "version": "1.0.0",
-      "description": "Zero-dependency, accessible, high-performance select component. Supports React, Vue, Svelte, Angular, and Vanilla JS.",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "url": "https://opensource.org/licenses/MIT"
-          }
-        }
-      ],
-      "purl": "pkg:npm/smilodon@1.0.0",
-      "externalReferences": [
-        {
-          "type": "website",
-          "url": "https://github.com/navidrezadoost/smilodon"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/navidrezadoost/smilodon/issues"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/navidrezadoost/smilodon"
-        },
-        {
-          "type": "documentation",
-          "url": "https://github.com/navidrezadoost/smilodon#readme"
-        }
-      ]
-    }
-  },
-  "components": [
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/smilodon@1.0.0",
-      "name": "smilodon",
-      "version": "1.0.0",
-      "description": "Core component library (zero dependencies)",
+      "type": "application",
+      "bom-ref": "smilodon-monorepo@1.25.4",
+      "name": "@smilodon/monorepo",
+      "version": "1.25.4",
+      "description": "Smilodon monorepo: framework-independent select runtime with typed adapters (React, Vue, Svelte, Solid, Angular, Vanilla, React Native) and optional data infrastructure.",
       "licenses": [
         {
           "license": {
@@ -68,74 +31,434 @@
           }
         }
       ],
-      "purl": "pkg:npm/smilodon@1.0.0",
-      "hashes": [
+      "externalReferences": [
         {
-          "alg": "SHA-256",
-          "content": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "type": "vcs",
+          "url": "https://github.com/navidrezadoost/Smilodon"
         },
         {
-          "alg": "SHA-512",
-          "content": "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce"
+          "type": "issue-tracker",
+          "url": "https://github.com/navidrezadoost/Smilodon/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://navidrezadoost.github.io/Smilodon/"
+        }
+      ]
+    },
+    "supplier": {
+      "name": "Smilodon",
+      "url": [
+        "https://github.com/navidrezadoost/Smilodon"
+      ]
+    },
+    "properties": [
+      {
+        "name": "smilodon:generator",
+        "value": "scripts/generate-sbom.mjs"
+      },
+      {
+        "name": "smilodon:source",
+        "value": "workspace package manifests + package-lock.json"
+      },
+      {
+        "name": "smilodon:scope",
+        "value": "published workspace packages and declared runtime/peer dependencies"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fangular@1.13.1",
+      "name": "@smilodon/angular",
+      "version": "1.13.1",
+      "purl": "pkg:npm/%40smilodon%2Fangular@1.13.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
         }
       ],
-      "properties": [
+      "description": "Angular adapter for @smilodon/core (browser-deferred custom-element host)"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tslib@2.8.1",
+      "name": "tslib",
+      "version": "2.8.1",
+      "purl": "pkg:npm/tslib@2.8.1",
+      "scope": "required",
+      "licenses": [
         {
-          "name": "bundle:size:minified",
-          "value": "8.4 KB"
-        },
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40angular%2Fcore@21.2.26",
+      "name": "@angular/core",
+      "version": "21.2.26",
+      "purl": "pkg:npm/%40angular%2Fcore@21.2.26",
+      "scope": "optional",
+      "licenses": [
         {
-          "name": "bundle:size:gzipped",
-          "value": "3.2 KB"
-        },
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40angular%2Fforms@21.2.26",
+      "name": "@angular/forms",
+      "version": "21.2.26",
+      "purl": "pkg:npm/%40angular%2Fforms@21.2.26",
+      "scope": "optional",
+      "licenses": [
         {
-          "name": "dependencies:count",
-          "value": "0"
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fcore@1.25.4",
+      "name": "@smilodon/core",
+      "version": "1.25.4",
+      "purl": "pkg:npm/%40smilodon%2Fcore@1.25.4",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Framework-independent select runtime with typed adapters and optional sparse data infrastructure"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fdata-hub@1.0.1",
+      "name": "@smilodon/data-hub",
+      "version": "1.0.1",
+      "purl": "pkg:npm/%40smilodon%2Fdata-hub@1.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Optional IndexedDB persistence, lazy search, streaming transport and access-gate layer for Smilodon Select (SMILODON-V2). Framework-free."
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fdata-hub-react@1.0.1",
+      "name": "@smilodon/data-hub-react",
+      "version": "1.0.1",
+      "purl": "pkg:npm/%40smilodon%2Fdata-hub-react@1.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "React binding: back a Smilodon React Select with @smilodon/data-hub (gated, cursor-paged, prefix search)."
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Freact@1.16.1",
+      "name": "@smilodon/react",
+      "version": "1.16.1",
+      "purl": "pkg:npm/%40smilodon%2Freact@1.16.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "React adapter for @smilodon/core"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/react@19.3.1",
+      "name": "react",
+      "version": "19.3.1",
+      "purl": "pkg:npm/react@19.3.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fdata-hub-vanilla@1.0.1",
+      "name": "@smilodon/data-hub-vanilla",
+      "version": "1.0.1",
+      "purl": "pkg:npm/%40smilodon%2Fdata-hub-vanilla@1.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Vanilla binding: back a Smilodon Select element with @smilodon/data-hub (gated, cursor-paged, prefix search). Framework-free."
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fvanilla@1.13.1",
+      "name": "@smilodon/vanilla",
+      "version": "1.13.1",
+      "purl": "pkg:npm/%40smilodon%2Fvanilla@1.13.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Vanilla JavaScript helpers for Smilodon Select - part of the Smilodon UI toolkit"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/react-dom@19.3.1",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "purl": "pkg:npm/react-dom@19.3.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Freact-native@1.10.1",
+      "name": "@smilodon/react-native",
+      "version": "1.10.1",
+      "purl": "pkg:npm/%40smilodon%2Freact-native@1.10.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "React Native adapter for Smilodon"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/react-native@0.81.6",
+      "name": "react-native",
+      "version": "0.81.6",
+      "purl": "pkg:npm/react-native@0.81.6",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/react-native-webview@13.16.1",
+      "name": "react-native-webview",
+      "version": "13.16.1",
+      "purl": "pkg:npm/react-native-webview@13.16.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fsolid@1.13.1",
+      "name": "@smilodon/solid",
+      "version": "1.13.1",
+      "purl": "pkg:npm/%40smilodon%2Fsolid@1.13.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "SolidJS adapter for @smilodon/core"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/solid-js@1.9.18",
+      "name": "solid-js",
+      "version": "1.9.18",
+      "purl": "pkg:npm/solid-js@1.9.18",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fsvelte@2.3.1",
+      "name": "@smilodon/svelte",
+      "version": "2.3.1",
+      "purl": "pkg:npm/%40smilodon%2Fsvelte@2.3.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Svelte select adapter for @smilodon/core"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/svelte@5.57.3",
+      "name": "svelte",
+      "version": "5.57.3",
+      "purl": "pkg:npm/svelte@5.57.3",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40smilodon%2Fvue@1.13.1",
+      "name": "@smilodon/vue",
+      "version": "1.13.1",
+      "purl": "pkg:npm/%40smilodon%2Fvue@1.13.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Vue 3 select adapter for @smilodon/core"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vue@3.5.45",
+      "name": "vue",
+      "version": "3.5.45",
+      "purl": "pkg:npm/vue@3.5.45",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
         }
       ]
     }
   ],
-  "dependencies": [],
-  "services": [],
-  "vulnerabilities": [],
-  "annotations": [
+  "dependencies": [
     {
-      "subjects": ["pkg:npm/@smilodon/core@1.0.0"],
-      "annotator": {
-        "organization": {
-          "name": "@smilodon Security Team"
-        }
-      },
-      "timestamp": "2025-12-07T12:00:00Z",
-      "text": "Zero runtime dependencies. All functionality is self-contained. No known vulnerabilities."
-    }
-  ],
-  "compositions": [
-    {
-      "aggregate": "complete",
-      "dependencies": []
-    }
-  ],
-  "properties": [
-    {
-      "name": "slsa:build-level",
-      "value": "3"
+      "ref": "pkg:npm/%40smilodon%2Fangular@1.13.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
     },
     {
-      "name": "security:audit-date",
-      "value": "2025-12-07"
+      "ref": "pkg:npm/%40smilodon%2Fcore@1.25.4",
+      "dependsOn": []
     },
     {
-      "name": "security:audit-status",
-      "value": "PASS"
+      "ref": "pkg:npm/%40smilodon%2Fdata-hub@1.0.1",
+      "dependsOn": []
     },
     {
-      "name": "license:compliance",
-      "value": "MIT"
+      "ref": "pkg:npm/%40smilodon%2Fdata-hub-react@1.0.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fdata-hub@1.0.1",
+        "pkg:npm/%40smilodon%2Freact@1.16.1"
+      ]
     },
     {
-      "name": "supply-chain:verified",
-      "value": "true"
+      "ref": "pkg:npm/%40smilodon%2Fdata-hub-vanilla@1.0.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fdata-hub@1.0.1",
+        "pkg:npm/%40smilodon%2Fvanilla@1.13.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40smilodon%2Freact@1.16.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40smilodon%2Freact-native@1.10.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40smilodon%2Fsolid@1.13.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40smilodon%2Fsvelte@2.3.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40smilodon%2Fvanilla@1.13.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40smilodon%2Fvue@1.13.1",
+      "dependsOn": [
+        "pkg:npm/%40smilodon%2Fcore@1.25.4"
+      ]
     }
   ]
 }

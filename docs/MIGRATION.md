@@ -21,10 +21,9 @@ Migrate from popular select libraries to `@smilodon`.
 
 | Floating UI | @smilodon |
 |-------------|----------------|
-| 14 KB gzipped | **6.6 KB gzipped** ✅ |
-| Positioning only | **Full select component** ✅ |
-| Manual virtualization | **Built-in virtualizer** ✅ |
-| No CSP support | **CSP-compliant** ✅ |
+| Positioning utility | **Full select component** |
+| Manual virtualization | **Built-in virtualizer** |
+| Host chooses CSP model | **CSP-safe worker contract** |
 
 ### Code Comparison
 
@@ -88,9 +87,9 @@ function Select({ items }) {
 }
 ```
 
-**Lines of code**: 7 ✅  
-**Bundle size**: 6.6 KB ✅  
-**Performance**: O(1) rendering (virtualized) ✅
+**Lines of code**: 7
+**Bundle size**: not measured here — see the bundle-size report note above
+**Performance**: viewport-bounded rendering for the viewport-virtualization path (O(1) DOM nodes); see [known limitations](./KNOWN-LIMITATIONS.md)
 
 ### Migration Steps
 
@@ -175,10 +174,8 @@ import { createPortal } from 'react-dom';
 
 | React Select | @smilodon |
 |--------------|----------------|
-| 32 KB gzipped | **6.6 KB gzipped** ✅ |
-| 12ms render | **<5ms render** ✅ |
-| No virtualization | **Built-in virtualizer** ✅ |
-| No CSP support | **CSP-compliant** ✅ |
+| No virtualization | **Built-in virtualizer** |
+| No CSP-safe worker contract | **CSP-safe worker contract** |
 
 ### Code Comparison
 
@@ -237,8 +234,8 @@ function MySelect() {
 }
 ```
 
-**Bundle size**: 6.6 KB ✅  
-**Performance**: Fast with 100,000+ items ✅
+**Bundle size**: not measured here — see the bundle-size report note above
+**Performance**: scales with the mount strategy you choose; see [algorithm reference](./ALGORITHMS.md) and [known limitations](./KNOWN-LIMITATIONS.md)
 
 ### Migration Steps
 
@@ -623,16 +620,16 @@ function Select({ items }) {
 
 | Feature | React Select | Downshift | HeadlessUI | Floating UI | @smilodon |
 |---------|--------------|-----------|------------|-------------|----------------|
-| **Bundle Size (gzipped)** | 32 KB | 8 KB | 7 KB | 14 KB | **6.6 KB** ✅ |
+| **Bundle Size (gzipped)** | not re-measured here | not re-measured here | not re-measured here | not re-measured here | see bundle-size report |
 | **Virtualization** | ❌ | ❌ | ❌ | ❌ | ✅ |
-| **CSP Compliance** | ❌ | ❌ | ❌ | ❌ | ✅ |
+| **CSP-safe workers** | ❌ | ❌ | ❌ | ❌ | ✅ |
 | **Shadow DOM** | ❌ | ❌ | ❌ | ❌ | ✅ |
 | **Multi-select** | ✅ | ✅ | ✅ | Manual | ✅ |
 | **Keyboard Nav** | ✅ | ✅ | ✅ | Manual | ✅ |
 | **Type-ahead** | ✅ | ✅ | ❌ | Manual | ✅ |
 | **Portal Mode** | ✅ | Manual | ✅ | ✅ | ✅ |
 | **Auto Position** | ✅ | ❌ | ❌ | ✅ | ✅ |
-| **Web Workers** | ❌ | ❌ | ❌ | ❌ | ✅ |
+| **Web Workers (static, CSP-safe)** | ❌ | ❌ | ❌ | ❌ | ✅ |
 | **Telemetry** | ❌ | ❌ | ❌ | ❌ | ✅ |
 | **React Adapter** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Vue Adapter** | ❌ | ❌ | ✅ | ✅ | ✅ |
@@ -641,14 +638,12 @@ function Select({ items }) {
 
 ### Performance Comparison
 
-Tested with 10,000 items on M1 MacBook Pro:
-
-| Library | Initial Render | Scroll FPS | Memory |
-|---------|----------------|------------|--------|
-| React Select | 420ms | 15 FPS | 45 MB |
-| Downshift | 380ms | 20 FPS | 42 MB |
-| HeadlessUI | 350ms | 25 FPS | 40 MB |
-| @smilodon | **<50ms** ✅ | **60 FPS** ✅ | **8 MB** ✅ |
+No current, reproducible cross-library benchmark exists for this table.
+Earlier numbers (such as "tested with 10,000 items on M1 MacBook Pro") were not
+reproduced by the current harness and have been removed. Measure the
+alternatives in your own application with your own data; see
+[`PERFORMANCE-RUNBOOK.md`](./PERFORMANCE-RUNBOOK.md) for the repeatable
+Smilodon-only procedure.
 
 ---
 
@@ -656,51 +651,32 @@ Tested with 10,000 items on M1 MacBook Pro:
 
 ### Real-World Bundle Sizes
 
-All sizes gzipped + minified:
+No verified comparison figures are maintained in this guide. Third-party
+package sizes depend on version, bundler, entry point and shared dependencies.
+Measure the actual output:
 
-```
-React Select:           32.4 KB
-├─ react-select         28.1 KB
-├─ emotion              3.8 KB
-└─ memoize-one          0.5 KB
+```bash
+# Smilodon workspace (all published packages)
+npm run build && node scripts/measure-bundle-sizes.mjs
 
-Downshift:              8.2 KB
-└─ downshift            8.2 KB
-
-HeadlessUI:             7.1 KB
-└─ @headlessui/react    7.1 KB
-
-Floating UI:            14.3 KB
-├─ @floating-ui/react   11.2 KB
-└─ @floating-ui/dom     3.1 KB
-
-@smilodon:         6.6 KB ✅
-└─ @smilodon/core  5.1 KB
-└─ @smilodon/react 1.5 KB
+# Your own app bundle (example: Vite)
+npx vite build --mode production
 ```
 
 ### Tree-Shaking
 
-Only `@smilodon` supports full tree-shaking:
+Smilodon ESM entry points are tree-shakeable, but **exact per-feature byte
+deltas are not tracked in this guide**. Measure the effect in your own bundle:
 
 ```typescript
-// Basic usage: 6.6 KB
-import { NativeSelect } from '@smilodon/react';
-
-// With workers: +1.2 KB
-import { NativeSelect } from '@smilodon/react';
-import { WorkerManager } from '@smilodon/core';
-
-// With security: +2.0 KB
-import { NativeSelect } from '@smilodon/react';
-import { setHTMLSanitizer } from '@smilodon/core';
-
-// With telemetry: +0.8 KB
-import { NativeSelect } from '@smilodon/react';
-import { getTelemetry } from '@smilodon/core';
+import { NativeSelect } from '@smilodon/react';           // baseline
+import { WorkerManager } from '@smilodon/core';          // + worker manager
+import { setHTMLSanitizer } from '@smilodon/core';       // + sanitizer hook
+import { getTelemetry } from '@smilodon/core';           // + telemetry
 ```
 
 ---
+
 
 ## Migration Checklist
 
@@ -761,22 +737,10 @@ A: Yes! Install `@smilodon/angular` for first-class Angular support with full Ty
 
 - 📖 [Getting Started](./GETTING-STARTED.md)
 - 📘 [API Reference](./API-REFERENCE.md)
-- 💬 [GitHub Discussions](https://github.com/native-select/native-select/discussions)
-- 🐛 [GitHub Issues](https://github.com/native-select/native-select/issues)
+- 💬 [GitHub Discussions](https://github.com/navidrezadoost/Smilodon/discussions)
+- 🐛 [GitHub Issues](https://github.com/navidrezadoost/Smilodon/issues)
 
 ---
 
-## Success Stories
 
-> "Migrated from React Select in 2 hours. Bundle size dropped from 32KB to 6.6KB. Scrolling is buttery smooth now even with 50,000 items!"  
-> — Frontend Team @ TechCorp
-
-> "HeadlessUI was too bare-bones. @smilodon gave us the perfect balance of features and flexibility. CSP compliance was a huge bonus!"  
-> — Senior Engineer @ FinanceApp
-
-> "We had Floating UI + custom virtualizer (800 LOC). Replaced with @smilodon in one afternoon. Deleted so much code!"  
-> — Lead Developer @ DataViz
-
----
-
-**Ready to migrate?** Follow the steps above or [ask for help](https://github.com/native-select/native-select/discussions)!
+**Ready to migrate?** Follow the steps above or [ask for help](https://github.com/navidrezadoost/Smilodon/discussions)!

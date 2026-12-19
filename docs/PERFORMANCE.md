@@ -26,18 +26,34 @@ The thresholds in this historical section are unverified planning targets, not c
 
 ### Target Metrics
 
-| Metric | Target | Excellent |
-|--------|--------|-----------|
-| Initial render | <100ms | **<50ms** ✅ |
-| Scroll FPS | 30+ | **60 FPS** ✅ |
-| Selection latency | <50ms | **<16ms** ✅ |
-| Memory usage | <20 MB | **<10 MB** ✅ |
-| Bundle size | <10 KB | **6.6 KB** ✅ |
+The figures below are unverified historical planning targets and are deliberately
+**not** presented as measured results. No current release gate uses them.
 
-### Performance by Dataset Size
+| Metric | Historical target | Historical stretch target |
+|--------|-------------------|---------------------------|
+| Initial render | <100ms | <50ms |
+| Scroll FPS | 30+ | 60 FPS |
+| Selection latency | <50ms | <16ms |
+| Memory usage | <20 MB | <10 MB |
+| Bundle size | <10 KB | not measured — see the measured bundle sizes below |
 
-| Items | Render Time | Memory | Scroll FPS |
-|-------|-------------|--------|------------|
+For measured bundle output of the current build, use
+[`scripts/measure-bundle-sizes.mjs`](../scripts/measure-bundle-sizes.mjs)
+(`node scripts/measure-bundle-sizes.mjs`). Its output is written to
+`docs/architecture/baseline/tl-product-hardening-001/bundle-sizes.json`.
+At the time of writing (Core 1.25.4), `@smilodon/core` `dist/index.js` (unminified ESM) is
+≈169 KB gzip, `dist/index.min.js` is ≈89 KB gzip, and the `sparse` subpath is
+≈12.5 KB gzip. The previously published "6.6 KB gzipped" figure does not describe
+the current build.
+
+### Performance by Dataset Size (historical, unverified)
+
+The table below is a historical planning sketch and has not been reproduced by
+a repeatable benchmark. Dataset size alone does not determine frame rate; the
+rendered node count, item height, viewport, and host integration matter more.
+
+| Items | Render Time (unverified) | Memory (unverified) | Scroll FPS (unverified) |
+|-------|--------------------------|---------------------|-------------------------|
 | 100 | <10ms | 2 MB | 60 FPS |
 | 1,000 | <20ms | 4 MB | 60 FPS |
 | 10,000 | <50ms | 8 MB | 60 FPS |
@@ -302,53 +318,62 @@ Don't use workers for:
 - ❌ Simple operations
 - ❌ One-time transformations
 
-### Basic Worker Usage
+### CSP-safe Worker Usage
+
+`WorkerManager` in the current build is **CSP-safe by design**. It never
+evaluates source strings (`eval`, `new Function`, Blob URLs) and it loads a
+statically bundled Module Worker (`dist/worker-entry.js`) with
+`new Worker(new URL('./worker-entry.js', import.meta.url), { type: 'module' })`.
+Under a strict `script-src 'self'; worker-src 'self'` policy the worker is used;
+if `worker-src` blocks it, the manager falls back to the main thread without
+throwing.
+
+Of the typed methods, only `search()` runs in the worker. `filter()`, `sort()`
+and `transform()` take real JavaScript callbacks, which cannot be transferred to
+a Worker without serialising executable source, so they always run on the main
+thread. They remain fully usable under a strict CSP.
 
 ```tsx
 import { WorkerManager } from '@smilodon/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-function WorkerSelect() {
-  const [items, setItems] = useState([]);
-  const [worker] = useState(() => new WorkerManager());
-  
-  // Filter in worker
-  async function handleSearch(query: string) {
-    const filtered = await worker.filter(largeDataset, query);
-    setItems(filtered);
-  }
-  
-  // Cleanup
+function WorkerSelect({ largeDataset }: { largeDataset: string[] }) {
+  const [results, setResults] = useState<string[]>([]);
+  const worker = useMemo(() => new WorkerManager(), []);
+
   useEffect(() => {
-    return () => worker.terminate();
-  }, [worker]);
-  
-  return (
-    <div>
-      <input
-        type="text"
-        placeholder="Search..."
-        onChange={(e) => handleSearch(e.target.value)}
-      />
-      <NativeSelect items={items} />
-    </div>
-  );
+    let cancelled = false;
+    worker.search(largeDataset, 'query', false).then((hits) => {
+      if (!cancelled) setResults(hits.map((hit) => String(hit.item)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [worker, largeDataset]);
+
+  // Release the worker on unmount
+  useEffect(() => () => worker.destroy(), [worker]);
+
+  return <ul>{results.map((item) => <li key={item}>{item}</li>)}</ul>;
 }
 ```
 
 ### Advanced Worker Patterns
 
-#### Parallel Processing
+#### Sequential Operations
+
+Each `WorkerManager` owns a single worker. Issue `search()` calls sequentially
+or with your own bounded concurrency; there is no `maxWorkers` pool option in
+the current API.
 
 ```tsx
-const worker = new WorkerManager({ maxWorkers: 4 });
+const worker = new WorkerManager();
 
-// Process multiple operations in parallel
-const [filtered, sorted, mapped] = await Promise.all([
-  worker.filter(items, 'query'),
-  worker.sort(items, (a, b) => a.name.localeCompare(b.name)),
-  worker.map(items, item => ({ ...item, processed: true }))
-]);
+const hits = await worker.search(items, 'query', false);
+const sorted = await worker.sort(
+  hits.map((hit) => hit.item),
+  (a, b) => String(a).localeCompare(String(b))
+);
 ```
 
 #### Debounced Search
@@ -357,63 +382,46 @@ const [filtered, sorted, mapped] = await Promise.all([
 import { useMemo, useState } from 'react';
 import { debounce } from 'lodash';
 
-function SearchSelect() {
+function SearchSelect({ largeDataset }: { largeDataset: string[] }) {
   const [items, setItems] = useState(largeDataset);
   const worker = useMemo(() => new WorkerManager(), []);
-  
+
   const handleSearch = useMemo(
-    () => debounce(async (query: string) => {
-      if (!query) {
-        setItems(largeDataset);
-        return;
-      }
-      
-      const filtered = await worker.filter(largeDataset, query);
-      setItems(filtered);
-    }, 300),
-    [worker]
+    () =>
+      debounce(async (query: string) => {
+        if (!query) {
+          setItems(largeDataset);
+          return;
+        }
+        const hits = await worker.search(largeDataset, query, false);
+        setItems(hits.map((hit) => String(hit.item)));
+      }, 300),
+    [worker, largeDataset]
   );
-  
-  return (
-    <div>
-      <input
-        type="text"
-        onChange={(e) => handleSearch(e.target.value)}
-      />
-      <NativeSelect items={items} />
-    </div>
-  );
+
+  return <input type="text" onChange={(e) => handleSearch(e.target.value)} />;
 }
 ```
 
 #### Custom Worker Tasks
 
+`WorkerManager.execute()` only dispatches the statically written `search`
+operation. It rejects serialised callback payloads under the CSP-safe contract
+instead of evaluating them. For a genuinely custom background task, write your
+own bundled Module Worker file and instantiate it directly — do **not** build it
+from a `Blob` or a source string:
+
 ```typescript
-// Create custom worker
-const workerCode = `
-  self.onmessage = (e) => {
-    const { type, data } = e.data;
-    
-    if (type === 'customFilter') {
-      const filtered = data.items.filter(item => {
-        // Complex filtering logic
-        return item.score > 0.8 && item.active;
-      });
-      
-      self.postMessage({ type: 'result', data: filtered });
-    }
-  };
-`;
-
-const blob = new Blob([workerCode], { type: 'application/javascript' });
-const worker = new Worker(URL.createObjectURL(blob));
-
-worker.postMessage({ type: 'customFilter', data: { items } });
-worker.onmessage = (e) => {
-  if (e.data.type === 'result') {
-    setItems(e.data.data);
-  }
+// custom-worker.ts — bundled by your build tool as its own entry
+self.onmessage = (e: MessageEvent<{ items: Array<{ score: number; active: boolean }> }>) => {
+  const filtered = e.data.items.filter((item) => item.score > 0.8 && item.active);
+  self.postMessage(filtered);
 };
+
+// main
+const worker = new Worker(new URL('./custom-worker.ts', import.meta.url), { type: 'module' });
+worker.postMessage({ items });
+worker.onmessage = (e) => setItems(e.data);
 ```
 
 ---
@@ -485,7 +493,7 @@ function MySelect() {
   // ✅ Good: Cleanup on unmount
   useEffect(() => {
     return () => {
-      worker.terminate();
+      worker.destroy();
     };
   }, [worker]);
   
@@ -781,13 +789,17 @@ console.log('Memory:', metrics.memoryUsage, 'MB');
 
 ### Issue: Large Bundle Size
 
-**Symptoms**: Bundle > 10 KB
+**Symptoms**: The bundle exceeds your own application's size budget. (The former
+"10 KB" symptom threshold is a historical target, not a current measurement of
+the library.)
 
 **Diagnosis**:
 ```bash
 # Check bundle size
 npm run build
 ls -lh dist/*.js | awk '{print $5, $9}'
+# Or measure the full workspace bundle output
+node scripts/measure-bundle-sizes.mjs
 ```
 
 **Solutions**:
@@ -850,7 +862,7 @@ function ProductSelect() {
   );
   
   useEffect(() => {
-    return () => worker.terminate();
+    return () => worker.destroy();
   }, [worker]);
   
   return (
@@ -879,11 +891,11 @@ function ProductSelect() {
 }
 ```
 
-**Performance**:
-- Initial render: 45ms ✅
-- Scroll: 60 FPS ✅
-- Search: <100ms ✅
-- Memory: 12 MB ✅
+**Performance** (historical illustration — not a measured result):
+- Initial render: ~45ms
+- Scroll: ~60 FPS
+- Search: <100ms
+- Memory: ~12 MB
 
 ---
 
@@ -891,9 +903,9 @@ function ProductSelect() {
 
 - 📖 [API Reference](./API-REFERENCE.md) - Full API docs
 - 🎨 [Styling Guide](./STYLING.md) - Advanced theming
-- 🔒 [Security Guide](../.azure/phase9-security-guide.md) - CSP & security
+- 🔒 [Security Guide](./architecture/SECURITY-EVIDENCE-INDEX-178-H2G20.md) - Security evidence and CSP model
 - 📘 [Getting Started](./GETTING-STARTED.md) - Quick start guide
 
 ---
 
-**Need help?** Ask in [GitHub Discussions](https://github.com/native-select/native-select/discussions)!
+**Need help?** Open an [issue](https://github.com/navidrezadoost/Smilodon/issues) or start a [discussion](https://github.com/navidrezadoost/Smilodon/discussions).

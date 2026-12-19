@@ -36,9 +36,10 @@ export class FenwickTree {
    * Complexity: O(log n)
    */
   sum(index: number): number {
-    if (index < 0) return 0;
-    // Convert to 1-indexed
-    let i = index + 1;
+    if (index < 0 || this.size === 0) return 0;
+    // Clamp to the largest valid index so out-of-range queries read only
+    // in-bounds cells (no undefined -> NaN on empty or partially filled trees).
+    let i = Math.min(index, this.size - 1) + 1;
     let result = 0;
     while (i > 0) {
       result += this.tree[i];
@@ -75,6 +76,7 @@ export class FenwickTree {
    */
   lowerBound(target: number): number {
     if (target <= 0) return 0;
+    if (this.size === 0) return 0;
 
     // Optimized binary search on Fenwick tree structure
     let pos = 0;
@@ -107,22 +109,39 @@ export class FenwickTree {
 
   /**
    * Resize the tree (useful for dynamic item lists)
-   * Complexity: O(n)
+   * Complexity: O(n log n)
+   *
+   * Fenwick backing cells are partial aggregates, NOT element values, so they
+   * cannot be copied verbatim into a differently-sized tree: the cell layout
+   * depends on the tree size. Instead we recover each logical element value
+   * (point query) from the old tree and re-insert it into a fresh tree.
+   * Growing preserves existing values and appends zero-initialized slots;
+   * shrinking preserves the first `newSize` values and discards the rest.
    */
   resize(newSize: number): void {
     if (newSize === this.size) return;
-    
-    const oldTree = this.tree;
-    const oldSize = this.size;
-    
-    this.size = newSize;
-    this.tree = new Float64Array(newSize + 1);
-    
-    // Copy existing values up to min(oldSize, newSize)
-    const copySize = Math.min(oldSize, newSize);
-    for (let i = 1; i <= copySize; i++) {
-      this.tree[i] = oldTree[i];
+    if (newSize < 0) {
+      throw new RangeError(`FenwickTree size must be non-negative, received ${newSize}`);
     }
+
+    const oldSize = this.size;
+    const newTree = new Float64Array(newSize + 1);
+    const retained = Math.min(oldSize, newSize);
+
+    // Recover logical element values from the old tree via point queries and
+    // rebuild aggregates for the new layout in O(n log n).
+    for (let index = 0; index < retained; index++) {
+      const value = this.rangeSum(index, index);
+      if (value === 0) continue;
+      let i = index + 1;
+      while (i <= newSize) {
+        newTree[i] += value;
+        i += i & -i;
+      }
+    }
+
+    this.size = newSize;
+    this.tree = newTree;
   }
 
   /**

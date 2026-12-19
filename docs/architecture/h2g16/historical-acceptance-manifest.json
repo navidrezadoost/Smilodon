@@ -6,8 +6,8 @@
   "requiredCandidate": "3f6a0dd1cb214725feb3321c9d99a3e597842bc4",
   "authorizedIdentitySetDigest": {
     "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
-    "count": 1123,
-    "digest": "9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e"
+    "count": 1132,
+    "digest": "1850184a51174a20331d7af59fca36fd68c1d79f20c1e6f3cec8a4b1ba2894f6"
   },
   "decisions": {
     "D1": {
@@ -53,9 +53,7 @@
     "TL-H2G16-SM201-R1-001": {
       "status": "APPROVED",
       "scope": "H2G.16 ratification of the exact 12 SM-201-R1 candidate-only identities (H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md) for the reconciled PR #214 candidate d8f1116 (PR #213 canonical lineage). Bounded append only: existing 1068 records, 3 semantic-transition successors, 1 contract transition, and the certified baseline (c1e95d637ddbdda426448e8944c7bfe766e6b7fa) are preserved unchanged.",
-      "introducingCommits": [
-        "85cdc30907f7288598645d4e15ad844c0b33d6ec"
-      ],
+      "introducingCommits": ["85cdc30907f7288598645d4e15ad844c0b33d6ec"],
       "canonicalLineage": "PR #213 (merged at 0544695); R1 implementation commit 85cdc30 introduced all 12 identities into main.",
       "proposal": "docs/architecture/h2g16/H2G16-SM-201-R1-DIFFERENCES-PROPOSAL.md",
       "proposedRecords": "docs/architecture/h2g16/H2G16-SM-201-R1-PROPOSED-RECORDS.json",
@@ -71,9 +69,7 @@
     "TL-H2G16-SM202-B1-001": {
       "status": "APPROVED",
       "scope": "H2G.16 ratification of the exact 13 SM-202-B1 candidate-only identities (H2G16-SM-202-B1-DIFFERENCES-PROPOSAL.md) for PR #226 candidate 2db5e482e91bd6a2eee4e346817b14d7e47364df (merged to main at 3a15e6d758a0ff9e95109e32343ad699b7656c15). Bounded append only: existing 1080 records, 3 semantic-transition successors, 1 contract transition, and the certified baseline (c1e95d637ddbdda426448e8944c7bfe766e6b7fa) are preserved unchanged.",
-      "introducingCommits": [
-        "70514b9e34e939457dae1a6f68d423c6ddcfdc93"
-      ],
+      "introducingCommits": ["70514b9e34e939457dae1a6f68d423c6ddcfdc93"],
       "canonicalLineage": "PR #226 (merged at 3a15e6d); implementation commit 70514b9 introduced all 13 identities into main.",
       "proposal": "docs/architecture/h2g16/H2G16-SM-202-B1-DIFFERENCES-PROPOSAL.md",
       "proposedRecords": "docs/architecture/h2g16/H2G16-SM-202-B1-PROPOSED-RECORDS.json",
@@ -89,9 +85,7 @@
     "TL-H2G16-SM202-B2-001": {
       "status": "APPROVED",
       "scope": "H2G.16 ratification of the exact 6 SM-202-B2 candidate-only identities (H2G16-SM-202-B2-DIFFERENCES-PROPOSAL.md) for PR #231 candidate 9775ec6eebc681b8edf6af3fa7b7cad5e73ebede (merged to main at e7f0e133d4dd7eeea3b24f9a566c50930cfa60f1). Bounded append only: existing 1093 records, 3 semantic-transition successors, 1 contract transition, and the certified baseline (c1e95d637ddbdda426448e8944c7bfe766e6b7fa) are preserved unchanged.",
-      "introducingCommits": [
-        "9775ec6eebc681b8edf6af3fa7b7cad5e73ebede"
-      ],
+      "introducingCommits": ["9775ec6eebc681b8edf6af3fa7b7cad5e73ebede"],
       "canonicalLineage": "PR #231 (merged at e7f0e13); implementation commit 9775ec6 introduced all 6 identities into main.",
       "proposal": "docs/architecture/h2g16/H2G16-SM-202-B2-DIFFERENCES-PROPOSAL.md",
       "proposedRecords": "docs/architecture/h2g16/H2G16-SM-202-B2-PROPOSED-RECORDS.json",
@@ -107,9 +101,7 @@
     "TL-H2G16-SM202-B2-STABILITY-002-001": {
       "status": "APPROVED",
       "scope": "Exactly 19 candidate-only passing Core diagnostic assertions from PR #235: 12 intermediate-state consistency, 5 dynamic disabled-state, 2 external ARIA drift characterization. Exact historical additions only; no failing, skipped, removed, changed-outcome, or superseded test identities. Does not authorize a release or resolve Issues #202/#203.",
-      "introducingCommits": [
-        "25b2c275fa8281e1af1aa5b0ea08efa567a53469"
-      ],
+      "introducingCommits": ["25b2c275fa8281e1af1aa5b0ea08efa567a53469"],
       "canonicalLineage": "PR #235 merged at 22539e1 (introduction 25b2c27); PR #236 corrected test typings; PR #237 recorded proposal; PR #238 recorded ratification request.",
       "proposal": "docs/architecture/h2g16/H2G16-SM-202-B2-STABILITY-002-DIFFERENCES-PROPOSAL.md",
       "proposedRecords": "docs/architecture/h2g16/H2G16-SM-202-B2-STABILITY-002-PROPOSED-RECORDS.json",
@@ -125,9 +117,7 @@
     "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001": {
       "status": "APPROVED",
       "scope": "Exactly 5 candidate-only passing Core assertions from PR #248 (web accessibility effect applier): redundant ARIA DOM-write elimination, live-DOM comparison source, combobox/listbox unchanged-attribute preservation, live-region text change-only announcement. Exact historical additions only; no failing, skipped, removed, changed-outcome, or superseded test identities. Does not authorize a release or resolve Issues #202/#203.",
-      "introducingCommits": [
-        "9c4b06a7e2740b97690517a5fc89a59a01772d6a"
-      ],
+      "introducingCommits": ["9c4b06a7e2740b97690517a5fc89a59a01772d6a"],
       "canonicalLineage": "PR #248 merged at 74bfbddc (introduction 9c4b06a); PR #249 recorded the proposal (merged ac276ecd); ratified by TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001 under TL-SMILODON-FULL-NPM-RELEASE-001.",
       "proposal": "docs/architecture/h2g16/H2G16-SM-202-B3-ARIA-WRITE-EFFICIENCY-DIFFERENCES-PROPOSAL.md",
       "proposedRecords": "docs/architecture/h2g16/H2G16-SM-202-B3-ARIA-WRITE-EFFICIENCY-PROPOSED-RECORDS.json",
@@ -139,6 +129,24 @@
         "legacyApprovedChanges": 51
       },
       "authorizedIdentitySetDigest": "9ef5e9521ee6dd9ed87d37da277a4cf83ca8443dfaaa6799fec39cd4b598287e"
+    },
+    "TL-SMILODON-PRODUCT-HARDENING-001": {
+      "status": "APPROVED",
+      "scope": "H2G.16 ratification of the 14 net-new passing identities introduced by the TL-SMILODON-PRODUCT-HARDENING-001 Workstreams B and C on PR #252: 10 FenwickTree.resize correctness assertions introduced by f3c6b3e (Workstream C), and 4 WorkerManager strict-CSP contract assertions introduced by 9d1a05 (Workstream B). Bounded update only: the 5 candidate-only P00 fenwick records of decision SM-DH-GA-01-R3 (the `(standalone observation)` describe: 4 passing assertions + 1 `it.fails` known-defect sentinel) are retired and replaced by the 10 correctness assertions that discharge that decision's ADR-010 repair obligation. No baseline assertion, legacy change, or other historical record is modified; the certified baseline c1e95d637ddbdda426448e8944c7bfe766e6b7fa and the validation/comparison mechanisms are untouched.",
+      "introducingCommits": [
+        "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+        "09d1a05"
+      ],
+      "canonicalLineage": "PR #252 (branch hardening/tl-smilodon-product-hardening-001, base f4da43f / origin/main 1.25.4). Commit f3c6b3e introduced the 10 Fenwick assertions and 09d1a05 introduced the 4 WorkerManager CSP assertions.",
+      "supersededDecision": "SM-DH-GA-01-R3",
+      "expectedCounts": {
+        "historicalAdditions": 1124,
+        "semanticTransitionSuccessors": 8,
+        "contractTransitions": 3,
+        "totalRecords": 1132,
+        "legacyApprovedChanges": 51
+      },
+      "authorizedIdentitySetDigest": "1850184a51174a20331d7af59fca36fd68c1d79f20c1e6f3cec8a4b1ba2894f6"
     }
   },
   "contractTransitions": [
@@ -176,6 +184,53 @@
         "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: leading whitespace renders the same options as the trimmed query",
         "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: a whitespace-only query shows the full list, matching the trimmed-empty contract",
         "core-unit :: packages/core/tests/search-whitespace-render.spec.ts :: Whitespace search query render parity (SM-1.25.1-CLIPBOARD-01) :: renders trimmed matches after a host setItems replacement (legacy remote)"
+      ],
+      "successorsBelongToApprovedSet": true,
+      "doubleCounted": false
+    },
+    {
+      "transitionId": "hardening-001-fenwick-resize-repair",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "decision": "TL-SMILODON-PRODUCT-HARDENING-001",
+      "description": "Workstream C: FenwickTree.resize() repaired per the ADR-010 repair obligation recorded in SM-DH-GA-01-R3. The P00 fenwick sentinel suite moved from the `(standalone observation)` describe (5 records: 4 passing + 1 it.fails sentinel) to the `(correctness)` describe as 10 ordinary passing regression assertions. The old identities have no baseline counterpart (they were candidate-only historical additions, baselineStatus=missing), so they are not expressible as a baseline `supersededIdentity`; they are removed from records[] and their replacements are listed here and in records[].",
+      "retiredIdentities": [
+        {
+          "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: DEFECT (expected fail): add into a grown slot after resize is lost",
+          "candidateStatus": "passed",
+          "technicalLeadDecision": "SM-DH-GA-01-R3"
+        },
+        {
+          "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: is a no-op when size is unchanged",
+          "candidateStatus": "passed",
+          "technicalLeadDecision": "SM-DH-GA-01-R3"
+        },
+        {
+          "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: lowerBound stays consistent with sums after resize",
+          "candidateStatus": "passed",
+          "technicalLeadDecision": "SM-DH-GA-01-R3"
+        },
+        {
+          "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves prefix sums when growing",
+          "candidateStatus": "passed",
+          "technicalLeadDecision": "SM-DH-GA-01-R3"
+        },
+        {
+          "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves remaining prefix sums when shrinking",
+          "candidateStatus": "passed",
+          "technicalLeadDecision": "SM-DH-GA-01-R3"
+        }
+      ],
+      "successorIdentities": [
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves prefix sums when growing",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves remaining prefix sums when shrinking",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves existing values and supports updates after growing",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: supports range sums after growth and shrinkage",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: matches a freshly built tree after resize (grow and shrink) across a randomized sequence",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: lowerBound stays consistent with sums after resize",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: lowerBound reflects values added after growth",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: is a no-op when size is unchanged",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: handles boundary conditions: grow from empty, shrink to empty, and shrink to zero",
+        "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: rejects negative sizes"
       ],
       "successorsBelongToApprovedSet": true,
       "doubleCounted": false
@@ -9853,56 +9908,6 @@
       "technicalLeadDecision": "R5"
     },
     {
-      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: DEFECT (expected fail): add into a grown slot after resize is lost",
-      "baselineStatus": "missing",
-      "candidateStatus": "passed",
-      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
-      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
-      "acceptanceCategory": "historical-addition",
-      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
-      "technicalLeadDecision": "SM-DH-GA-01-R3"
-    },
-    {
-      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: is a no-op when size is unchanged",
-      "baselineStatus": "missing",
-      "candidateStatus": "passed",
-      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
-      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
-      "acceptanceCategory": "historical-addition",
-      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
-      "technicalLeadDecision": "SM-DH-GA-01-R3"
-    },
-    {
-      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: lowerBound stays consistent with sums after resize",
-      "baselineStatus": "missing",
-      "candidateStatus": "passed",
-      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
-      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
-      "acceptanceCategory": "historical-addition",
-      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
-      "technicalLeadDecision": "SM-DH-GA-01-R3"
-    },
-    {
-      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves prefix sums when growing",
-      "baselineStatus": "missing",
-      "candidateStatus": "passed",
-      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
-      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
-      "acceptanceCategory": "historical-addition",
-      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
-      "technicalLeadDecision": "SM-DH-GA-01-R3"
-    },
-    {
-      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (standalone observation) :: preserves remaining prefix sums when shrinking",
-      "baselineStatus": "missing",
-      "candidateStatus": "passed",
-      "introducingCommit": "393f19fbb0f10f25be19babebee455df3ed4b33c",
-      "introducingSubject": "docs(v2): capture P00 baseline and compatibility evidence",
-      "acceptanceCategory": "historical-addition",
-      "rationale": "P00/P04 sparse-viewport net-new passing assertion introduced after c1e95d6; proposed under G1 (H2G16-G1-96-DIFFERENCES-PROPOSAL.md).",
-      "technicalLeadDecision": "SM-DH-GA-01-R3"
-    },
-    {
       "identity": "core-unit :: packages/core/tests/p04-sparse-contract.spec.ts :: P04-S1 mock viewport provider :: distinguishes disabled options per configured predicate",
       "baselineStatus": "missing",
       "candidateStatus": "passed",
@@ -11411,6 +11416,146 @@
       "acceptanceCategory": "historical-addition",
       "rationale": "PR #248 SM-202 post-release hardening workstream B net-new passing Core assertion (web accessibility effect applier). PROPOSED for ratification under TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001: candidate-only identity (baselineStatus=missing) observed passing on candidate 9c4b06a (PR #248); introduced by 9c4b06a (perf(core) ARIA write-efficiency commit). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. NOT yet ratified; requires Technical Lead approval.",
       "technicalLeadDecision": "TL-H2G16-SM202-B3-ARIA-WRITE-EFFICIENCY-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves prefix sums when growing",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves remaining prefix sums when shrinking",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: preserves existing values and supports updates after growing",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: supports range sums after growth and shrinkage",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: matches a freshly built tree after resize (grow and shrink) across a randomized sequence",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: lowerBound stays consistent with sums after resize",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: lowerBound reflects values added after growth",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: is a no-op when size is unchanged",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: handles boundary conditions: grow from empty, shrink to empty, and shrink to zero",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/p00-fenwick-resize.spec.ts :: P00 FenwickTree.resize (correctness) :: rejects negative sizes",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "f3c6b3e88f8693f45e19984f8eb1eb5204cd7194",
+      "introducingSubject": "fix(core): rebuild Fenwick aggregates correctly on resize",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream C of TL-SMILODON-PRODUCT-HARDENING-001: FenwickTree.resize() repaired (rebuilds aggregates on grow/shrink; the ADR-010 repair obligation recorded in SM-DH-GA-01-R3). Net-new passing FenwickTree.resize correctness assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by f3c6b3e. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: never calls eval or the Function constructor while running typed operations",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: rejects serialised callback payloads passed to execute() instead of evaluating them",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: falls back to main-thread execution when worker creation is blocked (strict CSP)",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: getWorkerManager returns a singleton instance",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "09d1a05",
+      "introducingSubject": "fix(core): CSP-safe static Module Worker for WorkerManager",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstream B of TL-SMILODON-PRODUCT-HARDENING-001: WorkerManager hardened against strict CSP (static Module Worker, no dynamic code evaluation). Net-new passing WorkerManager CSP-contract assertion (baselineStatus=missing) observed passing on the PR #252 candidate; introduced by 9d1a05. Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-PRODUCT-HARDENING-001 (PR #252).",
+      "technicalLeadDecision": "TL-SMILODON-PRODUCT-HARDENING-001"
     }
   ],
   "legacyApprovedChanges": [
@@ -11876,8 +12021,8 @@
   ],
   "counts": {
     "legacyApprovedChanges": 51,
-    "historicalAdditions": 1115,
-    "semanticTransitionSuccessors": 3,
-    "contractTransitions": 1
+    "historicalAdditions": 1124,
+    "semanticTransitionSuccessors": 8,
+    "contractTransitions": 3
   }
 }
