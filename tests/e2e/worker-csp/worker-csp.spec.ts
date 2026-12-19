@@ -19,14 +19,78 @@
  */
 import { test, expect } from '@playwright/test';
 
+// This suite needs its own strict-CSP static fixture server (base URL
+// http://127.0.0.1:${WORKER_CSP_STATIC_PORT}), which the root Playwright
+// configuration does not start — the root `npm run test:e2e` run discovers
+// every `*.spec.ts` under `tests/e2e` using the root config (no baseURL, no
+// CSP server). Two supported invocations:
+//
+//   1. `npm run test:e2e:worker-csp`  — dedicated config with `webServer`
+//      (tests/e2e/worker-csp/playwright.config.ts); baseURL is set and this
+//      suite runs in full.
+//   2. The generic root multi-engine run — no worker-csp fixture server is
+//      available, so the suite is skipped rather than failing on a missing
+//      fixture. Set `WORKER_CSP_REQUIRE_SERVER=1` to turn that into a hard
+//      error (dedicated config / CI certification).
+const PORT = Number(process.env.WORKER_CSP_STATIC_PORT ?? 5191);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const STRICT_URL = `${BASE_URL}/strict/index.html`;
+
+async function probeFixtureServer(): Promise<boolean> {
+  try {
+    const response = await fetch(STRICT_URL, { signal: AbortSignal.timeout(1500) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function collectPageErrors(page: import('@playwright/test').Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(String(err)));
   return errors;
 }
 
+// Fixture availability is evaluated per test (in each worker, before the
+// suite's tests run). `suiteAvailable === undefined` = not yet decided.
+let suiteAvailable: boolean | undefined;
+
+async function ensureFixtureServer(): Promise<boolean> {
+  if (suiteAvailable !== undefined) return suiteAvailable;
+
+  // Base URL configured by the dedicated worker-csp Playwright config: its
+  // `webServer` owns the fixture server lifecycle.
+  const configuredBase = test.info().project.use.baseURL;
+  if (configuredBase) {
+    if (!(await probeFixtureServer())) {
+      throw new Error(
+        `WorkerManager strict-CSP fixture server is not reachable at ${STRICT_URL} even though ` +
+          'the dedicated worker-csp config declares a webServer.',
+      );
+    }
+    suiteAvailable = true;
+    return true;
+  }
+
+  if (await probeFixtureServer()) {
+    suiteAvailable = true;
+    return true;
+  }
+
+  if (process.env.WORKER_CSP_REQUIRE_SERVER === '1') {
+    throw new Error(
+      `WorkerManager strict-CSP fixture server is not reachable at ${STRICT_URL}. ` +
+        'Run `npm run test:e2e:worker-csp` (dedicated config) instead of the generic root run.',
+    );
+  }
+
+  suiteAvailable = false;
+  return false;
+}
+
 test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
   test('Core import and initialization work under strict CSP', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
     const pageErrors = await collectPageErrors(page);
     const cspViolations: string[] = [];
     page.on('console', (msg) => {
@@ -52,6 +116,7 @@ test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
   });
 
   test('static module worker search path executes under strict CSP', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
     const pageErrors = await collectPageErrors(page);
     await page.goto('/strict/index.html');
     await page.waitForFunction(() => (window as any).__cspReady === true);
@@ -82,6 +147,7 @@ test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
   });
 
   test('worker callback operations work without dynamic code evaluation', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
     const pageErrors = await collectPageErrors(page);
     await page.goto('/strict/index.html');
     await page.waitForFunction(() => (window as any).__cspReady === true);
@@ -106,6 +172,7 @@ test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
   });
 
   test('dynamic evaluation is blocked and never silently performed', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
     await page.goto('/strict/index.html');
     await page.waitForFunction(() => (window as any).__cspReady === true);
 
@@ -141,6 +208,7 @@ test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
   });
 
   test('falls back cleanly when worker creation is blocked (worker-src none)', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
     const pageErrors = await collectPageErrors(page);
     await page.goto('/blocked/index.html');
     await page.waitForFunction(() => (window as any).__cspReady === true);
@@ -166,6 +234,7 @@ test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
   });
 
   test('destroy() rejects in-flight requests and cleans up the worker', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
     await page.goto('/strict/index.html');
     await page.waitForFunction(() => (window as any).__cspReady === true);
 
