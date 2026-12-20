@@ -376,75 +376,98 @@ virtualizer.destroy();
 
 ### WorkerManager
 
-Manages background workers for heavy computations.
+CSP-safe helper for running a statically bundled Module Worker. It never uses
+`eval`, `new Function`, or Blob URLs. Only the `search` operation runs in the
+worker; callback-based operations run on the main thread (they take real
+function references and are not serialised).
 
 #### Constructor
 
 ```typescript
-import { WorkerManager } from '@smilodon/core';
+import { WorkerManager, getWorkerManager } from '@smilodon/core';
 
-const workerManager = new WorkerManager({
-  maxWorkers: 4,
-  fallbackToMain: true
-});
+// Each instance owns one worker (a singleton accessor is also available):
+const workerManager = new WorkerManager();
+const shared = getWorkerManager();
 ```
 
-#### Options
+The constructor takes **no options**. It detects worker support and tries to
+create the static worker (`new Worker(new URL('./worker-entry.js', import.meta.url), { type: 'module' })`).
+If the worker cannot be created (for example `worker-src` blocks it), the manager
+stays usable and falls back to the main thread without throwing.
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `maxWorkers` | `number` | `navigator.hardwareConcurrency` | Max concurrent workers |
-| `fallbackToMain` | `boolean` | `true` | Fall back to main thread if workers unavailable |
+#### Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `hasWorkerSupport` | `boolean` | `true` when the static worker was created and is available |
+| `hasSharedArrayBuffer` | `boolean` | Whether `SharedArrayBuffer` exists in the environment |
 
 #### Methods
 
-##### `filter(items: T[], query: string): Promise<T[]>`
-Filter items by query (case-insensitive).
+##### `search(items: T[], query: string, fuzzy?: boolean): Promise<SearchResult<T>[]>`
+Case-insensitive substring search (or ordered-subsequence match when `fuzzy` is `true`).
+Runs in the static worker when available; otherwise on the main thread.
 
 ```typescript
-const filtered = await workerManager.filter(items, 'apple');
-console.log('Matching items:', filtered);
+const hits = await workerManager.search(items, 'apple', false);
+// hits: Array<{ item: T; index: number }>
 ```
 
-##### `sort(items: T[], compareFn: (a: T, b: T) => number): Promise<T[]>`
-Sort items using compare function.
+##### `filter(items: T[], predicate: (item: T, index: number) => boolean): Promise<T[]>`
+Runs on the main thread with the real predicate reference.
 
 ```typescript
-const sorted = await workerManager.sort(items, (a, b) => 
+const filtered = await workerManager.filter(items, (item) => item.active);
+```
+
+##### `sort(items: T[], comparator: (a: T, b: T) => number): Promise<T[]>`
+Returns a sorted copy; runs on the main thread with the real comparator.
+
+```typescript
+const sorted = await workerManager.sort(items, (a, b) =>
   a.name.localeCompare(b.name)
 );
 ```
 
-##### `map(items: T[], fn: (item: T) => U): Promise<U[]>`
-Map items to new format.
+##### `transform(items: T[], transformer: (item: T, index: number) => R): Promise<R[]>`
+Runs on the main thread with the real transformer reference.
 
 ```typescript
-const names = await workerManager.map(users, user => user.name);
+const names = await workerManager.transform(users, (user) => user.name);
 ```
 
-##### `terminate()`
-Terminate all workers.
+##### `execute(type, payload, timeout?)`
+Low-level dispatcher for operations written statically in the worker. Currently
+only `'search'` is supported. Callback payloads (`transform` / `filter` / `sort`)
+are rejected with an error — they are never evaluated as source text.
+Default timeout: 5000 ms.
+
+##### `destroy(): void`
+Terminates the worker and rejects pending requests.
 
 ```typescript
-workerManager.terminate();
+workerManager.destroy();
 ```
 
-#### Example: Complex Filtering
+#### Example: CSP-safe search
 
 ```typescript
 const manager = new WorkerManager();
 
-// Heavy processing in worker
-const results = await manager.filter(largeDataset, searchQuery);
-
-// Use results
-setItems(results);
+// Uses the static worker when available, otherwise the main thread.
+const hits = await manager.search(largeDataset, searchQuery, false);
+setItems(hits.map((hit) => hit.item));
 
 // Cleanup on unmount
-manager.terminate();
+manager.destroy();
 ```
 
+Under a strict CSP (`script-src 'self'; worker-src 'self'`) the worker is used;
+with `worker-src 'none'` the same call succeeds via the main-thread fallback.
+
 ---
+
 
 ### Telemetry
 
@@ -1058,10 +1081,11 @@ interface VirtualizerOptions<T = Item> {
   measureOnce?: boolean;
 }
 
-// Worker manager options
-interface WorkerManagerOptions {
-  maxWorkers?: number;
-  fallbackToMain?: boolean;
+// Worker manager result
+interface SearchResult<T = unknown> {
+  item: T;
+  index: number;
+  score?: number;
 }
 
 // Telemetry metrics

@@ -121,4 +121,23 @@ export default [
       }),
     ],
   },
+  // Workstream B (TL-SMILODON-PRODUCT-HARDENING-001): static Module Worker
+  // asset. `WorkerManager` loads this via `new Worker(new URL('./worker-entry.js',
+  // import.meta.url), { type: 'module' })` from the ESM build. It contains only
+  // statically-written operations (no eval / new Function / Blob worker).
+  {
+    input: 'src/utils/worker-entry.ts',
+    output: {
+      file: 'dist/worker-entry.js',
+      format: 'esm',
+      sourcemap: true,
+    },
+    plugins: [
+      resolve(),
+      typescript({
+        tsconfig: './tsconfig.build.json',
+        declaration: false,
+      }),
+    ],
+  },
 ];

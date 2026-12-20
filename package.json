@@ -1,7 +1,7 @@
 {
   "name": "@smilodon/monorepo",
   "version": "1.25.4",
-  "description": "Smilodon monorepo: high-performance select components for React, React Native, Vue, Svelte, SolidJS, and Web Components.",
+  "description": "Smilodon monorepo: framework-independent select runtime with typed adapters (React, Vue, Svelte, Solid, Angular, Vanilla, React Native) and optional data infrastructure.",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -45,6 +45,7 @@
     "test:e2e:virtualization": "playwright test tests/e2e/phase-4-virtualization-certification.spec.ts",
     "test:e2e:p13-t2": "playwright test --config tests/e2e/w1-p1-3-t2/playwright.config.ts",
     "test:e2e:p13-t3": "playwright test --config tests/e2e/w1-p1-3-t3/playwright.config.ts",
+    "test:e2e:worker-csp": "playwright test --config=tests/e2e/worker-csp/playwright.config.ts",
     "test:e2e:ui": "playwright test --ui",
     "test:stress": "vitest run packages/core/tests/stress.spec.ts --config packages/core/vitest.config.ts",
     "test:all": "npm run test:unit && npm run test:contracts && npm run test:e2e",
@@ -63,7 +64,10 @@
     "playwright:install": "playwright install",
     "ws:version:core": "npm version patch -w @smilodon/core",
     "ws:publish:core": "npm publish --workspace @smilodon/core",
-    "ws:release:core": "npm run ws:version:core && npm run ws:publish:core"
+    "ws:release:core": "npm run ws:version:core && npm run ws:publish:core",
+    "sbom:generate": "node scripts/generate-sbom.mjs",
+    "size:measure": "node scripts/measure-bundle-sizes.mjs",
+    "test:external-consumers": "node scripts/external-consumer-apps.mjs"
   },
   "repository": {
     "type": "git",
