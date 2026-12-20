@@ -19,7 +19,7 @@
 | --- | --- |
 | `main` baseline (branch point) | `83073bb42b7ccc62c969ffcc26e7878201926648` |
 | Branch | `release/core-2.0.0-readiness-001` (off `83073bb`) |
-| Final candidate commit | see `git log -1` on the branch (the commit that carries this report; it includes the full workstream diff) |
+| Candidate implementation commit | `b003a38a8585f6f7bc627864bd83a6e74b73f99b` (`release(core): prepare 2.0.0 release candidate …`; full workstream diff). This report's SHA row is updated by a docs-only follow-up commit on the same branch (a commit cannot contain its own hash). |
 | Base `origin/main` at report time | `83073bb42b7ccc62c969ffcc26e7878201926648` |
 
 The Workstream A contract comparison was made against the **published**
