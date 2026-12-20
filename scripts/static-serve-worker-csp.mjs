@@ -58,8 +58,19 @@ function fixtureHtml(route) {
 </html>`;
 }
 
-const FIXTURE_JS = `import { WorkerManager } from './index.js';
+const FIXTURE_JS = `import { WorkerManager, detectEnvironment, CSPFeatures } from './index.js';
 window.__WorkerManager = WorkerManager;
+window.__detectEnvironment = detectEnvironment;
+window.__CSPFeatures = CSPFeatures;
+window.__cspViolations = [];
+document.addEventListener('securitypolicyviolation', (event) => {
+  window.__cspViolations.push({
+    violatedDirective: event.violatedDirective,
+    effectiveDirective: event.effectiveDirective,
+    blockedURI: event.blockedURI,
+    disposition: event.disposition,
+  });
+});
 window.__cspReady = true;
 document.getElementById('status').textContent = 'ready';
 `;

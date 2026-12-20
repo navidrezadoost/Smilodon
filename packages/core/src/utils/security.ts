@@ -139,15 +139,56 @@ export function setCSSProperties(element: HTMLElement, properties: Record<string
 
 /**
  * Feature detection utilities for CSP-restricted environments.
+ *
+ * Detection is intentionally NON-EVALUATING: no default predicate compiles or
+ * executes string code (`eval`, `new Function`, string `setTimeout`). Active
+ * probes for dynamic-evaluation permissions trigger `SecurityPolicyViolation`
+ * reports under a strict CSP, so they are opt-in only.
+ *
+ * Capability distinctions:
+ *   - inline-script authorization  → `hasInlineScripts` / `detectEnvironment().canUseInlineScripts`
+ *   - dynamic-evaluation authorization → `hasEval` / `detectEnvironment().canUseEval`
+ *   - Worker global availability   → `hasWorkers` / `detectEnvironment().canUseWorkers`
+ *   - Worker creation permission   → `canCreateWorkers` (policy pre-check, not a guarantee)
+ *   - runtime execution success    → observed by the caller (e.g. WorkerManager)
  */
 export const CSPFeatures = {
   /**
-   * Check if inline scripts are allowed (CSP: script-src 'unsafe-inline').
+   * Whether inline script execution is authorized.
+   *
+   * This is determined from declarative CSP information only (meta tags in
+   * `document`). Response-header policies are not observable from script, so
+   * when no policy source is available this conservatively reports `false`
+   * rather than optimistically probing (`new Function`), which would emit a
+   * CSP violation report under strict policies.
    */
   hasInlineScripts(): boolean {
+    return policyGrantsKeyword(getCSPDirectiveSources('script-src'), "'unsafe-inline'");
+  },
+
+  /**
+   * Whether dynamic code evaluation (`eval`, `new Function`) is authorized.
+   *
+   * Non-evaluating and conservative: reports `true` only when a declarative
+   * policy source explicitly grants `'unsafe-eval'`. Unknown sources report
+   * `false`. Use `CSPFeatures.probeEval()` for an opt-in active probe.
+   */
+  hasEval(): boolean {
+    return policyGrantsKeyword(getCSPDirectiveSources('script-src'), "'unsafe-eval'");
+  },
+
+  /**
+   * Opt-in active probe: attempts `eval('true')` and reports whether dynamic
+   * evaluation is permitted.
+   *
+   * WARNING: under a restrictive CSP this necessarily emits a
+   * `SecurityPolicyViolationEvent` (and browser console report). The default
+   * detection paths never call this.
+   */
+  probeEval(): boolean {
     try {
-      // Try to create a function (blocked by CSP: script-src without 'unsafe-eval')
-      new Function('return true');
+      // eslint-disable-next-line no-eval
+      eval('true');
       return true;
     } catch {
       return false;
@@ -155,11 +196,14 @@ export const CSPFeatures = {
   },
 
   /**
-   * Check if eval is allowed (CSP: script-src 'unsafe-eval').
+   * Opt-in active probe: attempts `new Function('return true')`.
+   *
+   * WARNING: under a restrictive CSP this necessarily emits a
+   * `SecurityPolicyViolationEvent`. The default detection paths never call this.
    */
-  hasEval(): boolean {
+  probeInlineScripts(): boolean {
     try {
-      eval('true');
+      new Function('return true');
       return true;
     } catch {
       return false;
@@ -175,7 +219,8 @@ export const CSPFeatures = {
   },
 
   /**
-   * Check if Web Workers are available and functional.
+   * Check if the Worker global is available (availability only — not a
+   * guarantee that worker creation is permitted by policy).
    */
   hasWorkers(): boolean {
     try {
@@ -183,6 +228,24 @@ export const CSPFeatures = {
     } catch {
       return false;
     }
+  },
+
+  /**
+   * Policy pre-check for Worker creation: `true` when the Worker global exists
+   * and the declarative `worker-src` (or `child-src` fallback) does not
+   * explicitly forbid creation.
+   *
+   * Not a guarantee: response-header policies are invisible to script and a
+   * policy may still block the request at runtime. Callers must treat Worker
+   * creation as fallible (`new Worker` in try/catch) and observe actual
+   * execution success.
+   */
+  canCreateWorkers(): boolean {
+    if (!CSPFeatures.hasWorkers()) return false;
+    const policies = getCSPDirectiveSources('worker-src');
+    const effective = policies.length > 0 ? policies : getCSPDirectiveSources('child-src');
+    if (effective.length === 0) return true; // no declarative policy observed
+    return !effective.every((sources) => sources.length > 0 && sources.every((s) => s === "'none'"));
   },
 
   /**
@@ -216,7 +279,57 @@ export const CSPFeatures = {
 };
 
 /**
+ * Parse declarative CSP source lists for a directive from `<meta>` tags.
+ * Returns one array per policy that declares the directive, with `script-src`
+ * falling back to `default-src`. Header-delivered policies are not observable.
+ */
+function getCSPDirectiveSources(directive: 'script-src' | 'worker-src' | 'child-src'): string[][] {
+  const policies: string[][] = [];
+  if (typeof document === 'undefined') return policies;
+  const metaTags = document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]');
+  metaTags.forEach((meta) => {
+    const content = meta.getAttribute('content');
+    if (!content) return;
+    const directives = new Map<string, string>();
+    for (const part of content.split(';')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const tokens = trimmed.split(/\s+/);
+      const name = tokens[0].toLowerCase();
+      if (!directives.has(name)) directives.set(name, tokens.slice(1).join(' '));
+    }
+    const lookup = (name: string): string | undefined =>
+      directives.has(name) ? directives.get(name) : name === 'script-src' ? directives.get('default-src') : undefined;
+    const declared =
+      directive === 'script-src'
+        ? lookup('script-src')
+        : directives.has(directive)
+          ? directives.get(directive)
+          : directive === 'worker-src'
+            ? lookup('child-src')
+            : undefined;
+    if (declared === undefined) return;
+    policies.push(declared.split(/\s+/).filter(Boolean).map((s) => s.toLowerCase()));
+  });
+  return policies;
+}
+
+/**
+ * True only when every declared policy explicitly grants the keyword to the
+ * evaluated source list. With no declarative policy observed, returns `false`
+ * (conservative: unknown is not permission).
+ */
+function policyGrantsKeyword(policies: string[][], keyword: string): boolean {
+  if (policies.length === 0) return false;
+  return policies.every((sources) => sources.includes(keyword));
+}
+
+/**
  * Runtime environment checks for degraded features.
+ *
+ * `canUseInlineScripts` / `canUseEval` are conservative: `true` only when a
+ * declarative meta-tag policy explicitly grants the keyword, otherwise `false`.
+ * They are not active probes and never trigger CSP violation reports.
  */
 export interface EnvironmentCapabilities {
   canUseWorkers: boolean;

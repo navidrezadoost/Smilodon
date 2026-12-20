@@ -25,6 +25,58 @@ Historical Angular-related changelog entries below (including the historical [1.
 
 ---
 
+## [2.0.0] - release candidate (unpublished) — candidate `@smilodon/core@2.0.0`
+
+Release-candidate preparation under directive `TL-SMILODON-CORE-RELEASE-READINESS-001`.
+**Not published; awaiting Technical Lead publication approval.** Adapter patch
+versions are proposed in the readiness report but not bumped on this branch.
+
+### Changed — MAJOR
+
+- **CSP-safe WorkerManager contract (breaking).** `@smilodon/core` no longer
+  evaluates serialized callbacks. `WorkerManager` loads a static Module Worker
+  (`dist/worker-entry.js`, new `exports["./worker-entry.js"]`, loaded via
+  `new Worker(new URL('./worker-entry.js', import.meta.url), { type: 'module' })`)
+  instead of a Blob worker with `new Function`. `transform`, `filter` and
+  `sort` run on the main thread with real function references, and the
+  low-level `execute()` rejects serialized callbacks for non-static operations
+  (message matches `/CSP-safe contract .* serialised callbacks are not evaluated/`).
+  `search()` is the only statically-written worker operation; its return type
+  is `SearchResult<T>[]` (`{ item; index; score? }`) — a compatible superset of
+  `{ item; index }[]`.
+  - **Migration:** replace `mgr.execute('transform' | 'filter' | 'sort', {
+    items, callback: '<string>' })` with the typed `mgr.transform(items, fn)` /
+    `mgr.filter(items, fn)` / `mgr.sort(...)` helpers. Serialized (string)
+    callbacks are permanently unsupported.
+  - Adapter peer ranges for `@smilodon/core` move to `^2.0.0`
+    (react, react-native, vue, svelte, solid, vanilla, angular).
+
+### Changed — CSP feature detection
+
+- `CSPFeatures.hasEval()` and `hasInlineScripts()` are now derived from
+  declared meta-tag CSP directives without evaluating anything (conservative:
+  `false` when no policy is declared). `CSPFeatures.canCreateWorkers()` adds a
+  `worker-src`/`child-src` policy pre-check. Detection separates inline-script
+  authorization, dynamic-eval authorization, worker availability, worker
+  creation permission, and runtime success. Return shapes of `CSPFeatures` and
+  `detectEnvironment()` are unchanged; active probing is opt-in only via
+  `probeEval()` / `probeInlineScripts()`.
+- `WorkerManager` now falls back to main-thread execution when a worker script
+  is blocked asynchronously (e.g. WebKit `worker-src 'none'` reported via the
+  `error` event rather than a throw), and demotes the dead worker so
+  `hasWorkerSupport` reflects reality.
+
+### Tests
+
+- New `packages/core/tests/csp-feature-detection.spec.ts` (8 tests) and
+  additional strict-CSP worker/E2E checks that `detectEnvironment()` emits no
+  `securitypolicyviolation` events.
+- New `scripts/rc-external-consumer-indexeddb.mjs`: isolated external-consumer
+  verification of Data Hub + IndexedDB + sparse provider across Chromium and
+  WebKit (see `docs/architecture/TL-CORE-RELEASE-READINESS-001-REPORT.md`).
+
+---
+
 ## [1.25.4] - 2026-12-16
 
 Coordinated release train: Core `1.25.4`, React `1.16.1`, Vanilla `1.13.1`, Vue `1.13.1`, Solid `1.13.1`, Angular `1.13.1`, Svelte `2.3.1`, React Native `1.10.1`, Data Hub `1.0.1`, Data Hub React `1.0.1`, Data Hub Vanilla `1.0.1`.

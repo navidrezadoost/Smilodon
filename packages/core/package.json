@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/core",
-  "version": "1.25.4",
+  "version": "2.0.0",
   "description": "Framework-independent select runtime with typed adapters and optional sparse data infrastructure",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -22,6 +22,10 @@
       "types": "./dist/types/src/sparse/index.d.ts",
       "import": "./dist/sparse.js",
       "require": "./dist/sparse.cjs"
+    },
+    "./worker-entry.js": {
+      "import": "./dist/worker-entry.js",
+      "default": "./dist/worker-entry.js"
     },
     "./package.json": "./package.json"
   },
