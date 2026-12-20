@@ -179,7 +179,11 @@ export const CSPFeatures = {
 
   /**
    * Opt-in active probe: attempts `eval('true')` and reports whether dynamic
-   * evaluation is permitted.
+   * evaluation (`eval` / `new Function`) is permitted at runtime.
+   *
+   * Contract: this tests **dynamic evaluation** authorization only — it does
+   * not and cannot test inline-script authorization. Use `hasEval()` for a
+   * non-evaluating conservative query.
    *
    * WARNING: under a restrictive CSP this necessarily emits a
    * `SecurityPolicyViolationEvent` (and browser console report). The default
@@ -189,21 +193,6 @@ export const CSPFeatures = {
     try {
       // eslint-disable-next-line no-eval
       eval('true');
-      return true;
-    } catch {
-      return false;
-    }
-  },
-
-  /**
-   * Opt-in active probe: attempts `new Function('return true')`.
-   *
-   * WARNING: under a restrictive CSP this necessarily emits a
-   * `SecurityPolicyViolationEvent`. The default detection paths never call this.
-   */
-  probeInlineScripts(): boolean {
-    try {
-      new Function('return true');
       return true;
     } catch {
       return false;
@@ -232,20 +221,30 @@ export const CSPFeatures = {
 
   /**
    * Policy pre-check for Worker creation: `true` when the Worker global exists
-   * and the declarative `worker-src` (or `child-src` fallback) does not
-   * explicitly forbid creation.
+   * and every declarative policy that constrains workers permits creation.
+   *
+   * Multiple `<meta>` CSP policies are enforced by the browser as their
+   * **intersection** (a request must satisfy every applicable policy), so a
+   * restrictive policy cannot be overridden by another permissive one: e.g.
+   * `worker-src 'none'` plus `worker-src 'self'` reports `false`.
+   *
+   * Per-policy directive fallback follows CSP3: `worker-src` → `child-src` →
+   * `script-src` → `default-src`. A policy that declares none of these does not
+   * constrain workers and is ignored.
    *
    * Not a guarantee: response-header policies are invisible to script and a
-   * policy may still block the request at runtime. Callers must treat Worker
-   * creation as fallible (`new Worker` in try/catch) and observe actual
-   * execution success.
+   * policy may still block the request at runtime. When no declarative policy
+   * is observable this returns `true` (the absence of declarative information
+   * is not treated as a denial — the browser will still enforce any header
+   * policy at runtime). Callers must treat Worker creation as fallible
+   * (`new Worker` in try/catch) and observe actual execution success.
    */
   canCreateWorkers(): boolean {
     if (!CSPFeatures.hasWorkers()) return false;
     const policies = getCSPDirectiveSources('worker-src');
-    const effective = policies.length > 0 ? policies : getCSPDirectiveSources('child-src');
-    if (effective.length === 0) return true; // no declarative policy observed
-    return !effective.every((sources) => sources.length > 0 && sources.every((s) => s === "'none'"));
+    if (policies.length === 0) return true; // no declarative policy observed
+    // Intersection semantics: every policy that constrains workers must allow.
+    return policies.every((sources) => sources.length > 0 && !sources.includes("'none'"));
   },
 
   /**
@@ -279,13 +278,28 @@ export const CSPFeatures = {
 };
 
 /**
+ * Per-directive fallback chains per CSP3 §6.2.1 (effective directive lookup).
+ * Each policy is evaluated independently: the first directive present in the
+ * chain supplies that policy's source list; if none is present, that policy
+ * does not constrain the request.
+ */
+const DIRECTIVE_FALLBACK_CHAIN: Record<string, readonly string[]> = {
+  'script-src': ['script-src', 'default-src'],
+  'worker-src': ['worker-src', 'child-src', 'script-src', 'default-src'],
+  'child-src': ['child-src', 'default-src'],
+};
+
+/**
  * Parse declarative CSP source lists for a directive from `<meta>` tags.
- * Returns one array per policy that declares the directive, with `script-src`
- * falling back to `default-src`. Header-delivered policies are not observable.
+ * Returns one array per policy that effectively constrains the directive,
+ * applying that policy's CSP3 fallback chain (e.g. for `worker-src`:
+ * `worker-src` → `child-src` → `script-src` → `default-src`).
+ * Header-delivered policies are not observable from script.
  */
 function getCSPDirectiveSources(directive: 'script-src' | 'worker-src' | 'child-src'): string[][] {
   const policies: string[][] = [];
   if (typeof document === 'undefined') return policies;
+  const chain = DIRECTIVE_FALLBACK_CHAIN[directive];
   const metaTags = document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]');
   metaTags.forEach((meta) => {
     const content = meta.getAttribute('content');
@@ -298,16 +312,13 @@ function getCSPDirectiveSources(directive: 'script-src' | 'worker-src' | 'child-
       const name = tokens[0].toLowerCase();
       if (!directives.has(name)) directives.set(name, tokens.slice(1).join(' '));
     }
-    const lookup = (name: string): string | undefined =>
-      directives.has(name) ? directives.get(name) : name === 'script-src' ? directives.get('default-src') : undefined;
-    const declared =
-      directive === 'script-src'
-        ? lookup('script-src')
-        : directives.has(directive)
-          ? directives.get(directive)
-          : directive === 'worker-src'
-            ? lookup('child-src')
-            : undefined;
+    let declared: string | undefined;
+    for (const candidate of chain) {
+      if (directives.has(candidate)) {
+        declared = directives.get(candidate);
+        break;
+      }
+    }
     if (declared === undefined) return;
     policies.push(declared.split(/\s+/).filter(Boolean).map((s) => s.toLowerCase()));
   });

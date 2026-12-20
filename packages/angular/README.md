@@ -54,7 +54,7 @@
 | --- | --- |
 | `@angular/core` | `>=21.0.0 <22.0.0` |
 | `@angular/forms` | `>=21.0.0 <22.0.0` |
-| `@smilodon/core` | `^1.13.0` |
+| `@smilodon/core` | `^1.13.0 || ^2.0.0` |
 
 
 Install in an existing framework project whose framework peers already meet the ranges above. For an exact snapshot test, use artifacts built from the supplied source rather than assuming every manifest version is already on npm.

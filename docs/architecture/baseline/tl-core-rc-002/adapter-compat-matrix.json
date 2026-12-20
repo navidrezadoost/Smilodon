@@ -1,0 +1,751 @@
+{
+  "workstream": "TL-SMILODON-CORE-RC-002",
+  "amendment": "Amendment 01 — Adapter SemVer, Peer Compatibility, Final CSP API Cleanup",
+  "generatedAt": "2026-12-20T14:12:00.937Z",
+  "node": "v24.13.1",
+  "coreCandidates": {
+    "1.25.4": {
+      "source": "registry.npmjs.org",
+      "version": "1.25.4"
+    },
+    "2.0.0": {
+      "source": "workspace tarball",
+      "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "name": "smilodon-core-2.0.0.tgz",
+      "version": "2.0.0",
+      "sha256": "a25d34a23c96452d5a476a39b4a8fc7a314ec68fc85e3c66da0c75172ea239ff"
+    }
+  },
+  "adapters": {
+    "vanilla": {
+      "version": "1.13.2",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-vanilla-1.13.2.tgz",
+        "name": "smilodon-vanilla-1.13.2.tgz",
+        "version": "1.13.2",
+        "sha256": "d51f50350632dadd03d7a68bb41f852957adc3ba6e089d5fabf8c45f9643e1e5"
+      }
+    },
+    "react": {
+      "version": "1.16.2",
+      "peerRange": "^1.24.0 || ^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-react-1.16.2.tgz",
+        "name": "smilodon-react-1.16.2.tgz",
+        "version": "1.16.2",
+        "sha256": "933b94deb7e4cc6f9dd9861459172f09d7ccae762cae86bd26feb3ce5d63d6dd"
+      }
+    },
+    "vue": {
+      "version": "1.13.2",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-vue-1.13.2.tgz",
+        "name": "smilodon-vue-1.13.2.tgz",
+        "version": "1.13.2",
+        "sha256": "474882a46678d68898d8592db1bcf6a083a0c23fb48854bfc68856bd9a1b7bd8"
+      }
+    },
+    "svelte": {
+      "version": "2.3.2",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-svelte-2.3.2.tgz",
+        "name": "smilodon-svelte-2.3.2.tgz",
+        "version": "2.3.2",
+        "sha256": "b7afb175dc898d1417d4d18e356c02b3d000e1f6854d12c4a9ee5e9613222378"
+      }
+    },
+    "solid": {
+      "version": "1.13.2",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-solid-1.13.2.tgz",
+        "name": "smilodon-solid-1.13.2.tgz",
+        "version": "1.13.2",
+        "sha256": "6715057e1427e94f230269847b57f1a522037d39a5a517839db820b94f30ac04"
+      }
+    },
+    "angular": {
+      "version": "1.13.2",
+      "peerRange": "^1.13.0 || ^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-angular-1.13.2.tgz",
+        "name": "smilodon-angular-1.13.2.tgz",
+        "version": "1.13.2",
+        "sha256": "eb66b1382e1ec542151571d3b517fa0df4cdedf7603a838c230d54389857b3ee"
+      }
+    },
+    "react-native": {
+      "version": "2.0.0",
+      "peerRange": "^2.0.0",
+      "tarball": {
+        "path": "/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-react-native-2.0.0.tgz",
+        "name": "smilodon-react-native-2.0.0.tgz",
+        "version": "2.0.0",
+        "sha256": "bfe3545de79294f2cc6796a3f6f628186bcb8f6143e519e5376e8f59238c100a"
+      }
+    }
+  },
+  "cells": [
+    {
+      "adapter": "vanilla",
+      "adapterVersion": "1.13.2",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "1.25.4",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vanilla-1.25.4/node_modules/@smilodon/vanilla/dist/index.mjs",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vanilla-1.25.4/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "clear",
+            "clearError",
+            "clearSearch",
+            "clearTracking",
+            "close",
+            "configureSelect",
+            "createSelect",
+            "getCapabilities",
+            "getKnownLimitations",
+            "getSelectedItems",
+            "getTrackingSnapshot",
+            "getValue",
+            "initSelect",
+            "open",
+            "resetSelectConfig",
+            "selectConfig",
+            "setError",
+            "setGroupedItems",
+            "setItems",
+            "setLimitationPolicies",
+            "setRequired",
+            "setValue",
+            "updateConfig",
+            "validate"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "vanilla",
+      "adapterVersion": "1.13.2",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vanilla-2.0.0/node_modules/@smilodon/vanilla/dist/index.mjs",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vanilla-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "clear",
+            "clearError",
+            "clearSearch",
+            "clearTracking",
+            "close",
+            "configureSelect",
+            "createSelect",
+            "getCapabilities",
+            "getKnownLimitations",
+            "getSelectedItems",
+            "getTrackingSnapshot",
+            "getValue",
+            "initSelect",
+            "open",
+            "resetSelectConfig",
+            "selectConfig",
+            "setError",
+            "setGroupedItems",
+            "setItems",
+            "setLimitationPolicies",
+            "setRequired",
+            "setValue",
+            "updateConfig",
+            "validate"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "react",
+      "adapterVersion": "1.16.2",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^1.24.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "1.25.4",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-react-1.25.4/node_modules/@smilodon/react/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-react-1.25.4/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "react",
+      "adapterVersion": "1.16.2",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^1.24.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-react-2.0.0/node_modules/@smilodon/react/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-react-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "vue",
+      "adapterVersion": "1.13.2",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "1.25.4",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vue-1.25.4/node_modules/@smilodon/vue/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vue-1.25.4/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "default",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "vue",
+      "adapterVersion": "1.13.2",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vue-2.0.0/node_modules/@smilodon/vue/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-vue-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "default",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "svelte",
+      "adapterVersion": "2.3.2",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "1.25.4",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-svelte-1.25.4/node_modules/@smilodon/svelte/dist/index.mjs",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-svelte-1.25.4/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "svelte",
+      "adapterVersion": "2.3.2",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-svelte-2.0.0/node_modules/@smilodon/svelte/dist/index.mjs",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-svelte-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "solid",
+      "adapterVersion": "1.13.2",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "1.25.4",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-solid-1.25.4/node_modules/@smilodon/solid/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-solid-1.25.4/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "default",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "solid",
+      "adapterVersion": "1.13.2",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^1.23.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-solid-2.0.0/node_modules/@smilodon/solid/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-solid-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "Select",
+            "configureSelect",
+            "default",
+            "resetSelectConfig",
+            "selectConfig"
+          ],
+          "loadedItems": 2
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "angular",
+      "adapterVersion": "1.13.2",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^1.13.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "1.25.4",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-angular-1.25.4/node_modules/@smilodon/angular/dist/fesm2022/smilodon-angular.mjs",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-angular-1.25.4/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "ENHANCED_SELECT_TAG",
+            "SMILODON_ANGULAR_ADAPTER",
+            "SMILODON_SELECT_EVENT_NAMES",
+            "SmilodonSelectComponent",
+            "ensureEnhancedSelectDefined",
+            "isBrowserEnvironment"
+          ],
+          "loaderResult": {
+            "enhancedSelectClass": "function",
+            "defined": true
+          }
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "angular",
+      "adapterVersion": "1.13.2",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^1.13.0 || ^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-angular-2.0.0/node_modules/@smilodon/angular/dist/fesm2022/smilodon-angular.mjs",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-angular-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "keys": [
+            "ENHANCED_SELECT_TAG",
+            "SMILODON_ANGULAR_ADAPTER",
+            "SMILODON_SELECT_EVENT_NAMES",
+            "SmilodonSelectComponent",
+            "ensureEnhancedSelectDefined",
+            "isBrowserEnvironment"
+          ],
+          "loaderResult": {
+            "enhancedSelectClass": "function",
+            "defined": true
+          }
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    },
+    {
+      "adapter": "react-native",
+      "adapterVersion": "2.0.0",
+      "core": "1.25.4",
+      "coreSpec": "1.25.4",
+      "peerRange": "^2.0.0",
+      "install": {
+        "status": 1,
+        "ok": false,
+        "eresolve": true,
+        "stderrTail": "npm error\nnpm error For a full report see:\nnpm error /home/navidrezadoost/.npm-cache/_logs/2026-12-20T14_11_46_377Z-eresolve-report.txt\nnpm error A complete log of this run can be found in: /home/navidrezadoost/.npm-cache/_logs/2026-12-20T14_11_46_377Z-debug-0.log"
+      },
+      "installedCoreVersion": null,
+      "peerSatisfied": null,
+      "exportsResolved": null,
+      "smoke": null,
+      "types": null,
+      "pass": false,
+      "expected": false
+    },
+    {
+      "adapter": "react-native",
+      "adapterVersion": "2.0.0",
+      "core": "2.0.0",
+      "coreSpec": "file:/home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/tarballs/smilodon-core-2.0.0.tgz",
+      "peerRange": "^2.0.0",
+      "install": {
+        "status": 0,
+        "ok": true,
+        "eresolve": false,
+        "stderrTail": "npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.\nnpm warn deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported\nnpm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me\nnpm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation"
+      },
+      "installedCoreVersion": "2.0.0",
+      "peerSatisfied": true,
+      "exportsResolved": {
+        "ok": true,
+        "dot": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-react-native-2.0.0/node_modules/@smilodon/react-native/dist/index.js",
+        "core": "file:///home/navidrezadoost/.local/state/dev-runtime/tmp/smilodon-rc002-matrix-OnqSmj/consumer-react-native-2.0.0/node_modules/@smilodon/core/dist/index.js",
+        "missingTargets": [],
+        "error": null
+      },
+      "smoke": {
+        "status": 0,
+        "ok": true,
+        "result": {
+          "ok": true,
+          "coreVersion": "2.0.0",
+          "peer": "^2.0.0",
+          "embeddedCoreHasCanCreateWorkers": true,
+          "embeddedCoreHasProbeInlineScripts": false
+        },
+        "stderrTail": ""
+      },
+      "types": {
+        "status": 0,
+        "ok": true,
+        "errorCount": 0,
+        "errorsTail": []
+      },
+      "pass": true,
+      "expected": true
+    }
+  ],
+  "mismatches": 0,
+  "outcome": "passed"
+}

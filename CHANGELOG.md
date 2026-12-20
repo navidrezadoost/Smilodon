@@ -28,8 +28,7 @@ Historical Angular-related changelog entries below (including the historical [1.
 ## [2.0.0] - release candidate (unpublished) — candidate `@smilodon/core@2.0.0`
 
 Release-candidate preparation under directive `TL-SMILODON-CORE-RELEASE-READINESS-001`.
-**Not published; awaiting Technical Lead publication approval.** Adapter patch
-versions are proposed in the readiness report but not bumped on this branch.
+**Not published; awaiting Technical Lead publication approval.** Core 2.0.0 and the adapter release candidates are prepared but remain unpublished.
 
 ### Changed — MAJOR
 
@@ -48,19 +47,42 @@ versions are proposed in the readiness report but not bumped on this branch.
     items, callback: '<string>' })` with the typed `mgr.transform(items, fn)` /
     `mgr.filter(items, fn)` / `mgr.sort(...)` helpers. Serialized (string)
     callbacks are permanently unsupported.
-  - Adapter peer ranges for `@smilodon/core` move to `^2.0.0`
-    (react, react-native, vue, svelte, solid, vanilla, angular).
+  - Six web adapters retain verified Core 1.x/2.x peer compatibility. React Native 2.0.0 requires Core 2.x.
 
 ### Changed — CSP feature detection
 
 - `CSPFeatures.hasEval()` and `hasInlineScripts()` are now derived from
   declared meta-tag CSP directives without evaluating anything (conservative:
-  `false` when no policy is declared). `CSPFeatures.canCreateWorkers()` adds a
-  `worker-src`/`child-src` policy pre-check. Detection separates inline-script
+  `false` when no policy is declared). Detection separates inline-script
   authorization, dynamic-eval authorization, worker availability, worker
   creation permission, and runtime success. Return shapes of `CSPFeatures` and
-  `detectEnvironment()` are unchanged; active probing is opt-in only via
-  `probeEval()` / `probeInlineScripts()`.
+  `detectEnvironment()` are unchanged.
+- **Corrected `canCreateWorkers()` for multiple CSP policies
+  (TL-SMILODON-CORE-RC-002, Task A).** `canCreateWorkers()` now applies
+  **intersection** semantics across every declarative `<meta>` CSP policy: a
+  restrictive policy can no longer be overridden by a permissive one (e.g.
+  `worker-src 'none'` plus `worker-src 'self'` reports `false`). The per-policy
+  directive fallback follows CSP3: `worker-src` → `child-src` → `script-src`
+  → `default-src` (previously only `worker-src` → `child-src`). Policies that
+  declare none of these do not constrain workers. Response-header policies
+  remain invisible to script: when no declarative policy is observable the
+  pre-check returns `true`, and callers must still treat Worker creation as
+  fallible (`new Worker` in try/catch, observe runtime success).
+- **Removed `CSPFeatures.probeInlineScripts()` — MAJOR API removal
+  (TL-SMILODON-CORE-RC-002, Task B).** The former `probeInlineScripts()` was
+  misnamed: it ran `new Function('return true')`, which tests *dynamic
+  evaluation* authorization, not inline-script authorization. It has been removed
+  from the 2.0.0 public API rather than replaced with an executable inline-script
+  injection probe (which is exactly what a CSP prevents). `hasInlineScripts()`
+  remains the non-evaluating conservative query for inline-script authorization.
+  `probeEval()` is retained as the single opt-in active probe; its documented
+  contract is dynamic-evaluation authorization only, and it emits a
+  `SecurityPolicyViolationEvent` under a strict CSP (never called by default
+  detection paths).
+  - **Migration:** remove calls to `probeInlineScripts()`; use
+    `hasInlineScripts()` (conservative, non-evaluating) for inline-script
+    authorization, or `probeEval()` if an opt-in dynamic-evaluation probe is
+    actually needed.
 - `WorkerManager` now falls back to main-thread execution when a worker script
   is blocked asynchronously (e.g. WebKit `worker-src 'none'` reported via the
   `error` event rather than a throw), and demotes the dead worker so
@@ -68,12 +90,65 @@ versions are proposed in the readiness report but not bumped on this branch.
 
 ### Tests
 
-- New `packages/core/tests/csp-feature-detection.spec.ts` (8 tests) and
-  additional strict-CSP worker/E2E checks that `detectEnvironment()` emits no
+- New `packages/core/tests/csp-feature-detection.spec.ts` (11 tests, incl.
+  RC-002 regression tests for conflicting multi-policy intersection, CSP3
+  fallback chain, and removal of `probeInlineScripts()`) and additional
+  strict-CSP worker/E2E checks that `detectEnvironment()` emits no
   `securitypolicyviolation` events.
 - New `scripts/rc-external-consumer-indexeddb.mjs`: isolated external-consumer
   verification of Data Hub + IndexedDB + sparse provider across Chromium and
   WebKit (see `docs/architecture/TL-CORE-RELEASE-READINESS-001-REPORT.md`).
+
+---
+
+### RC-002 — Final Release Candidate
+
+**Status: prepared, not published.**
+
+#### CSP corrections
+
+- Corrected multiple-policy handling in `CSPFeatures.canCreateWorkers()`. A restrictive declared policy must not be overridden by a permissive one.
+- Removed the misleading `CSPFeatures.probeInlineScripts()` API in Core 2.0.0.
+- Retained `probeEval()` as explicitly opt-in; it can generate CSP violation reports.
+- Default capability detection does not execute dynamic JavaScript.
+- Serialized callbacks remain unsupported by the hardened `WorkerManager.execute()` contract. This is a breaking change requiring Core 2.0.0.
+
+#### Coordinated package candidates
+
+| Package | Candidate | Core peer range |
+| --- | --- | --- |
+| `@smilodon/core` | `2.0.0` | — |
+| `@smilodon/react` | `1.16.2` | `^1.24.0 || ^2.0.0` |
+| `@smilodon/vue` | `1.13.2` | `^1.23.0 || ^2.0.0` |
+| `@smilodon/svelte` | `2.3.2` | `^1.23.0 || ^2.0.0` |
+| `@smilodon/solid` | `1.13.2` | `^1.23.0 || ^2.0.0` |
+| `@smilodon/angular` | `1.13.2` | `^1.13.0 || ^2.0.0` |
+| `@smilodon/vanilla` | `1.13.2` | `^1.23.0 || ^2.0.0` |
+| `@smilodon/react-native` | `2.0.0` | `^2.0.0` |
+
+The isolated 14-cell compatibility matrix verified installation, peer resolution, public exports, runtime smoke behavior and TypeScript declarations.
+
+Six web adapters support Core 1.25.4 and Core 2.0.0. React Native 2.0.0 intentionally rejects Core 1.25.4 because it embeds the rebuilt Core 2.0.0 runtime.
+
+React Native Android device certification remains incomplete.
+
+#### WebKit performance context
+
+The external consumer scenario used actual IndexedDB, 12,000 initial records, six tombstone-heavy delta batches, approximately 8,004 active records at revision 7, and 8,005 at revision 8.
+
+Observed WebKit samples:
+
+- `seekTop`: 788 ms.
+- `reopenSeekDeep`: 743 ms after page reload and reopening persistent IndexedDB storage.
+
+These measurements are scenario-specific observations, not frame-rate guarantees or proof of main-thread blocking. No unsupported cold/warm classification is asserted.
+
+#### Evidence
+
+- `docs/architecture/baseline/tl-core-rc-002/adapter-compat-matrix.json`
+- `docs/architecture/baseline/tl-core-rc-002/candidate-tarballs.sha256`
+
+**No npm publication, production dist-tag update or GitHub Release is authorized by this candidate.**
 
 ---
 

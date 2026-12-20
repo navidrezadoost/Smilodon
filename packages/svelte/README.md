@@ -52,7 +52,7 @@
 
 | Peer | Declared range |
 | --- | --- |
-| `@smilodon/core` | `^1.23.0` |
+| `@smilodon/core` | `^1.23.0 || ^2.0.0` |
 | `svelte` | `^5.0.0` |
 
 
