@@ -111,4 +111,3 @@ Approved and applied under `TL-SMILODON-CORE-RELEASE-READINESS-001`: bounded app
 exact 9 identities above (all `historical-addition`, `baselineStatus: missing`,
 `candidateStatus: passed`). Authorized identity-set digest is
 `970ccbf41b479c664aa37dddc4f90734d874c184c8dac01bfa2992fbb441d2d3` (count 1141).
-
