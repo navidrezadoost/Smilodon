@@ -112,6 +112,46 @@ describe('WorkerManager — CSP-safe contract (no dynamic code evaluation)', () 
     }
   });
 
+  it('falls back to main thread when an asynchronously blocked worker fires error before responding', async () => {
+    // Some engines (WebKit) allow `new Worker()` to return but report a CSP
+    // blocked load asynchronously via the `error` event. The in-flight
+    // operation must transparently retry on the main thread, and the dead
+    // worker must be demoted so `hasWorkerSupport` becomes false.
+    const OriginalWorker = globalThis.Worker;
+    class AsyncBlockedWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: ((e: ErrorEvent) => void) | null = null;
+      constructor() {
+        setTimeout(() => {
+          this.onerror?.(new ErrorEvent('error', { message: 'Blocked by CSP: worker-src' }));
+        }, 0);
+      }
+      postMessage() {
+        /* accepted but never answered */
+      }
+      terminate() {}
+    }
+    (globalThis as unknown as { Worker: unknown }).Worker = AsyncBlockedWorker;
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const manager = new WorkerManager();
+      expect(manager.hasWorkerSupport).toBe(true);
+
+      const results = await manager.search(['one', 'two', 'three'], 'tw');
+      expect(results).toHaveLength(1);
+      expect(results[0].item).toBe('two');
+
+      // The dead worker has been demoted to main-thread execution.
+      expect(manager.hasWorkerSupport).toBe(false);
+
+      manager.destroy();
+    } finally {
+      (globalThis as unknown as { Worker: unknown }).Worker = OriginalWorker;
+      errorSpy.mockRestore();
+    }
+  });
+
   it('getWorkerManager returns a singleton instance', () => {
     const a = getWorkerManager();
     const b = getWorkerManager();

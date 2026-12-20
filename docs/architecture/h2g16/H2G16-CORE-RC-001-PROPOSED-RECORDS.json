@@ -1,0 +1,133 @@
+{
+  "_proposal": "TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255 workstream B CSP-safe feature detection + worker fallback unit tests)",
+  "schema": "h2g16-proposed-records/v1",
+  "status": "RATIFIED",
+  "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001",
+  "ratificationStatus": "APPROVED_TECHNICAL_LEAD",
+  "certifiedBaseline": "c1e95d637ddbdda426448e8944c7bfe766e6b7fa",
+  "candidateCommit": "bf15e85451dd01d88cc40e560c4eafd41465fedd",
+  "candidateTreeHash": "d18928ee9100845c45ca152dcf9aafd10b8ab2b9debc32161adfaf26d2652b40",
+  "candidatePr": 255,
+  "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+  "canonicalLineage": "PR #255 (release/core-2.0.0-readiness-001) on main 83073bb; introducing commit b003a38 added packages/core/tests/csp-feature-detection.spec.ts (8 assertions) and one assertion to packages/core/tests/worker-manager-csp.spec.ts, and changed packages/core/src/utils/security.ts, packages/core/src/utils/worker-manager.ts",
+  "recordCount_toAppend": 9,
+  "manifestRecordsBefore": 1132,
+  "manifestRecordsAfter": 1141,
+  "authorizedIdentitySetDigestBefore": "1850184a51174a20331d7af59fca36fd68c1d79f20c1e6f3cec8a4b1ba2894f6",
+  "proposedAuthorizedIdentitySetDigest": {
+    "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
+    "count": 1141,
+    "digest": "970ccbf41b479c664aa37dddc4f90734d874c184c8dac01bfa2992fbb441d2d3"
+  },
+  "countsBefore": {
+    "legacyApprovedChanges": 51,
+    "historicalAdditions": 1124,
+    "semanticTransitionSuccessors": 8,
+    "contractTransitions": 3
+  },
+  "countsAfter": {
+    "legacyApprovedChanges": 51,
+    "historicalAdditions": 1133,
+    "semanticTransitionSuccessors": 8,
+    "contractTransitions": 3
+  },
+  "acceptedCandidateChangeCountBefore": 1183,
+  "acceptedCandidateChangeCountAfter": 1192,
+  "records_toAppend": [
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: default detection performs no eval and no Function construction",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: reports false (never optimistic true) when no declarative policy is observed",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: grants inline-script authorization only with an explicit unsafe-inline source",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: grants dynamic-evaluation authorization only with an explicit unsafe-eval source",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: falls back to default-src for script directives",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: requires every declared meta policy to grant the keyword",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: canCreateWorkers() reflects the Worker global and declarative worker-src/child-src",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/csp-feature-detection.spec.ts :: CSP feature detection — non-evaluating defaults :: detectEnvironment() stays conservative and consistent with meta-tag policy",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    },
+    {
+      "identity": "core-unit :: packages/core/tests/worker-manager-csp.spec.ts :: WorkerManager — CSP-safe contract (no dynamic code evaluation) :: falls back to main thread when an asynchronously blocked worker fires error before responding",
+      "baselineStatus": "missing",
+      "candidateStatus": "passed",
+      "introducingCommit": "b003a38a8585f6f7bc627864bd83a6e74b73f99b",
+      "introducingSubject": "release(core): prepare 2.0.0 release candidate — CSP-safe detection, worker fallback, SemVer/peer readiness",
+      "acceptanceCategory": "historical-addition",
+      "rationale": "Workstreams B of TL-SMILODON-CORE-RELEASE-READINESS-001 (CSP feature detection & worker fallback): net-new passing Core assertion observed passing on the PR #255 candidate; introduced by b003a38 (packages/core/tests/csp-feature-detection.spec.ts, packages/core/tests/worker-manager-csp.spec.ts). Additive only — no removed, failed, skipped, or outcome-changed assertion is accepted. Ratified by TL-SMILODON-CORE-RELEASE-READINESS-001 (PR #255).",
+      "technicalLeadDecision": "TL-SMILODON-CORE-RELEASE-READINESS-001"
+    }
+  ],
+  "authorizedIdentitySetDigestAfter": {
+    "algorithm": "sha256(sorted identities, LF-joined, trailing LF, UTF-8)",
+    "count": 1141,
+    "digest": "970ccbf41b479c664aa37dddc4f90734d874c184c8dac01bfa2992fbb441d2d3"
+  }
+}

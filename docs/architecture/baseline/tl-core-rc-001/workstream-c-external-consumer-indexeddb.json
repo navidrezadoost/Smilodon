@@ -1,0 +1,249 @@
+{
+  "directive": "TL-SMILODON-CORE-RELEASE-READINESS-001",
+  "workstream": "C — external consumer, IndexedDB + sparse",
+  "tag": "candidate-2.0.0",
+  "artifacts": {
+    "coreTarball": "/tmp/rc001/wsc2/packs/smilodon-core-2.0.0.tgz",
+    "dataHubTarball": "/tmp/rc001/wsc2/packs/smilodon-data-hub-1.0.1.tgz",
+    "bundleBytes": 146332
+  },
+  "engines": [
+    {
+      "engine": "chromium",
+      "classification": "PASS",
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "diagnostics": null
+    },
+    {
+      "engine": "webkit",
+      "classification": "PASS",
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "diagnostics": null
+    }
+  ],
+  "results": [
+    {
+      "engine": "chromium",
+      "steps": {},
+      "phases": {
+        "install": {
+          "baseRev": 1,
+          "finalRev": 8,
+          "deleted": 4002,
+          "manifestRecordCount": 8004,
+          "totalAfterTombstones": 8004,
+          "snapshot": {
+            "id": "dh:7:00b24482:1",
+            "revision": 7,
+            "totalRows": 8004,
+            "totalOptions": 8004
+          },
+          "top": {
+            "rowCount": 18,
+            "firstKey": "r004002",
+            "lastKey": "r004019"
+          },
+          "deep": {
+            "rowCount": 18,
+            "centerRow": 4002,
+            "centerKey": "r008000"
+          },
+          "end": {
+            "rowCount": 5,
+            "lastKey": "r012005"
+          },
+          "staleRejected": true,
+          "staleSnapshotId": "dh:7:00b24482:1",
+          "fresh": {
+            "id": "dh:8:8439bdc6:2",
+            "revision": 8,
+            "totalRows": 8005
+          },
+          "freshTopFirst": "r000000",
+          "selectedKey": "r000042"
+        },
+        "reopen": {
+          "reopenedRevision": 8,
+          "activeRevision": 8,
+          "totalRows": 8005,
+          "deeperWindowRowCount": 18,
+          "farWindowRowCount": 5,
+          "selectedStillRetained": true,
+          "selectedInDeep": false,
+          "selectionKey": "r000042"
+        }
+      },
+      "metrics": {
+        "latencies": {
+          "installBase": [
+            1645.6
+          ],
+          "applyDelta": [
+            57.5,
+            50,
+            66.8,
+            86.5,
+            114.8,
+            144.3
+          ],
+          "openQuery": [
+            0.3
+          ],
+          "seekTop": [
+            156.3
+          ],
+          "seekDeep": [
+            4.2
+          ],
+          "seekEnd": [
+            1.4
+          ],
+          "publishRevision": [
+            1.5
+          ],
+          "openQueryAfterPublish": [
+            0.1
+          ],
+          "seekFreshTop": [
+            153.4
+          ],
+          "reopenManifest": [
+            0.6
+          ],
+          "reopenOpenQuery": [
+            0.1
+          ],
+          "reopenSeekDeep": [
+            151.9
+          ],
+          "reopenSeekFar": [
+            1.3
+          ]
+        },
+        "violations": [],
+        "errors": [],
+        "longTasks": [
+          151
+        ]
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failures": [],
+      "passed": true,
+      "classification": "PASS"
+    },
+    {
+      "engine": "webkit",
+      "steps": {},
+      "phases": {
+        "install": {
+          "baseRev": 1,
+          "finalRev": 8,
+          "deleted": 4002,
+          "manifestRecordCount": 8004,
+          "totalAfterTombstones": 8004,
+          "snapshot": {
+            "id": "dh:7:00b24482:1",
+            "revision": 7,
+            "totalRows": 8004,
+            "totalOptions": 8004
+          },
+          "top": {
+            "rowCount": 18,
+            "firstKey": "r004002",
+            "lastKey": "r004019"
+          },
+          "deep": {
+            "rowCount": 18,
+            "centerRow": 4002,
+            "centerKey": "r008000"
+          },
+          "end": {
+            "rowCount": 5,
+            "lastKey": "r012005"
+          },
+          "staleRejected": true,
+          "staleSnapshotId": "dh:7:00b24482:1",
+          "fresh": {
+            "id": "dh:8:8439bdc6:2",
+            "revision": 8,
+            "totalRows": 8005
+          },
+          "freshTopFirst": "r000000",
+          "selectedKey": "r000042"
+        },
+        "reopen": {
+          "reopenedRevision": 8,
+          "activeRevision": 8,
+          "totalRows": 8005,
+          "deeperWindowRowCount": 18,
+          "farWindowRowCount": 5,
+          "selectedStillRetained": true,
+          "selectedInDeep": false,
+          "selectionKey": "r000042"
+        }
+      },
+      "metrics": {
+        "latencies": {
+          "installBase": [
+            414
+          ],
+          "applyDelta": [
+            45,
+            77,
+            90,
+            113,
+            145,
+            171
+          ],
+          "openQuery": [
+            1
+          ],
+          "seekTop": [
+            694
+          ],
+          "seekDeep": [
+            6
+          ],
+          "seekEnd": [
+            2
+          ],
+          "publishRevision": [
+            2
+          ],
+          "openQueryAfterPublish": [
+            1
+          ],
+          "seekFreshTop": [
+            689
+          ],
+          "reopenManifest": [
+            0
+          ],
+          "reopenOpenQuery": [
+            0
+          ],
+          "reopenSeekDeep": [
+            703
+          ],
+          "reopenSeekFar": [
+            3
+          ]
+        },
+        "violations": [],
+        "errors": [],
+        "longTasks": []
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failures": [],
+      "passed": true,
+      "classification": "PASS"
+    }
+  ],
+  "passed": true
+}

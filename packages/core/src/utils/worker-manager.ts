@@ -67,6 +67,14 @@ export interface SearchResult<T = unknown> {
 const STATIC_WORKER_OPERATIONS = new Set<WorkerRequest['type']>(['search']);
 
 /**
+ * Internal sentinel used to signal that a worker failed to load (e.g. its
+ * script was blocked by CSP `worker-src`) before it ever became operational.
+ * The pending operation is re-run on the main thread instead of surfacing a
+ * failure to the caller.
+ */
+const WORKER_LOAD_FAILED = Symbol('WORKER_LOAD_FAILED');
+
+/**
  * Resolve the URL of the static worker entry relative to this module.
  *
  * In an ESM build this points at the sibling `worker-entry.js` asset emitted
@@ -100,12 +108,14 @@ export class WorkerManager {
   private worker: Worker | null = null;
   private pending = new Map<string, {
     resolve: (data: unknown) => void;
-    reject: (error: Error) => void;
+    reject: (error: unknown) => void;
     timeout: ReturnType<typeof setTimeout>;
   }>();
   private supportsWorkers = false;
   private supportsSharedArrayBuffer = false;
   private nextId = 0;
+  /** True once the worker has delivered at least one message (is operational). */
+  private workerReady = false;
 
   constructor() {
     this.detectFeatures();
@@ -148,6 +158,7 @@ export class WorkerManager {
    */
   private handleMessage(e: MessageEvent<WorkerResponse>): void {
     const { id, success, data, error } = e.data;
+    this.workerReady = true;
     const pending = this.pending.get(id);
 
     if (!pending) return;
@@ -163,16 +174,40 @@ export class WorkerManager {
   }
 
   /**
-   * Handle worker error
+   * Handle worker error, including a worker whose script failed to load
+   * because worker creation was blocked by CSP.
+   *
+   * Some engines (notably WebKit) allow `new Worker()` to return but report the
+   * blocked load asynchronously as an `error` event rather than throwing. In
+   * that case `postMessage` accepted the request but no response will ever
+   * arrive. We therefore still reject pending requests with the crash error,
+   * but also demote the dead worker so `hasWorkerSupport` reflects reality and
+   * subsequent operations run on the main thread.
    */
   private handleError(err: ErrorEvent): void {
     console.error('Worker error:', err);
-    // Reject all pending requests
+    // A worker that has never delivered a message cannot have been operational:
+    // its script most likely failed to load (blocked by CSP `worker-src`, or
+    // the asset was unavailable). Signal waiting operations to retry on the
+    // main thread rather than failing them. Genuine crashes of a live worker
+    // still reject with `Worker crashed`.
+    const failure = this.workerReady ? new Error('Worker crashed') : WORKER_LOAD_FAILED;
     for (const [, pending] of this.pending) {
       clearTimeout(pending.timeout);
-      pending.reject(new Error('Worker crashed'));
+      pending.reject(failure);
     }
     this.pending.clear();
+
+    // Tear down the non-functional worker and fall back to main-thread execution.
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        /* ignore */
+      }
+      this.worker = null;
+    }
+    this.workerReady = false;
   }
 
   /**
@@ -197,20 +232,29 @@ export class WorkerManager {
 
     const id = `req_${this.nextId++}`;
 
-    return new Promise<T>((resolve, reject) => {
-      const timeoutId = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error('Worker timeout'));
-      }, timeout);
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        const timeoutId = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error('Worker timeout'));
+        }, timeout);
 
-      this.pending.set(id, {
-        resolve: resolve as (data: unknown) => void,
-        reject,
-        timeout: timeoutId,
+        this.pending.set(id, {
+          resolve: resolve as (data: unknown) => void,
+          reject,
+          timeout: timeoutId,
+        });
+
+        this.worker!.postMessage({ id, type, payload });
       });
-
-      this.worker!.postMessage({ id, type, payload });
-    });
+    } catch (error) {
+      // The worker never became operational (e.g. CSP blocked its script):
+      // transparently run the operation on the main thread instead.
+      if (error === WORKER_LOAD_FAILED) {
+        return this.executeFallback<T>(type, payload);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -313,6 +357,7 @@ export class WorkerManager {
       this.worker.terminate();
       this.worker = null;
     }
+    this.workerReady = false;
   }
 }
 

@@ -264,4 +264,67 @@ test.describe('WorkerManager under strict CSP (no unsafe-eval)', () => {
     // was rejected with a termination error. Both are valid; a hang is not.
     expect(typeof outcome.rejected).toBe('boolean');
   });
+
+  test('CSP detection defaults under strict CSP emit no policy-violation events', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
+    const pageErrors = await collectPageErrors(page);
+    const supported = await page.evaluate(
+      () => typeof (window as any).SecurityPolicyViolationEvent !== 'undefined',
+    );
+    test.skip(!supported, 'SecurityPolicyViolationEvent is not supported by this engine');
+
+    const consoleViolations: string[] = [];
+    page.on('console', (msg) => {
+      if (/Content Security Policy/i.test(msg.text())) consoleViolations.push(msg.text());
+    });
+
+    await page.goto('/strict/index.html');
+    await page.waitForFunction(() => (window as any).__cspReady === true);
+
+    // Exercise every default (non-evaluating) detection predicate. Under
+    // `script-src 'self'` (no unsafe-eval / unsafe-inline) a legacy active
+    // probe (`eval` / `new Function`) would emit a SecurityPolicyViolationEvent.
+    const result = await page.evaluate(() => {
+      const features = (window as any).__CSPFeatures;
+      const env = (window as any).__detectEnvironment();
+      const snapshot = {
+        hasInlineScripts: features.hasInlineScripts(),
+        hasEval: features.hasEval(),
+        hasWorkers: features.hasWorkers(),
+        canCreateWorkers: features.canCreateWorkers(),
+        env,
+      };
+      return { snapshot, violations: (window as any).__cspViolations };
+    });
+
+    // Conservative values: no declarative meta policy in this fixture, so the
+    // script directives must report false (never an optimistic true).
+    expect(result.snapshot.hasInlineScripts).toBe(false);
+    expect(result.snapshot.hasEval).toBe(false);
+    expect(result.snapshot.env.canUseInlineScripts).toBe(false);
+    expect(result.snapshot.env.canUseEval).toBe(false);
+    expect(result.violations).toEqual([]);
+    expect(consoleViolations.filter((v) => /unsafe-eval|script-src/i.test(v))).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('CSP detection stays conservative on worker-src none without probing', async ({ page }) => {
+    test.skip(!(await ensureFixtureServer()), 'WorkerManager strict-CSP suite requires the dedicated config: `npm run test:e2e:worker-csp` (the generic root Playwright run does not serve the strict-CSP fixture).');
+    await page.goto('/blocked/index.html');
+    await page.waitForFunction(() => (window as any).__cspReady === true);
+
+    const result = await page.evaluate(() => {
+      const features = (window as any).__CSPFeatures;
+      return {
+        hasWorkers: features.hasWorkers(),
+        violations: (window as any).__cspViolations,
+      };
+    });
+
+    // Header policy is invisible to script → hasWorkers() reports the global's
+    // availability only; the violation list stays empty because detection never
+    // creates a worker or evaluates code.
+    expect(result.hasWorkers).toBe(true);
+    expect(result.violations).toEqual([]);
+  });
 });
