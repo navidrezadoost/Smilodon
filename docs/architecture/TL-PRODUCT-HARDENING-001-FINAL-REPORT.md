@@ -5,7 +5,7 @@
 **Repository:** `navidrezadoost/Smilodon`
 **Branch:** `hardening/tl-smilodon-product-hardening-001`
 **Release policy:** No npm publication authorized. No published artifact was modified.
-**Date:** 2026-12-19
+**Date:** 2026-12-19 (CI evidence updated 2026-12-20)
 
 ---
 
@@ -323,13 +323,24 @@ Notes:
 
 ## 5. Residual Risks and Open Items
 
-1. **PR #252 open, hosted CI run reviewed** (base `origin/main` `f4da43f`, Core `1.25.4`).
-   First run: 34 checks green; three branch-caused failures fixed on the branch —
-   whitespace in `docs/MIGRATION.md`, the H.2G.16 acceptance manifest update
-   (`H2G16-HARDENING-001-DIFFERENCES-PROPOSAL.md`), and the strict-CSP e2e suite
-   self-gating under the generic root `playwright test` run. One pre-existing,
-   environment-flaky failure (`Controlled React Native emulator comparison`) failed
-   in all 30 latest runs of that workflow regardless of branch. No npm publication.
+1. **PR #252 open, hosted CI reviewed** (base `origin/main` `f4da43f`, Core `1.25.4`).
+   First run (head `330a77f` / `278d5dd`): 34 checks green, four failing. Three
+   were branch-caused and are fixed on the branch — trailing whitespace in
+   `docs/MIGRATION.md` (`278d5dd`), the H.2G.16 acceptance manifest update for the
+   Workstreams B/C test identities (`H2G16-HARDENING-001-DIFFERENCES-PROPOSAL.md`,
+   `3de589a`), and the strict-CSP e2e suite self-gating under the generic root
+   `playwright test` run (`beaec4f`; it now runs when the dedicated config's
+   fixture server is present and skips otherwise, with
+   `WORKER_CSP_REQUIRE_SERVER=1` to force failure). Re-run at head `3de589a`:
+   **38 checks pass, 1 fails.** The single remaining failure is
+   `Controlled React Native emulator comparison (not certification)`
+   (`react-native-runtime-certification.yml`, run 50524077459): Gradle's
+   `:app:assembleRelease` received **HTTP 429 Too Many Requests from Maven
+   Central** when fetching `com.google.code.gson:gson:2.9.1`, followed by an
+   `adb` boot-polling exit code 1. It fails in all 30 most recent runs of that
+   workflow regardless of branch, is unchanged by this branch, and is an
+   external rate-limit/environment condition rather than a code defect. No npm
+   publication.
 2. **Docs-site content JSON not rebuilt** (`docs-site/content/*.json`) due to
    missing `bs4`; rebuild before deploying docs. Several secondary
    content-source pages still contain historical metric strings.
