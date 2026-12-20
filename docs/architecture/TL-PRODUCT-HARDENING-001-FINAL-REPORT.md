@@ -334,13 +334,16 @@ Notes:
    `WORKER_CSP_REQUIRE_SERVER=1` to force failure). Re-run at head `3de589a`:
    **38 checks pass, 1 fails.** The single remaining failure is
    `Controlled React Native emulator comparison (not certification)`
-   (`react-native-runtime-certification.yml`, run 50524077459): Gradle's
-   `:app:assembleRelease` received **HTTP 429 Too Many Requests from Maven
-   Central** when fetching `com.google.code.gson:gson:2.9.1`, followed by an
-   `adb` boot-polling exit code 1. It fails in all 30 most recent runs of that
-   workflow regardless of branch, is unchanged by this branch, and is an
-   external rate-limit/environment condition rather than a code defect. No npm
-   publication.
+   (`react-native-runtime-certification.yml`). It is an environment failure
+   unrelated to this branch: Gradle's `:app:assembleRelease` aborts with
+   **HTTP 429 Too Many Requests from Maven Central** when fetching
+   `com.google.code.gson:gson:2.9.1` (confirmed in the initial run and in the
+   re-run, which aborted `BUILD FAILED in 38s` with
+   `HttpErrorStatusCodeException … /maven2/com/google/code/gson/gson/2.9.1/gson-2.9.1.pom`),
+   accompanied by `adb` boot-polling exit code 1 and, in one instance,
+   `spawnSync adb ETIMEDOUT` after the emulator had booted. The workflow fails in
+   all 30 most recent runs regardless of branch, is unchanged by this branch,
+   and its own title labels it "not certification". No npm publication.
 2. **Docs-site content JSON not rebuilt** (`docs-site/content/*.json`) due to
    missing `bs4`; rebuild before deploying docs. Several secondary
    content-source pages still contain historical metric strings.
