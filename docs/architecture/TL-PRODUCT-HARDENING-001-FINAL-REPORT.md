@@ -20,9 +20,9 @@
 | Branch final commit | `9295c2ff406ef4e8fae92bae3536961297700ef7` (rebased onto `origin/main` `f4da43f`) |
 | PR | [#252](https://github.com/navidrezadoost/Smilodon/pull/252) — **MERGED** (merged by `navidrezadoost` at 2026-12-20T08:20:37Z) |
 | Merge commit | `0b7d10e6fa3d3001f95ab44e21387bb70fa53475` (parents `f4da43f` and `9295c2f`) |
-| Final `main` SHA at closeout | `5be03943de7bdcab3c012661b69a6f6945ace663` (docs-only merges; a later docs-only record commit may advance `main` again — see the chain below) |
+| Final `main` SHA at closeout | `517510cc4a6c4902b1b4b6e17dafa06a5dca1e4d` (docs-only `docs: finalize closeout SHA chain in hardening report`; all five merge-triggered workflows succeeded on it). This commit records the SHA of the commit that contains it, so `main` will move by exactly one further docs-only commit when this change lands; that successor introduces no code, package, or release change. |
 | Closeout commit | `fa94bf6` — `docs: post-merge closeout reconciliation for TL-SMILODON-PRODUCT-HARDENING-CLOSEOUT-001` (docs-only, on branch `docs/tl-product-hardening-closeout-001`, merged by PR [#253](https://github.com/navidrezadoost/Smilodon/pull/253)) |
-| Closeout merge chain | PR #252 merge `0b7d10e` → PR #253 (`fa94bf6`) merge `1dcb6d6` → PR #254 (`e3bbb7e`, SHA record) merge `5be0394` → any later docs-only record merge |
+| Closeout merge chain | `0b7d10e` (PR #252 merge) → `1dcb6d6` (PR #253, `fa94bf6`) → `5be0394` (PR #254, `e3bbb7e` SHA record) → `517510c` (docs-only finalization) → one further docs-only record commit |
 
 > **Post-merge reconciliation (§7):** the pre-merge rows above record the state
 > at the time of the original report and are retained unchanged as history.
@@ -408,7 +408,7 @@ authoritative for the merged repository state.
 | PR #252 state | **MERGED** (`https://github.com/navidrezadoost/Smilodon/pull/252`), merged by `navidrezadoost` at `2026-12-20T08:20:37Z`, base `main`, head `hardening/tl-smilodon-product-hardening-001` |
 | Merge commit | `0b7d10e6fa3d3001f95ab44e21387bb70fa53475` — matches the directive; parents `f4da43f7b53968d0a242120dce9f1c9ba5fbb777` and `9295c2ff406ef4e8fae92bae3536961297700ef7` |
 | Branch tip merged | `9295c2f` (the branch ref `hardening/tl-smilodon-product-hardening-001` still exists at `9295c2f`; not deleted — branch deletion remains owner-gated, §4) |
-| Final `main` SHA at closeout | `5be03943de7bdcab3c012661b69a6f6945ace663` (merge of the docs-only PR #254; chain: `0b7d10e` PR #252 merge → `1dcb6d6` PR #253 closeout record → `5be0394` PR #254 SHA record; the report-update commit that follows advances `main` by one docs-only commit) |
+| Final `main` SHA at closeout | `517510cc4a6c4902b1b4b6e17dafa06a5dca1e4d` (docs-only finalization; predecessor `5be0394`; the commit that carries this sentence adds exactly one more docs-only commit and no code/package/release change) |
 | Expected source changes present in `main` | verified (below) |
 | Package versions unchanged | verified (below) |
 | npm publication | **none occurred** — no `Publish to GitHub Packages` run exists; registry versions/dates predate the merge (below) |
@@ -585,8 +585,13 @@ Closeout commit chain:
   (documentation only; branch `docs/closeout-sha-record-001`), merged by PR
   [#254](https://github.com/navidrezadoost/Smilodon/pull/254) as
   `5be03943de7bdcab3c012661b69a6f6945ace663` (now `main`).
-- Both merge pushes triggered the same five workflows; on both `1dcb6d6` and
-  `5be0394` **all five succeeded** (CI, Tests, H.2G.16 Qualification Readiness,
-  Phase 4 Certification, Deploy Smilodon Documentation).
+- `517510c` — `docs: finalize closeout SHA chain in hardening report`
+  (docs-only, pushed to `main`), the final `main` SHA at closeout.
+- Both merge pushes (`1dcb6d6`, `5be0394`) and the `517510c` push triggered the
+  same five workflows; on all three **all five succeeded** (CI, Tests, H.2G.16
+  Qualification Readiness, Phase 4 Certification, Deploy Smilodon
+  Documentation). The docs-only record commit that carries the sentence you are
+  reading adds one further docs-only commit to `main` and changes no code,
+  package, or release.
 
 **`TL-SMILODON-PRODUCT-HARDENING-CLOSEOUT-001 — CLOSED AND ACCEPTED`**
