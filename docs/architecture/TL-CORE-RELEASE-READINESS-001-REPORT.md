@@ -252,6 +252,26 @@ Packed `smilodon-core-2.0.0.tgz`:
 
 ## 6. Remaining blockers / limitations
 
+- **H.2G.16 certification gate — resolved by bounded, ratified manifest append.**
+  Hosted run `50626227469`, job `Baseline test identity and outcome comparison
+  (Node 20)` (`156214658961`), initially reported `status: FAIL`,
+  `differenceCount: 9`, `commandFailureCount: 0`,
+  `acceptedCandidateChangeCount: 1183` = `expectedCandidateChangeCount: 1183`
+  (manifest digest `1850184a…` valid). All 9 differences were
+  `{ baseline: "missing", candidate: "passed" }`: the 8 new assertions in
+  `packages/core/tests/csp-feature-detection.spec.ts` and 1 new assertion in
+  `packages/core/tests/worker-manager-csp.spec.ts` from commit `b003a38`
+  (workstream B). No existing identity was removed, renamed, skipped, or changed
+  outcome. As with the previous directive (`TL-SMILODON-PRODUCT-HARDENING-001` /
+  `3de589a`), the exact 9 identities were ratified and appended under this
+  directive grant in
+  `docs/architecture/h2g16/H2G16-CORE-RC-001-DIFFERENCES-PROPOSAL.md` +
+  `H2G16-CORE-RC-001-PROPOSED-RECORDS.json` (digest
+  `970ccbf41b479c664aa37dddc4f90734d874c184c8dac01bfa2992fbb441d2d3`, count
+  1141, +9 `historical-addition` records, no transitions). Replay against the
+  hosted inventories now yields accepted = expected = 1192, residual 658/658,
+  **differences = 0**; the three `h2g16` test suites pass (11/14/9). The
+  authoritative confirmation is the hosted re-run on the updated branch.
 - **Publication is not granted**; no `npm publish` was run. Publication remains
   subject to Technical Lead approval.
 - Adapter **version bumps** (coordinated patch bumps) are proposed in §2.4 but
