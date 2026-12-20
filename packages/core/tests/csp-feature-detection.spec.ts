@@ -8,8 +8,10 @@
  *   2. never report an optimistic `true` for an undeterminable capability;
  *   3. derive authorization only from declarative CSP information (meta tags).
  *
- * Active probes (`probeEval`, `probeInlineScripts`) are opt-in and are NOT
- * exercised here (they would intentionally evaluate code).
+ * The only active probe is the opt-in `probeEval()` (tests dynamic-evaluation
+ * authorization only). It is NOT exercised here (it would intentionally
+ * evaluate code). There is no inline-script execution probe in the public API
+ * (TL-SMILODON-CORE-RC-002, Task B): `probeInlineScripts()` was removed.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { CSPFeatures, detectEnvironment } from '../src/utils/security';
@@ -169,6 +171,70 @@ describe('CSP feature detection — non-evaluating defaults', () => {
     clearCspMeta();
     addCspMeta("child-src 'none'");
     expect(CSPFeatures.canCreateWorkers()).toBe(false);
+  });
+
+  it('canCreateWorkers() intersects conflicting policies — restrictive cannot be overridden', () => {
+    clearCspMeta();
+    // Restrictive declared first, permissive second: must be false.
+    addCspMeta("worker-src 'none'");
+    addCspMeta("worker-src 'self'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(false);
+
+    clearCspMeta();
+    // Permissive declared first, restrictive second: must be false.
+    addCspMeta("worker-src 'self'");
+    addCspMeta("worker-src 'none'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(false);
+
+    clearCspMeta();
+    // Two permissive policies: true (when the Worker global exists).
+    addCspMeta("worker-src 'self'");
+    addCspMeta("worker-src 'self' https://cdn.example");
+    expect(CSPFeatures.canCreateWorkers()).toBe(CSPFeatures.hasWorkers());
+
+    clearCspMeta();
+    // A policy with an unrelated directive does not constrain workers and must
+    // not loosen the restrictive policy.
+    addCspMeta("worker-src 'none'");
+    addCspMeta("img-src *");
+    expect(CSPFeatures.canCreateWorkers()).toBe(false);
+  });
+
+  it('canCreateWorkers() follows the CSP3 fallback chain worker-src → child-src → script-src → default-src', () => {
+    clearCspMeta();
+    // script-src fallback restricts workers when worker-src/child-src absent.
+    addCspMeta("script-src 'none'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(false);
+
+    clearCspMeta();
+    // default-src fallback restricts workers.
+    addCspMeta("default-src 'none'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(false);
+
+    clearCspMeta();
+    // worker-src wins over a restrictive script-src in the same policy.
+    addCspMeta("script-src 'none'; worker-src 'self'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(CSPFeatures.hasWorkers());
+
+    clearCspMeta();
+    // child-src wins over a restrictive script-src in the same policy.
+    addCspMeta("script-src 'none'; child-src 'self'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(CSPFeatures.hasWorkers());
+
+    clearCspMeta();
+    // A permissive policy and a fallback-restrictive policy still intersect to false.
+    addCspMeta("worker-src 'self'");
+    addCspMeta("default-src 'none'");
+    expect(CSPFeatures.canCreateWorkers()).toBe(false);
+  });
+
+  it('exposes probeEval() as the only opt-in active probe and no inline-script probe (RC-002 Task B)', () => {
+    expect(typeof CSPFeatures.probeEval).toBe('function');
+    expect((CSPFeatures as unknown as Record<string, unknown>).probeInlineScripts).toBeUndefined();
+    // hasInlineScripts() remains the non-evaluating conservative query.
+    clearCspMeta();
+    addCspMeta("script-src 'none'");
+    expect(CSPFeatures.hasInlineScripts()).toBe(false);
   });
 
   it('detectEnvironment() stays conservative and consistent with meta-tag policy', () => {

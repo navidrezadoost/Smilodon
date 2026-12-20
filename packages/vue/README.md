@@ -52,7 +52,7 @@
 
 | Peer | Declared range |
 | --- | --- |
-| `@smilodon/core` | `^1.23.0` |
+| `@smilodon/core` | `^1.23.0 || ^2.0.0` |
 | `vue` | `^3.0.0` |
 
 

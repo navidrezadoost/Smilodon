@@ -50,7 +50,7 @@
 
 | Peer | Declared range |
 | --- | --- |
-| `@smilodon/core` | `^1.24.0` |
+| `@smilodon/core` | `^1.24.0 || ^2.0.0` |
 | `react` | `>=16.8.0` |
 | `react-dom` | `>=16.8.0` |
 

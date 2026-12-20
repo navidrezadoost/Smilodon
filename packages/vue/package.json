@@ -1,6 +1,6 @@
 {
   "name": "@smilodon/vue",
-  "version": "1.13.1",
+  "version": "1.13.2",
   "description": "Vue 3 select adapter for @smilodon/core",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -24,7 +24,7 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
-    "@smilodon/core": "^2.0.0",
+    "@smilodon/core": "^1.23.0 || ^2.0.0",
     "vue": "^3.0.0"
   },
   "devDependencies": {

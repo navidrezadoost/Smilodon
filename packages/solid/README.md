@@ -50,7 +50,7 @@
 
 | Peer | Declared range |
 | --- | --- |
-| `@smilodon/core` | `^1.23.0` |
+| `@smilodon/core` | `^1.23.0 || ^2.0.0` |
 | `solid-js` | `^1.9.0` |
 
 
